@@ -179,8 +179,9 @@ Firefox/Zen continue to own:
 
 ## Baseline status
 
-The environment has Visual Studio 2022 C++ tools, Windows SDK 10.0.22621,
-Rust 1.100.1, Node 22.14.0, Python 3.12.4, MozillaBuild, 7-Zip, and the
-MozillaBuild MSYS2 environment. The Firefox 162.0 source archive was being
-extracted when this audit was written. The untouched-browser build outcome is
-recorded in `DEVSPACE_BASELINE_BUILD.md` and must not be assumed successful.
+At audit time the environment had Visual Studio 2022 C++ tools, Windows SDK
+10.0.22621, Rust 1.100.1, Node 22.14.0, Python 3.12.4, MozillaBuild, 7-Zip, and
+the MozillaBuild MSYS2 environment. The Firefox 162.0 source archive was being
+extracted when this audit was written. Windows SDK 10.0.26100 was later
+installed because the sandbox requires it; the current outcome is recorded in
+`DEVSPACE_BASELINE_BUILD.md` and must not be assumed successful.

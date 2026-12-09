@@ -13,7 +13,7 @@ Date: 2026-12-09
 | Git | 2.46.0.windows.1 |
 | Rust | 1.95.0 pinned/installed; host rustup also has 1.100.1 |
 | Visual Studio | Community + Build Tools 2022, MSVC 14.44.35207, ATL/MFC added |
-| Windows SDK | 10.0.22621.0 |
+| Windows SDK | 10.0.26100.7705 installed; 10.0.22621.0 also present |
 | MozillaBuild | 4.2.1 |
 | 7-Zip | 26.06 |
 | LLVM/Clang | 23.1.7 installed locally |
@@ -65,7 +65,16 @@ mach configure
   Passed after installing missing local toolchain components.
 
 mach build -j8
-  Started; build output is in engine/obj-x86_64-pc-windows-msvc.
+  Started; build output is in engine/obj-x86_64-pc-windows-msvc. The first
+  attempt hit the SDK 26100 requirement below at 13:36 elapsed and was stopped
+  by the harness timeout before completion.
+
+mach configure (after Windows SDK 10.0.26100 install)
+  Passed; generated flags use -winsdkversion 10.0.26100.0.
+
+mach build -j4 (after SDK install)
+  Restarted against the imported source and SDK 26100. Build is running in the
+  background; no completion is claimed until the log and binary are verified.
 ```
 
 ## Local environment workarounds

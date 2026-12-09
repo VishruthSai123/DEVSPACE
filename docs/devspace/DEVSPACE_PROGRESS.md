@@ -118,8 +118,9 @@ Updated: 2026-12-09
 | `npm run typecheck` | Passed |
 | `npm run tokens -- --check` | Passed |
 | Targeted `mach lint zen/devspace` | 0 code errors; only clang-format setup failure |
-| `mach configure` | Passed after local toolchain setup |
-| `mach build -j8` | First attempt hit a Windows SDK 10.0.26100 requirement; SDK install/reconfigure in progress |
+| `mach lint -l eslint -l stylelint zen/devspace devspace tests` | 0 errors, 0 warnings |
+| `mach configure` | Passed; now targets Windows SDK 10.0.26100.0 |
+| `mach build -j4` | Restarted against SDK 26100; compiling in the background |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
 | Full build | In progress (started 2026-12-09) |
