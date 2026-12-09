@@ -11,6 +11,7 @@
 // now. Narrowing one means exporting its class and importing the type here.
 
 declare var gZenWorkspaces: any;
+declare var gDevSpace: any;
 declare var gZenUIManager: any;
 declare var gZenVerticalTabsManager: any;
 declare var gZenFolders: any;

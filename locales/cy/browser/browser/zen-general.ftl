@@ -171,7 +171,7 @@ zen-sidebar-notification-restart-safe-mode-label = Rhywbeth wedi torri?
 zen-sidebar-notification-restart-safe-mode-tooltip = 
     .title = Ailgychwyn yn y Modd Diogel
 zen-window-sync-migration-dialog-title = Cadw Eich Ffenestr Wedi'u Cydweddu
-zen-window-sync-migration-dialog-message = Mae Zen bellach yn cydweddu ffenestri ar yr un ddyfais, felly mae newidiadau mewn un ffenestr yn cael eu dangos ar y lleill yn syth.
+zen-window-sync-migration-dialog-message = Mae DEVSPACE bellach yn cydweddu ffenestri ar yr un ddyfais, felly mae newidiadau mewn un ffenestr yn cael eu dangos ar y lleill yn syth.
 zen-window-sync-migration-dialog-learn-more = Dysgu Rhagor
 zen-window-sync-migration-dialog-accept = Iawn
 zen-appmenu-new-blank-window = 
@@ -182,8 +182,8 @@ zen-little-window-open-in-space = Agor yn <b data-l10n-name="space">{ $space}</b
 zen-little-window-open-in-new-window = Agor yn { -brand-short-name }
 zen-little-window-choose-space = 
     .tooltiptext = Dewis Gofod
-zen-little-window-title = Little Zen
-zen-little-window-intro-title = Wedi agor yn <i data-l10n-name="name">Little Zen</i>
+zen-little-window-title = Little DEVSPACE
+zen-little-window-intro-title = Wedi agor yn <i data-l10n-name="name">Little DEVSPACE</i>
 zen-little-window-intro-description = Cliciwch “Agor yn” i symud y dudalen hon i ffenestr lawn, neu { $shortcut } i gau
 zen-little-window-shortcut-notice-title = 
     .value = This shortcut opens Little { -brand-short-name } from any app.

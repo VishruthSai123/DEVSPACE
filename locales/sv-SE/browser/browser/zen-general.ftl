@@ -171,7 +171,7 @@ zen-sidebar-notification-restart-safe-mode-label = Har något gått sönder?
 zen-sidebar-notification-restart-safe-mode-tooltip = 
     .title = Starta om i felsäkert läge
 zen-window-sync-migration-dialog-title = Behåll dina fönster i Sync
-zen-window-sync-migration-dialog-message = Zen synkroniserar nu fönster på samma enhet, så ändringar i ett fönster återspeglas direkt i de andra.
+zen-window-sync-migration-dialog-message = DEVSPACE synkroniserar nu fönster på samma enhet, så ändringar i ett fönster återspeglas direkt i de andra.
 zen-window-sync-migration-dialog-learn-more = Läs mer
 zen-window-sync-migration-dialog-accept = Jag förstår
 zen-appmenu-new-blank-window = 
@@ -182,8 +182,8 @@ zen-little-window-open-in-space = Öppna i <b data-l10n-name="space">{ $space }<
 zen-little-window-open-in-new-window = Öppna i { -brand-short-name }
 zen-little-window-choose-space = 
     .tooltiptext = Välj en arbetsyta
-zen-little-window-title = Liten Zen
-zen-little-window-intro-title = Öppnat i <i data-l10n-name="name">Liten Zen</i>
+zen-little-window-title = Liten DEVSPACE
+zen-little-window-intro-title = Öppnat i <i data-l10n-name="name">Liten DEVSPACE</i>
 zen-little-window-intro-description = Klicka på "Öppna i" för att flytta denna sida till ett full stort fönster, eller { $shortcut } för att stänga
 zen-little-window-shortcut-notice-title = 
     .value = Den här genvägen öppnar liten { -brand-short-name } från alla appar.

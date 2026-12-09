@@ -55,7 +55,7 @@ zen-boost-receive-by = від
 zen-boost-receive-info = 
     .tooltiptext = Про підсилювач
 zen-boost-receive-info-text = Імена авторів підсилювача не перевіряються. Підсилювачі можуть змінювати зовнішній вигляд сторінки за допомогою CSS та візуальних фільтрів. Вони не можуть виконувати код або надсилати ваші дані куди-небудь. Цей підсилювач працюватиме лише на { $domain }.
-zen-boost-receive-title = Додати цей підсилювач до Zen?
+zen-boost-receive-title = Додати цей підсилювач до DEVSPACE?
 # The span carries the Library icon in front of the word.
 zen-boost-receive-description = Спробуйте! Ви завжди можете повернутися до <span data-l10n-name="library">Бібліотеки</span>.
 zen-boost-received-toast = Підсилювач додано!

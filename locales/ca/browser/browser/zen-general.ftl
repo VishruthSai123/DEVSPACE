@@ -171,7 +171,7 @@ zen-sidebar-notification-restart-safe-mode-label = Alguna cosa no funciona?
 zen-sidebar-notification-restart-safe-mode-tooltip = 
     .title = Reinici en mode segur
 zen-window-sync-migration-dialog-title = Mantingueu les finestres sincronitzades
-zen-window-sync-migration-dialog-message = El Zen ara sincronitza les finestres del mateix dispositiu, de manera que els canvis en una finestra es reflecteixen a les altres a l'instant.
+zen-window-sync-migration-dialog-message = El DEVSPACE ara sincronitza les finestres del mateix dispositiu, de manera que els canvis en una finestra es reflecteixen a les altres a l'instant.
 zen-window-sync-migration-dialog-learn-more = Més informació
 zen-window-sync-migration-dialog-accept = D'acord
 zen-appmenu-new-blank-window = 
@@ -182,8 +182,8 @@ zen-little-window-open-in-space = Obre al <b data-l10n-name="space">{ $space }</
 zen-little-window-open-in-new-window = Obre al { -brand-short-name }
 zen-little-window-choose-space = 
     .tooltiptext = Trieu un espai
-zen-little-window-title = Mini Zen
-zen-little-window-intro-title = S'ha obert al <i data-l10n-name="name">Mini Zen</i>
+zen-little-window-title = Mini DEVSPACE
+zen-little-window-intro-title = S'ha obert al <i data-l10n-name="name">Mini DEVSPACE</i>
 zen-little-window-intro-description = Feu clic a «Obre al» per moure aquesta pàgina a una finestra completa, o a { $shortcut } per tancar-la
 zen-little-window-shortcut-notice-title = 
     .value = Aquesta drecera obre el Mini { -brand-short-name } des de qualsevol aplicació.

@@ -55,7 +55,7 @@ zen-boost-receive-by = gan
 zen-boost-receive-info = 
     .tooltiptext = Ynglŷn â'r Hwb hwn
 zen-boost-receive-info-text = Dyw enwau crewyr Boost heb eu gwirio. Gall Hybiau newid sut mae tudalen yn edrych gan ddefnyddio CSS a hidlwyr gweledol. Dydyn nhw ddim yn gallu rhedeg cod nac anfon eich data i unman. Dim ond ar { $domain } y bydd yr Hwb hwn yn rhedeg.
-zen-boost-receive-title = Ychwanegu'r Hwb hwn i Zen?
+zen-boost-receive-title = Ychwanegu'r Hwb hwn i DEVSPACE?
 # The span carries the Library icon in front of the word.
 zen-boost-receive-description = Rhowch gynnig arni! Gallwch chi newid yn ôl o'r <span data-l10n-name="library">Llyfrgell</span>unrhyw bryd.
 zen-boost-received-toast = Hwb wedi'i ychwanegu!

@@ -180,8 +180,8 @@ zen-little-window-open-in-space = 開啟至 <b data-l10n-name="space">{ $space }
 zen-little-window-open-in-new-window = 開啟至 { -brand-short-name } 
 zen-little-window-choose-space = 
     .tooltiptext = 選擇工作區
-zen-little-window-title = Little Zen
-zen-little-window-intro-title = 正在使用 <i data-l10n-name="name">Little Zen</i> 中
+zen-little-window-title = Little DEVSPACE
+zen-little-window-intro-title = 正在使用 <i data-l10n-name="name">Little DEVSPACE</i> 中
 zen-little-window-intro-description = 點擊"開啟至…"來將此頁面移到完整視窗，或使用 { $shortcut } 直接關閉
 zen-little-window-shortcut-notice-title = 
     .value = 這組快捷鍵讓您能在任何程式都能開啟Little { -brand-short-name }

@@ -347,6 +347,48 @@ const globalActionsTemplate = [
       return isNotEmptyTab(window);
     },
   },
+  {
+    l10nId: "zen-action-devspace-dashboard",
+    command: window => window.gDevSpace?.openDashboard(),
+    icon: "chrome://browser/content/zen-images/devspace/devspace-mark.svg",
+    isAvailable: window => !!window.gDevSpace?.initialized,
+  },
+  {
+    l10nId: "zen-action-devspace-new-project",
+    command: window => window.gDevSpace?.openNewProject(),
+    icon: "chrome://browser/skin/zen-icons/plus.svg",
+    isAvailable: window => !!window.gDevSpace?.initialized,
+  },
+  {
+    l10nId: "zen-action-devspace-tab-manager",
+    command: window => window.gDevSpace?.openTabManager(),
+    icon: "chrome://browser/skin/zen-icons/library.svg",
+    isAvailable: window => !!window.gDevSpace?.initialized,
+  },
+  {
+    l10nId: "zen-action-devspace-identities",
+    command: window => window.gDevSpace?.openIdentityManager(),
+    icon: "resource://usercontext-content/fingerprint.svg",
+    isAvailable: window => !!window.gDevSpace?.initialized,
+  },
+  {
+    l10nId: "zen-action-devspace-save-snapshot",
+    command: window => window.gDevSpace?.saveCurrentSnapshot(),
+    icon: "chrome://browser/skin/zen-icons/history.svg",
+    isAvailable: window => !!window.gDevSpace?.initialized,
+  },
+  {
+    l10nId: "zen-action-devspace-snapshots",
+    command: window => window.gDevSpace?.openSnapshots(),
+    icon: "chrome://browser/skin/zen-icons/history.svg",
+    isAvailable: window => !!window.gDevSpace?.initialized,
+  },
+  {
+    l10nId: "zen-action-devspace-preferences",
+    command: window => window.gDevSpace?.openSettings(),
+    icon: "chrome://browser/skin/zen-icons/settings.svg",
+    isAvailable: window => !!window.gDevSpace?.initialized,
+  },
 ];
 
 export function formatValueSync(l10nId) {

@@ -81,14 +81,14 @@ add_task(async function test_about_links() {
   const doc = win.document;
 
   is(
-    doc.getElementById("zen-about-donate").href,
-    "https://www.zen-browser.app/donate",
-    "Donate link points at the donation page"
+    doc.getElementById("zen-about-source").href,
+    "https://github.com/VishruthSai123/DEVSPACE",
+    "Source link points at the DEVSPACE repository"
   );
   is(
     doc.getElementById("zen-about-issues").href,
-    "https://github.com/zen-browser/desktop/issues",
-    "Issues link points at the tracker"
+    "https://github.com/VishruthSai123/DEVSPACE/issues",
+    "Issues link points at the DEVSPACE tracker"
   );
   const releaseNotes = doc.getElementById("zen-about-release-notes");
   ok(

@@ -8,4 +8,8 @@
 
 ## Reporting a Vulnerability
 
-Please report security vulnerabilities [here](https://github.com/zen-browser/desktop/security/advisories/new)
+Report vulnerabilities privately through the DEVSPACE fork's GitHub security
+advisories: https://github.com/VishruthSai123/DEVSPACE/security/advisories/new
+
+Do not include live session cookies, passwords, access tokens, or personal data
+in a report. A proof of concept using synthetic local data is preferred.

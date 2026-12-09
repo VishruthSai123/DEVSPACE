@@ -55,7 +55,7 @@ zen-boost-receive-by = af
 zen-boost-receive-info = 
     .tooltiptext = Um þessa endurhönnun
 zen-boost-receive-info-text = Nöfn hönnuða endurhannana eru ekki sannreynd. Endurhannanir geta breytt því hvernig síður líta út með notkun CSS og myndrænna sía. Þær geta ekki keyrt kóða eða sent gögnin þín neitt. Þessi endurhönnun mun einungis keyra á { $domain }.
-zen-boost-receive-title = Bæta þessari endurhönnun við Zen?
+zen-boost-receive-title = Bæta þessari endurhönnun við DEVSPACE?
 # The span carries the Library icon in front of the word.
 zen-boost-receive-description = Prófaðu þetta! Þú getur alltaf skipt til baka úr <span data-l10n-name="library">safninu</span>.
 zen-boost-received-toast = Endurhönnun bætt við!

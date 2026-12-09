@@ -23,6 +23,7 @@ export default [
   "gZenMenubar",
 
   "gZenWorkspaces",
+  "gDevSpace",
   "ZenWorkspacesEngine",
   "ZenWorkspaceBookmarksStorage",
 

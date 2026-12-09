@@ -173,7 +173,7 @@ zen-sidebar-notification-restart-safe-mode-label = Coś się zepsuło?
 zen-sidebar-notification-restart-safe-mode-tooltip = 
     .title = Zrestartuj w trybie bezpiecznym
 zen-window-sync-migration-dialog-title = Utrzymuj synchronizację okien
-zen-window-sync-migration-dialog-message = Zen synchronizuje teraz okna na tym samym urządzeniu, dzięki czemu zmiany wprowadzone w jednym oknie są natychmiast odzwierciedlane w pozostałych.
+zen-window-sync-migration-dialog-message = DEVSPACE synchronizuje teraz okna na tym samym urządzeniu, dzięki czemu zmiany wprowadzone w jednym oknie są natychmiast odzwierciedlane w pozostałych.
 zen-window-sync-migration-dialog-learn-more = Dowiedz się więcej
 zen-window-sync-migration-dialog-accept = Rozumiem
 zen-appmenu-new-blank-window = 
@@ -184,7 +184,7 @@ zen-little-window-open-in-space = Otwórz w <b data-l10n-name="space">{ $space }
 zen-little-window-open-in-new-window = Otwórz w { -brand-short-name }
 zen-little-window-choose-space = 
     .tooltiptext = Wybierz przestrzeń
-zen-little-window-title = Mały Zen
+zen-little-window-title = Mały DEVSPACE
 zen-little-window-intro-title = Otwarto w <i data-l10n-name="name">Małym Zenie</i>
 zen-little-window-intro-description = Kliknij „Otwórz w”, aby przenieść tę stronę do pełnego okna, lub { $shortcut }, aby zamknąć
 zen-little-window-shortcut-notice-title = 

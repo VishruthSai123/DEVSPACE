@@ -1,0 +1,31 @@
+--- a/browser/branding/release/branding.nsi
++++ b/browser/branding/release/branding.nsi
+@@ -12,20 +12,20 @@
+ !define BrandFullNameInternal "DEVSPACE"
+ !define BrandFullName         "DEVSPACE"
+ !define CompanyName           "DEVSPACE"
+-!define URLInfoAbout          "https://zen-browser.app"
+-!define URLUpdateInfo         "https://zen-browser.app/release-notes/${AppVersion}"
+-!define HelpLink              "https://github.com/zen-browser/desktop/issues"
++!define URLInfoAbout          "https://github.com/VishruthSai123/DEVSPACE"
++!define URLUpdateInfo         "https://github.com/VishruthSai123/DEVSPACE/releases"
++!define HelpLink              "https://github.com/VishruthSai123/DEVSPACE/issues"
+ 
+ 
+ ; The OFFICIAL define is a workaround to support different urls for Release and
+ ; Stable since they share the same branding when building with other branches that
+ ; set the update channel to stable.
+ !define OFFICIAL
+-!define URLStubDownloadX86 "https://download.mozilla.org/?os=win&lang=${AB_CD}&product=firefox-latest"
+-!define URLStubDownloadAMD64 "https://download.mozilla.org/?os=win64&lang=${AB_CD}&product=firefox-latest"
+-!define URLStubDownloadAArch64 "https://download.mozilla.org/?os=win64-aarch64&lang=${AB_CD}&product=firefox-latest"
+-!define URLManualDownload "https://zen-browser.app/download"
+-!define URLSystemRequirements "https://www.mozilla.org/firefox/system-requirements/"
++!define URLStubDownloadX86 "https://github.com/VishruthSai123/DEVSPACE/releases/latest"
++!define URLStubDownloadAMD64 "https://github.com/VishruthSai123/DEVSPACE/releases/latest"
++!define URLStubDownloadAArch64 "https://github.com/VishruthSai123/DEVSPACE/releases/latest"
++!define URLManualDownload "https://github.com/VishruthSai123/DEVSPACE/releases"
++!define URLSystemRequirements "https://github.com/VishruthSai123/DEVSPACE#readme"
+ !define Channel "stable"
+ 
+ # The installer's certificate name and issuer expected by the stub installer

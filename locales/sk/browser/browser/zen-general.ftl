@@ -169,7 +169,7 @@ zen-sidebar-notification-restart-safe-mode-label = Niečo sa pokazilo?
 zen-sidebar-notification-restart-safe-mode-tooltip = 
     .title = Reštartovať v Núdzovom Režime
 zen-window-sync-migration-dialog-title = Majte svoje okná synchronizované
-zen-window-sync-migration-dialog-message = Zen teraz synchronizuje okná v rámci jedného zariadenia, takže zmeny v jednom okne sa okamžite prejavia vo všetkých ostatných.
+zen-window-sync-migration-dialog-message = DEVSPACE teraz synchronizuje okná v rámci jedného zariadenia, takže zmeny v jednom okne sa okamžite prejavia vo všetkých ostatných.
 zen-window-sync-migration-dialog-learn-more = Dozvedieť sa Viac
 zen-window-sync-migration-dialog-accept = Rozumiem
 zen-appmenu-new-blank-window = 
@@ -180,8 +180,8 @@ zen-little-window-open-in-space = Open in <b data-l10n-name="space">{ $space }</
 zen-little-window-open-in-new-window = Open in { -brand-short-name }
 zen-little-window-choose-space = 
     .tooltiptext = Choose a Space
-zen-little-window-title = Little Zen
-zen-little-window-intro-title = Opened in <i data-l10n-name="name">Little Zen</i>
+zen-little-window-title = Little DEVSPACE
+zen-little-window-intro-title = Opened in <i data-l10n-name="name">Little DEVSPACE</i>
 zen-little-window-intro-description = Click “Open in” to move this page to a full window, or { $shortcut } to close
 zen-little-window-shortcut-notice-title = 
     .value = This shortcut opens Little { -brand-short-name } from any app.

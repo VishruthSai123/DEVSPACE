@@ -8,11 +8,11 @@ zen-about-dialog-title =
     .title = { -brand-full-name } について
 zen-about-app-name = { -brand-full-name }
 # Variables:
-#   $version (String): Zen version, e.g. 1.24b
+#   $version (String): DEVSPACE version, e.g. 1.24b
 #   $arch (String): CPU architecture, e.g. 64-bit or aarch64
 zen-about-version = バージョン { $version } ({ $arch})
 # Variables:
-#   $version (String): Zen version, e.g. 1.25t
+#   $version (String): DEVSPACE version, e.g. 1.25t
 #   $isodate (String): build date in ISO format, e.g. 2026-10-29
 #   $arch (String): CPU architecture, e.g. 64-bit or aarch64
 zen-about-version-twilight = Version { $version } ({ $isodate }) ({ $arch})

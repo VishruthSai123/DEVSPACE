@@ -169,7 +169,7 @@ zen-sidebar-notification-restart-safe-mode-label = Algo quebrou?
 zen-sidebar-notification-restart-safe-mode-tooltip = 
     .title = Reiniciar no Modo Seguro
 zen-window-sync-migration-dialog-title = Mantenha Suas Janelas em Sincronia
-zen-window-sync-migration-dialog-message = Zen agora sincroniza as janelas no mesmo dispositivo, assim as mudanças feitas em uma janela são refletidas para as outras instantaneamente.
+zen-window-sync-migration-dialog-message = DEVSPACE agora sincroniza as janelas no mesmo dispositivo, assim as mudanças feitas em uma janela são refletidas para as outras instantaneamente.
 zen-window-sync-migration-dialog-learn-more = Saiba Mais
 zen-window-sync-migration-dialog-accept = Entendi
 zen-appmenu-new-blank-window = 
@@ -180,8 +180,8 @@ zen-little-window-open-in-space = Abrir em <b data-l10n-name="space">{ $space }<
 zen-little-window-open-in-new-window = Abrir em { -brand-short-name }
 zen-little-window-choose-space = 
     .tooltiptext = Escolha um Espaço
-zen-little-window-title = Mini Zen
-zen-little-window-intro-title = Aberto em <i data-l10n-name="name">Mini Zen</i>
+zen-little-window-title = Mini DEVSPACE
+zen-little-window-intro-title = Aberto em <i data-l10n-name="name">Mini DEVSPACE</i>
 zen-little-window-intro-description = Clique em "Abrir em" para mover esta página para uma janela completa, ou { $shortcut } para fechar
 zen-little-window-shortcut-notice-title = 
     .value = Este atalho abre o Mini { -brand-short-name } a partir de qualquer aplicativo.

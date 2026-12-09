@@ -1,0 +1,3637 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* Static chrome templates in this file are constants; user-controlled strings
+ * are inserted with textContent. */
+/* eslint-disable no-unsanitized/method */
+
+import {
+  formatRelativeTime,
+  groupDuplicateTabs,
+  MAX_DESCRIPTION_LENGTH,
+  PROJECT_COLORS,
+  projectColorValue,
+  resourceCategoryLabel,
+  RESOURCE_CATEGORIES,
+  RESOURCE_CATEGORY_ICONS,
+  sanitizeSnapshotUrl,
+  sortResources,
+} from "resource:///modules/zen/devspace/DevSpaceUtils.sys.mjs";
+
+// The dashboard window is loaded with `global: "current"`, but project
+// metadata must be a single parent-process instance shared by every browser
+// window. Import the store without a window-global binding for that reason.
+const { DEVSPACE_STATE_CHANGED, getDevSpaceStore } = ChromeUtils.importESModule(
+  "resource:///modules/zen/devspace/DevSpaceStore.sys.mjs"
+);
+
+const lazy = {};
+
+ChromeUtils.defineESModuleGetters(lazy, {
+  ContextualIdentityService:
+    "moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs",
+  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  SessionStore:
+    "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
+});
+
+const DASHBOARD_IMAGE =
+  "chrome://browser/content/zen-images/devspace/devspace-mark.svg";
+const DASHBOARD_BLANK_URLS = new Set([
+  "about:blank",
+  "about:home",
+  "about:newtab",
+]);
+
+const DASHBOARD_MARKUP = `
+  <div class="devspace-dashboard-backdrop" aria-hidden="true"></div>
+  <div class="devspace-dashboard-page">
+    <header class="devspace-dashboard-topbar">
+      <div class="devspace-brand">
+        <img class="devspace-brand-mark" src="${DASHBOARD_IMAGE}" alt="" />
+        <span class="devspace-brand-name">DEVSPACE</span>
+        <span class="devspace-brand-divider" aria-hidden="true"></span>
+        <span class="devspace-brand-tagline">Your entire development world. One browser.</span>
+      </div>
+      <div class="devspace-topbar-actions">
+        <button class="devspace-search-button" data-action="focus-search">
+          <span class="devspace-search-icon" aria-hidden="true"></span>
+          <span>Search projects and resources</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+        <button class="devspace-button devspace-button-primary" data-action="new-project">
+          New project
+        </button>
+      </div>
+    </header>
+    <div class="devspace-dashboard-layout">
+      <aside class="devspace-project-rail" aria-label="Projects">
+        <div class="devspace-rail-heading">
+          <span>Projects</span>
+          <span class="devspace-rail-count" id="devspace-project-count"></span>
+        </div>
+        <div class="devspace-project-list" id="devspace-project-list"></div>
+        <button class="devspace-rail-add" data-action="new-project">
+          <span class="devspace-plus" aria-hidden="true">+</span>
+          <span>New project</span>
+        </button>
+        <div class="devspace-rail-footer">
+          <span class="devspace-local-dot" aria-hidden="true"></span>
+          <span>Metadata stays in this profile</span>
+        </div>
+      </aside>
+      <main class="devspace-dashboard-main">
+        <section class="devspace-empty-state" id="devspace-empty-state" hidden>
+          <img src="${DASHBOARD_IMAGE}" alt="" />
+          <h1>Turn your browser into a development workspace.</h1>
+          <p>Create a project to connect a DEVSPACE workspace, identities, and the services you open every day.</p>
+          <button class="devspace-button devspace-button-primary" data-action="new-project">Create your first project</button>
+        </section>
+        <div id="devspace-project-content">
+          <section class="devspace-hero" id="devspace-hero">
+            <div class="devspace-hero-main">
+              <div class="devspace-eyebrow">Current project</div>
+              <div class="devspace-project-title-row">
+                <span class="devspace-project-glyph" id="devspace-project-glyph" aria-hidden="true"></span>
+                <div>
+                  <h1 id="devspace-project-name"></h1>
+                  <p id="devspace-project-description" class="devspace-project-description"></p>
+                </div>
+              </div>
+              <div class="devspace-badges" id="devspace-project-badges"></div>
+            </div>
+            <div class="devspace-hero-actions">
+              <button class="devspace-button" data-action="edit-project">Edit project</button>
+              <button class="devspace-button" data-action="save-snapshot">Save snapshot</button>
+              <button class="devspace-icon-button" data-action="project-menu" title="Project actions" aria-label="Project actions">•••</button>
+            </div>
+          </section>
+          <section class="devspace-section">
+            <div class="devspace-section-heading">
+              <div>
+                <h2>Resources</h2>
+                <p id="devspace-resource-summary"></p>
+              </div>
+              <div class="devspace-section-actions">
+                <label class="devspace-inline-search">
+                  <span class="devspace-search-icon" aria-hidden="true"></span>
+                  <input id="devspace-resource-filter" type="search" placeholder="Filter resources" aria-label="Filter resources" />
+                </label>
+                <button class="devspace-button devspace-button-primary" data-action="add-resource">Add resource</button>
+              </div>
+            </div>
+            <div class="devspace-resource-grid" id="devspace-resource-grid"></div>
+          </section>
+          <section class="devspace-section" id="devspace-recent-section">
+            <div class="devspace-section-heading">
+              <div>
+                <h2>Recently opened</h2>
+                <p>Local history of project resources. No external account needed.</p>
+              </div>
+            </div>
+            <div class="devspace-recent-list" id="devspace-recent-list"></div>
+          </section>
+          <section class="devspace-section devspace-quick-section">
+            <div class="devspace-section-heading">
+              <div>
+                <h2>Project tools</h2>
+                <p>Tab and identity controls built on the browser's own systems.</p>
+              </div>
+            </div>
+            <div class="devspace-tool-grid">
+              <button class="devspace-tool-card" data-action="open-tab-manager">
+                <span class="devspace-tool-icon devspace-tool-icon-tabs" aria-hidden="true"></span>
+                <span>
+                  <strong>Tabs</strong>
+                  <small id="devspace-tabs-summary">Open tabs in this project</small>
+                </span>
+              </button>
+              <button class="devspace-tool-card" data-action="open-identities">
+                <span class="devspace-tool-icon devspace-tool-icon-identity" aria-hidden="true"></span>
+                <span>
+                  <strong>Identities</strong>
+                  <small id="devspace-identities-summary">Containers isolate site data</small>
+                </span>
+              </button>
+              <button class="devspace-tool-card" data-action="open-snapshots">
+                <span class="devspace-tool-icon devspace-tool-icon-snapshot" aria-hidden="true"></span>
+                <span>
+                  <strong>Snapshots</strong>
+                  <small id="devspace-snapshots-summary">Restore a project session</small>
+                </span>
+              </button>
+              <button class="devspace-tool-card" data-action="open-command-center">
+                <span class="devspace-tool-icon devspace-tool-icon-command" aria-hidden="true"></span>
+                <span>
+                  <strong>Command center</strong>
+                  <small>Search every saved resource</small>
+                </span>
+              </button>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+`;
+
+const OVERLAY_MARKUP = `
+  <div class="devspace-project-panel" id="devspace-project-panel" hidden>
+    <div class="devspace-panel-heading">
+      <span>Switch project</span>
+      <button class="devspace-icon-button" data-panel-action="close" aria-label="Close">×</button>
+    </div>
+    <div class="devspace-panel-projects" id="devspace-panel-projects"></div>
+    <label class="devspace-panel-identity">
+      <span>Default identity</span>
+      <select id="devspace-panel-identity-select"></select>
+    </label>
+    <div class="devspace-panel-footer">
+      <button class="devspace-panel-action" data-panel-action="dashboard">Open dashboard</button>
+      <button class="devspace-panel-action" data-panel-action="new-project">New project</button>
+    </div>
+  </div>
+  <div class="devspace-modal-layer" id="devspace-modal-layer" hidden>
+    <div class="devspace-modal-backdrop"></div>
+    <section class="devspace-modal" role="dialog" aria-modal="true" aria-labelledby="devspace-modal-title">
+      <header class="devspace-modal-header">
+        <div>
+          <h2 id="devspace-modal-title"></h2>
+          <p id="devspace-modal-subtitle"></p>
+        </div>
+        <button class="devspace-icon-button devspace-modal-close" aria-label="Close dialog">×</button>
+      </header>
+      <div class="devspace-modal-body" id="devspace-modal-body"></div>
+      <footer class="devspace-modal-footer" id="devspace-modal-footer"></footer>
+    </section>
+  </div>
+  <div class="devspace-confirm-layer" id="devspace-confirm-layer" hidden>
+    <div class="devspace-modal-backdrop" data-confirm-dismiss="true"></div>
+    <section class="devspace-confirm" role="alertdialog" aria-modal="true" aria-labelledby="devspace-confirm-title">
+      <h2 id="devspace-confirm-title"></h2>
+      <p id="devspace-confirm-body"></p>
+      <footer>
+        <button class="devspace-button devspace-button-ghost" data-confirm-cancel="true" type="button">Cancel</button>
+        <button class="devspace-button devspace-button-primary" data-confirm-accept="true" type="button">Confirm</button>
+      </footer>
+    </section>
+  </div>
+  <div class="devspace-toast-stack" id="devspace-toast-stack" aria-live="polite"></div>
+`;
+
+function createElement(doc, tag, options = {}) {
+  const element = doc.createElement(tag);
+  if (options.className) {
+    element.className = options.className;
+  }
+  if (options.text !== undefined) {
+    element.textContent = options.text;
+  }
+  if (options.attributes) {
+    for (const [attributeName, value] of Object.entries(options.attributes)) {
+      if (value !== null && value !== undefined && value !== false) {
+        element.setAttribute(attributeName, String(value));
+      }
+    }
+  }
+  if (options.dataset) {
+    for (const [datasetName, value] of Object.entries(options.dataset)) {
+      element.dataset[datasetName] = String(value);
+    }
+  }
+  if (options.style) {
+    Object.assign(element.style, options.style);
+  }
+  for (const child of options.children ?? []) {
+    if (child) {
+      element.append(child);
+    }
+  }
+  return element;
+}
+
+function iconImage(document, src, className = "devspace-icon") {
+  const image = createElement(document, "img", {
+    className,
+    attributes: { src, alt: "" },
+  });
+  return image;
+}
+
+function tabURI(tab) {
+  try {
+    return tab?.linkedBrowser?.currentURI?.spec ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function tabLabel(tab) {
+  return (
+    tab?.label || tab?.getAttribute("label") || tabURI(tab) || "Untitled tab"
+  );
+}
+
+function tabContainerId(tab) {
+  const value = Number(tab?.getAttribute("usercontextid"));
+  return Number.isInteger(value) && value > 0 ? value : 0;
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) {
+    return "Unavailable";
+  }
+  const units = ["B", "KB", "MB", "GB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toFixed(value >= 10 || unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+
+/**
+ * Per-window DEVSPACE controller. It extends Zen's workspace, container, tab and
+ * session facilities; it does not maintain a parallel browser engine or tab
+ * model.
+ */
+export class DevSpaceWindow {
+  #store = getDevSpaceStore();
+  #initialized = false;
+  #private = false;
+  #destroyed = false;
+  #dashboard = null;
+  #overlayRoot = null;
+  #projectPanel = null;
+  #sidebarButton = null;
+  #outsideClickHandler = null;
+  #modalState = null;
+  #tabManagerState = null;
+  #confirmState = null;
+  #navigationTracker = new WeakMap();
+  #snapshotRefreshTimer = null;
+  #shutdownSnapshotDone = false;
+  #renderQueued = false;
+  #autoSnapshotTimer = null;
+  #onTabsProgress = null;
+  #bound = false;
+
+  constructor(browserWindow) {
+    this.window = browserWindow;
+    this.document = browserWindow.document;
+  }
+
+  get store() {
+    return this.#store;
+  }
+
+  get initialized() {
+    return this.#initialized;
+  }
+
+  async init() {
+    if (this.#initialized || this.#destroyed) {
+      return;
+    }
+    if (lazy.PrivateBrowsingUtils.isWindowPrivate(this.window)) {
+      this.#private = true;
+      return;
+    }
+    if (
+      this.document.documentElement.hasAttribute("zen-little-window") ||
+      !this.window.gZenWorkspaces?.workspaceEnabled
+    ) {
+      return;
+    }
+    await this.#store.init();
+    if (this.window.closed || this.#destroyed) {
+      return;
+    }
+    this.#buildChrome();
+    this.#bindEvents();
+    await this.#syncBrowserState();
+    this.#initialized = true;
+    this.#updateDashboard();
+    this.#renderChrome();
+    this.#scheduleLastProjectRestore();
+    this.#startAutoSnapshots();
+  }
+
+  destroy() {
+    if (this.#destroyed) {
+      return;
+    }
+    this.#destroyed = true;
+    this.window.clearTimeout(this.#snapshotRefreshTimer);
+    this.window.clearInterval(this.#autoSnapshotTimer);
+    this.#closeProjectPanel();
+    this.#store.flush().catch(() => {});
+    if (this.#onTabsProgress) {
+      this.window.gBrowser.removeTabsProgressListener(this.#onTabsProgress);
+    }
+    Services.obs.removeObserver(this.#observer, DEVSPACE_STATE_CHANGED);
+    Services.obs.removeObserver(
+      this.#shutdownObserver,
+      "quit-application-granted"
+    );
+    for (const topic of [
+      "contextual-identity-created",
+      "contextual-identity-updated",
+      "contextual-identity-deleted",
+    ]) {
+      Services.obs.removeObserver(this.#identityObserver, topic);
+    }
+  }
+
+  #observer = {
+    observe: () => this.#queueRender(),
+  };
+
+  #identityObserver = {
+    observe: () => {
+      if (!this.#initialized) {
+        return;
+      }
+      this.#syncIdentities();
+      this.#syncBrowserState()
+        .then(() => this.#renderChrome())
+        .catch(console.error);
+    },
+  };
+
+  #shutdownObserver = {
+    observe: () => {
+      if (
+        !this.#shutdownSnapshotDone &&
+        this.#store.getSettings().autoSnapshot
+      ) {
+        this.#shutdownSnapshotDone = true;
+        const project = this.#currentProject();
+        if (project) {
+          this.saveProjectSnapshot(project, "shutdown");
+        }
+      }
+      this.#store.flush().catch(() => {});
+    },
+  };
+
+  #buildChrome() {
+    const doc = this.document;
+    const footButtons = doc.getElementById("zen-sidebar-foot-buttons");
+    if (footButtons) {
+      const button = doc.createXULElement("toolbarbutton");
+      button.id = "devspace-sidebar-button";
+      button.className =
+        "toolbarbutton-1 chromeclass-toolbar-additional zen-sidebar-action-button";
+      button.setAttribute("removable", "false");
+      button.setAttribute("aria-label", "DEVSPACE command center");
+      button.setAttribute("tooltiptext", "DEVSPACE command center");
+      button.setAttribute("badge", "DEVSPACE");
+      const mark = createElement(doc, "img", {
+        className: "devspace-sidebar-mark",
+        attributes: { src: DASHBOARD_IMAGE, alt: "" },
+      });
+      const label = createElement(doc, "span", {
+        className: "devspace-sidebar-project-label",
+        text: "DEVSPACE",
+      });
+      button.append(mark, label);
+      const createNew = doc.getElementById("zen-create-new-button");
+      footButtons.insertBefore(button, createNew ?? null);
+      this.#sidebarButton = button;
+    }
+
+    const tabbox = doc.getElementById("tabbrowser-tabbox");
+    if (!tabbox) {
+      console.error("DEVSPACE: tabbrowser-tabbox was not found");
+      return;
+    }
+    const dashboard = createElement(doc, "div", {
+      className: "devspace-dashboard",
+      attributes: { hidden: true, "data-devspace-window": "true" },
+    });
+    dashboard.append(
+      doc.createRange().createContextualFragment(DASHBOARD_MARKUP)
+    );
+    tabbox.append(dashboard);
+    this.#dashboard = dashboard;
+
+    const overlay = createElement(doc, "div", {
+      className: "devspace-overlay-root",
+      attributes: { id: "devspace-overlay-root" },
+    });
+    overlay.append(doc.createRange().createContextualFragment(OVERLAY_MARKUP));
+    doc.getElementById("browser").append(overlay);
+    this.#overlayRoot = overlay;
+    this.#projectPanel = overlay.querySelector("#devspace-project-panel");
+  }
+
+  #bindEvents() {
+    if (this.#bound) {
+      return;
+    }
+    this.#bound = true;
+    this.#sidebarButton?.addEventListener("click", event => {
+      event.preventDefault();
+      this.toggleProjectPanel();
+    });
+    this.#dashboard?.addEventListener("click", event =>
+      this.#onDashboardClick(event)
+    );
+    this.#dashboard
+      ?.querySelector("#devspace-resource-filter")
+      ?.addEventListener("input", () => this.#renderDashboard());
+    this.#dashboard
+      ?.querySelector("#devspace-resource-filter")
+      ?.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+          event.currentTarget.value = "";
+          event.currentTarget.blur();
+          this.#renderDashboard();
+        }
+      });
+
+    this.#overlayRoot?.addEventListener("click", event =>
+      this.#onOverlayClick(event)
+    );
+    this.#overlayRoot
+      ?.querySelector("#devspace-confirm-layer")
+      ?.addEventListener("click", event => {
+        if (event.target.closest("[data-confirm-accept]")) {
+          this.#settleConfirm(true);
+        } else if (
+          event.target.closest("[data-confirm-cancel]") ||
+          event.target.closest("[data-confirm-dismiss]")
+        ) {
+          this.#settleConfirm(false);
+        }
+      });
+
+    this.document.addEventListener(
+      "keydown",
+      event => this.#onKeyDown(event),
+      true
+    );
+
+    this.window.gBrowser.tabContainer.addEventListener("TabSelect", () => {
+      this.#queueRender();
+      this.#updateDashboard();
+    });
+    this.window.gBrowser.tabContainer.addEventListener("TabOpen", () =>
+      this.#queueTabManagerRefresh()
+    );
+    this.window.gBrowser.tabContainer.addEventListener("TabClose", () =>
+      this.#queueTabManagerRefresh()
+    );
+    this.window.gBrowser.tabContainer.addEventListener("TabAttrModified", () =>
+      this.#queueTabManagerRefresh()
+    );
+    this.window.addEventListener("ZenWorkspaceDataChanged", () =>
+      this.#onWorkspacesChanged()
+    );
+    this.window.addEventListener("unload", () => this.destroy(), {
+      once: true,
+    });
+
+    this.#onTabsProgress = {
+      onLocationChange: (browser, webProgress, request, uri) => {
+        this.#recordNavigation(browser, uri);
+        this.#updateDashboard();
+      },
+    };
+    this.window.gBrowser.addTabsProgressListener(this.#onTabsProgress);
+
+    Services.obs.addObserver(this.#observer, DEVSPACE_STATE_CHANGED);
+    Services.obs.addObserver(
+      this.#shutdownObserver,
+      "quit-application-granted"
+    );
+    for (const topic of [
+      "contextual-identity-created",
+      "contextual-identity-updated",
+      "contextual-identity-deleted",
+    ]) {
+      Services.obs.addObserver(this.#identityObserver, topic);
+    }
+    this.document
+      .getElementById("cmd_devspaceCommandCenter")
+      ?.addEventListener("command", () => this.openCommandCenter());
+    this.document
+      .getElementById("cmd_devspaceOpenDashboard")
+      ?.addEventListener("command", () => this.openDashboard());
+  }
+
+  #onKeyDown(event) {
+    if (event.defaultPrevented) {
+      return;
+    }
+    const accel =
+      Services.appinfo.OS === "Darwin" ? event.metaKey : event.ctrlKey;
+    if (accel && event.key.toLowerCase() === "k" && !event.shiftKey) {
+      const target = event.target;
+      const editing = !!target?.closest?.(
+        "input, textarea, [contenteditable='true'], [contenteditable='']"
+      );
+      // Only claim Ctrl+K when the DEVSPACE dashboard is on screen. Otherwise
+      // Firefox's own search shortcut keeps working.
+      if (!editing && this.#dashboard && !this.#dashboard.hidden) {
+        event.preventDefault();
+        this.#focusDashboardSearch();
+      }
+    }
+    if (event.key === "Escape") {
+      if (this.#confirmState) {
+        event.preventDefault();
+        this.#settleConfirm(false);
+        return;
+      }
+      if (this.#modalState) {
+        event.preventDefault();
+        this.#closeModal();
+        return;
+      }
+      if (this.#projectPanel && !this.#projectPanel.hidden) {
+        event.preventDefault();
+        this.#closeProjectPanel();
+      }
+    }
+  }
+
+  #onDashboardClick(event) {
+    const button = event.target.closest("[data-action]");
+    if (!button || !this.#dashboard.contains(button)) {
+      return;
+    }
+    event.preventDefault();
+    const action = button.dataset.action;
+    const project = this.#currentProject();
+    switch (action) {
+      case "focus-search":
+      case "open-command-center":
+        this.#focusDashboardSearch();
+        break;
+      case "new-project":
+        this.#showProjectDialog();
+        break;
+      case "edit-project":
+        if (project) {
+          this.#showProjectDialog(project);
+        }
+        break;
+      case "add-resource":
+        if (project) {
+          this.#showResourceDialog(project);
+        }
+        break;
+      case "save-snapshot":
+        this.saveProjectSnapshot(project, "manual");
+        break;
+      case "open-tab-manager":
+        this.openTabManager();
+        break;
+      case "open-identities":
+        this.openIdentityManager();
+        break;
+      case "open-snapshots":
+        this.openSnapshotManager();
+        break;
+      case "project-menu":
+        this.#showProjectActions(project);
+        break;
+      case "switch-project":
+        this.switchProject(button.dataset.projectId);
+        break;
+      case "edit-resource":
+        this.#showResourceDialog(project, button.dataset.resourceId);
+        break;
+      case "delete-resource":
+        this.#deleteResource(project, button.dataset.resourceId);
+        break;
+      case "open-resource":
+        this.openResource(button.dataset.projectId, button.dataset.resourceId);
+        break;
+      case "open-resource-with":
+        this.#showIdentityPicker(
+          button.dataset.projectId,
+          button.dataset.resourceId
+        );
+        break;
+      case "toggle-resource-pin":
+        this.#toggleResourcePin(
+          button.dataset.projectId,
+          button.dataset.resourceId
+        );
+        break;
+      case "move-resource-up":
+      case "move-resource-down":
+        this.#moveResource(
+          button.dataset.projectId,
+          button.dataset.resourceId,
+          action === "move-resource-up" ? -1 : 1
+        );
+        break;
+      default:
+        break;
+    }
+  }
+
+  #onOverlayClick(event) {
+    const panelAction = event.target.closest("[data-panel-action]");
+    if (panelAction) {
+      event.preventDefault();
+      switch (panelAction.dataset.panelAction) {
+        case "close":
+          this.#closeProjectPanel();
+          break;
+        case "dashboard":
+          this.#closeProjectPanel();
+          this.openDashboard();
+          break;
+        case "new-project":
+          this.#closeProjectPanel();
+          this.#showProjectDialog();
+          break;
+        case "switch":
+          this.#closeProjectPanel();
+          this.switchProject(panelAction.dataset.projectId);
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  #recordNavigation(browser, uri) {
+    const tab = this.window.gBrowser.getTabForBrowser?.(browser);
+    if (!tab || !uri) {
+      return;
+    }
+    let url;
+    try {
+      if (!uri.schemeIs("http") && !uri.schemeIs("https")) {
+        return;
+      }
+      url = uri.spec;
+    } catch {
+      return;
+    }
+    const now = Date.now();
+    let tracker = this.#navigationTracker.get(tab);
+    if (!tracker || tracker.url !== url || now - tracker.firstAt > 7000) {
+      tracker = { url, count: 1, firstAt: now, warned: false };
+      this.#navigationTracker.set(tab, tracker);
+      return;
+    }
+    tracker.count++;
+    if (tracker.count < 5 || tracker.warned) {
+      return;
+    }
+    tracker.warned = true;
+    this.#showRedirectWarning(tab, url);
+  }
+
+  #showRedirectWarning(tab, url) {
+    const stack = this.#overlayRoot?.querySelector("#devspace-toast-stack");
+    if (!stack || tab !== this.window.gBrowser.selectedTab) {
+      return;
+    }
+    const toast = createElement(this.document, "div", {
+      className: "devspace-toast devspace-toast-warning",
+      attributes: { role: "alert" },
+      children: [
+        createElement(this.document, "span", {
+          text: "Repeated navigation to the same address. This can be a redirect loop.",
+          attributes: { title: url },
+        }),
+      ],
+    });
+    const stopButton = createElement(this.document, "button", {
+      className: "devspace-toast-action",
+      attributes: { type: "button" },
+      text: "Stop loading",
+    });
+    stopButton.addEventListener("click", () => {
+      if (tab === this.window.gBrowser.selectedTab) {
+        this.window.gBrowser.stop();
+      }
+      toast.remove();
+    });
+    const dismiss = createElement(this.document, "button", {
+      className: "devspace-icon-button",
+      attributes: { type: "button", "aria-label": "Dismiss warning" },
+      text: "×",
+    });
+    dismiss.addEventListener("click", () => toast.remove());
+    toast.append(stopButton, dismiss);
+    stack.append(toast);
+    this.window.setTimeout(() => toast.remove(), 10000);
+  }
+
+  #queueRender() {
+    if (this.#renderQueued) {
+      return;
+    }
+    this.#renderQueued = true;
+    this.window.requestAnimationFrame(() => {
+      this.#renderQueued = false;
+      this.#renderChrome();
+    });
+  }
+
+  #renderChrome() {
+    if (!this.#initialized || this.#destroyed) {
+      return;
+    }
+    this.#renderDashboard();
+    this.#renderProjectPanel();
+    this.#updateSidebarButton();
+  }
+
+  #updateSidebarButton() {
+    if (!this.#sidebarButton) {
+      return;
+    }
+    const project = this.#currentProject();
+    const label = project?.name ?? "DEVSPACE";
+    this.#sidebarButton.setAttribute(
+      "tooltiptext",
+      `DEVSPACE · ${label} · Open command center`
+    );
+    this.#sidebarButton.setAttribute("aria-label", `DEVSPACE · ${label}`);
+    const labelElement = this.#sidebarButton.querySelector(
+      ".devspace-sidebar-project-label"
+    );
+    if (labelElement) {
+      labelElement.textContent = project?.name ?? "DEVSPACE";
+    }
+    if (project) {
+      this.#sidebarButton.style.setProperty(
+        "--devspace-project-color",
+        projectColorValue(project.color)
+      );
+    }
+  }
+
+  #renderDashboard() {
+    const dashboard = this.#dashboard;
+    if (!dashboard) {
+      return;
+    }
+    const state = this.#store.getState();
+    const project = this.#currentProject();
+    const projectCount = state.projects.length;
+    dashboard.querySelector("#devspace-project-count").textContent =
+      projectCount ? String(projectCount) : "";
+
+    const projectList = dashboard.querySelector("#devspace-project-list");
+    projectList.replaceChildren(
+      ...state.projects.map(item => this.#createProjectRailItem(item))
+    );
+
+    const empty = dashboard.querySelector("#devspace-empty-state");
+    const content = dashboard.querySelector("#devspace-project-content");
+    empty.hidden = !!project;
+    content.hidden = !project;
+    if (!project) {
+      return;
+    }
+
+    const color = projectColorValue(project.color);
+    dashboard.style.setProperty("--devspace-active-project", color);
+    const glyph = dashboard.querySelector("#devspace-project-glyph");
+    glyph.textContent = project.icon || "◆";
+    glyph.style.setProperty("--devspace-project-color", color);
+    glyph.title = project.name;
+    dashboard.querySelector("#devspace-project-name").textContent =
+      project.name;
+    const description = dashboard.querySelector(
+      "#devspace-project-description"
+    );
+    description.textContent =
+      project.description ||
+      "A focused space for this project's services, identities, and tabs.";
+    description.classList.toggle("is-placeholder", !project.description);
+
+    const badges = dashboard.querySelector("#devspace-project-badges");
+    badges.replaceChildren();
+    const workspace = this.#workspaceForProject(project);
+    badges.append(
+      this.#badge(
+        workspace ? "Workspace linked" : "Workspace unlinked",
+        workspace ? "ok" : "warn"
+      ),
+      this.#identityBadge(project.defaultIdentityId),
+      this.#badge(`${this.#projectTabs(project).length} tabs`),
+      this.#badge(`Opened ${formatRelativeTime(project.lastOpenedAt)}`)
+    );
+
+    const resources = sortResources(
+      state.resources.filter(resource => resource.projectId === project.id)
+    );
+    const recent = this.#store.getRecentResources(project.id);
+    const tabs = this.#projectTabs(project);
+    dashboard.querySelector("#devspace-resource-summary").textContent =
+      resources.length === 0
+        ? "Add the services you open for this project. URL only; no third-party tokens."
+        : `${resources.length} saved · ${resources.filter(r => r.pinned).length} pinned`;
+    dashboard.querySelector("#devspace-tabs-summary").textContent =
+      tabs.length === 0
+        ? "No open tabs in this workspace"
+        : `${tabs.length} open · ${tabs.filter(tab => tab.pinned).length} pinned`;
+    dashboard.querySelector("#devspace-identities-summary").textContent =
+      state.identities.length === 0
+        ? "Set up an identity in a container"
+        : `${state.identities.length} container identities`;
+    const snapshots = this.#store.getSnapshots(project.id);
+    dashboard.querySelector("#devspace-snapshots-summary").textContent =
+      snapshots.length === 0
+        ? "No snapshots saved yet"
+        : `${snapshots.length} saved · last ${formatRelativeTime(snapshots[0].createdAt)}`;
+
+    const filter = dashboard
+      .querySelector("#devspace-resource-filter")
+      .value.trim()
+      .toLowerCase();
+    const filtered = filter
+      ? resources.filter(resource => {
+          const haystack =
+            `${resource.name} ${resource.url} ${resourceCategoryLabel(resource.category)}`.toLowerCase();
+          return haystack.includes(filter);
+        })
+      : resources;
+    const grid = dashboard.querySelector("#devspace-resource-grid");
+    grid.replaceChildren(
+      ...filtered.map(resource => this.#createResourceCard(resource, project))
+    );
+    if (!filtered.length && resources.length) {
+      grid.append(
+        createElement(this.document, "div", {
+          className: "devspace-empty-inline",
+          text: "No resources match that filter.",
+        })
+      );
+    }
+    if (!resources.length) {
+      grid.append(
+        createElement(this.document, "button", {
+          className: "devspace-resource-empty",
+          attributes: { "data-action": "add-resource" },
+          children: [
+            createElement(this.document, "span", {
+              className: "devspace-resource-empty-plus",
+              text: "+",
+            }),
+            createElement(this.document, "strong", {
+              text: "Add your first resource",
+            }),
+            createElement(this.document, "span", {
+              text: "GitHub, Vercel, Supabase, localhost, docs, API tools, or anything else.",
+            }),
+          ],
+        })
+      );
+    }
+
+    const recentSection = dashboard.querySelector("#devspace-recent-section");
+    const recentList = dashboard.querySelector("#devspace-recent-list");
+    recentSection.hidden = recent.length === 0;
+    recentList.replaceChildren(
+      ...recent.slice(0, 6).map(resource =>
+        createElement(this.document, "button", {
+          className: "devspace-recent-item",
+          attributes: {
+            "data-action": "open-resource",
+            "data-project-id": resource.projectId,
+            "data-resource-id": resource.id,
+            title: resource.url,
+          },
+          children: [
+            iconImage(
+              this.document,
+              RESOURCE_CATEGORY_ICONS[resource.category] ??
+                RESOURCE_CATEGORY_ICONS.other,
+              "devspace-recent-icon"
+            ),
+            createElement(this.document, "span", {
+              className: "devspace-recent-text",
+              children: [
+                createElement(this.document, "strong", {
+                  text: resource.name,
+                }),
+                createElement(this.document, "small", {
+                  text: formatRelativeTime(resource.openedAt),
+                }),
+              ],
+            }),
+          ],
+        })
+      )
+    );
+  }
+
+  #createProjectRailItem(project) {
+    const isActive = this.#currentProject()?.id === project.id;
+    const item = createElement(this.document, "button", {
+      className: `devspace-project-item${isActive ? " is-active" : ""}`,
+      attributes: {
+        "data-action": "switch-project",
+        "data-project-id": project.id,
+        "aria-current": isActive ? "true" : "false",
+        title: project.description || project.name,
+      },
+    });
+    item.style.setProperty(
+      "--devspace-project-color",
+      projectColorValue(project.color)
+    );
+    const glyph = createElement(this.document, "span", {
+      className: "devspace-project-item-icon",
+      text: project.icon || "◆",
+    });
+    const text = createElement(this.document, "span", {
+      className: "devspace-project-item-text",
+      children: [
+        createElement(this.document, "strong", { text: project.name }),
+        createElement(this.document, "small", {
+          text: this.#projectTabs(project).length
+            ? `${this.#projectTabs(project).length} open tabs`
+            : "Ready",
+        }),
+      ],
+    });
+    item.append(glyph, text);
+    return item;
+  }
+
+  #createResourceCard(resource, project) {
+    const icon =
+      RESOURCE_CATEGORY_ICONS[resource.category] ??
+      RESOURCE_CATEGORY_ICONS.other;
+    const card = createElement(this.document, "article", {
+      className: "devspace-resource-card",
+      attributes: { "data-resource-id": resource.id },
+    });
+    card.style.setProperty(
+      "--devspace-resource-accent",
+      projectColorValue(project.color)
+    );
+    const header = createElement(this.document, "div", {
+      className: "devspace-resource-header",
+      children: [
+        createElement(this.document, "span", {
+          className: "devspace-resource-icon-wrap",
+          children: [
+            resource.icon
+              ? createElement(this.document, "span", {
+                  className: "devspace-resource-glyph",
+                  text: resource.icon,
+                })
+              : iconImage(this.document, icon, "devspace-resource-icon"),
+          ],
+        }),
+        createElement(this.document, "div", {
+          className: "devspace-resource-heading",
+          children: [
+            createElement(this.document, "h3", { text: resource.name }),
+            createElement(this.document, "span", {
+              className: "devspace-resource-category",
+              text: resourceCategoryLabel(resource.category),
+            }),
+          ],
+        }),
+        createElement(this.document, "button", {
+          className: `devspace-pin-button${resource.pinned ? " is-pinned" : ""}`,
+          attributes: {
+            "data-action": "toggle-resource-pin",
+            "data-project-id": project.id,
+            "data-resource-id": resource.id,
+            title: resource.pinned ? "Unpin resource" : "Pin resource",
+            "aria-label": resource.pinned ? "Unpin resource" : "Pin resource",
+          },
+          text: "★",
+        }),
+      ],
+    });
+    const url = createElement(this.document, "div", {
+      className: "devspace-resource-url",
+      text: this.#displayUrl(resource.url),
+      attributes: { title: resource.url },
+    });
+    const identity = this.#store.getIdentity(
+      resource.identityId ?? project.defaultIdentityId
+    );
+    const identityRow = createElement(this.document, "div", {
+      className: "devspace-resource-meta",
+      children: [
+        createElement(this.document, "span", {
+          className: "devspace-identity-chip",
+          children: [
+            createElement(this.document, "span", {
+              className: "devspace-identity-dot",
+              style: {
+                background: identity
+                  ? this.#containerColor(identity.color)
+                  : "var(--devspace-muted)",
+              },
+            }),
+            createElement(this.document, "span", {
+              text: identity?.name ?? "Browser default",
+            }),
+          ],
+        }),
+      ],
+    });
+    const actions = createElement(this.document, "div", {
+      className: "devspace-resource-actions",
+      children: [
+        createElement(this.document, "button", {
+          className: "devspace-button devspace-button-primary",
+          attributes: {
+            "data-action": "open-resource",
+            "data-project-id": project.id,
+            "data-resource-id": resource.id,
+          },
+          text: "Open",
+        }),
+        createElement(this.document, "button", {
+          className: "devspace-icon-button",
+          attributes: {
+            "data-action": "open-resource-with",
+            "data-project-id": project.id,
+            "data-resource-id": resource.id,
+            title: "Open with another identity",
+            "aria-label": "Open with another identity",
+          },
+          text: "⇄",
+        }),
+        createElement(this.document, "button", {
+          className: "devspace-icon-button",
+          attributes: {
+            "data-action": "move-resource-up",
+            "data-project-id": project.id,
+            "data-resource-id": resource.id,
+            title: "Move resource up",
+            "aria-label": "Move resource up",
+          },
+          text: "↑",
+        }),
+        createElement(this.document, "button", {
+          className: "devspace-icon-button",
+          attributes: {
+            "data-action": "move-resource-down",
+            "data-project-id": project.id,
+            "data-resource-id": resource.id,
+            title: "Move resource down",
+            "aria-label": "Move resource down",
+          },
+          text: "↓",
+        }),
+        createElement(this.document, "button", {
+          className: "devspace-icon-button",
+          attributes: {
+            "data-action": "edit-resource",
+            "data-project-id": project.id,
+            "data-resource-id": resource.id,
+            title: "Edit resource",
+            "aria-label": "Edit resource",
+          },
+          text: "✎",
+        }),
+        createElement(this.document, "button", {
+          className: "devspace-icon-button devspace-icon-danger",
+          attributes: {
+            "data-action": "delete-resource",
+            "data-project-id": project.id,
+            "data-resource-id": resource.id,
+            title: "Remove resource",
+            "aria-label": "Remove resource",
+          },
+          text: "×",
+        }),
+      ],
+    });
+    card.append(header, url, identityRow, actions);
+    return card;
+  }
+
+  #badge(text, kind = "") {
+    return createElement(this.document, "span", {
+      className: `devspace-badge${kind ? ` devspace-badge-${kind}` : ""}`,
+      text,
+    });
+  }
+
+  #identityBadge(identityId) {
+    const identity = this.#store.getIdentity(identityId);
+    if (!identity) {
+      return this.#badge("Default identity");
+    }
+    const badge = createElement(this.document, "span", {
+      className: "devspace-badge devspace-badge-identity",
+      children: [
+        createElement(this.document, "span", {
+          className: "devspace-identity-dot",
+          style: { background: this.#containerColor(identity.color) },
+        }),
+        createElement(this.document, "span", { text: identity.name }),
+      ],
+    });
+    return badge;
+  }
+
+  #displayUrl(url) {
+    try {
+      const parsed = new URL(url);
+      const path = `${parsed.pathname === "/" ? "" : parsed.pathname}${parsed.search}`;
+      return `${parsed.host}${path}`;
+    } catch {
+      return url;
+    }
+  }
+
+  #containerColor(color) {
+    try {
+      return (
+        lazy.ContextualIdentityService.getContainerColorCode(color) ??
+        "var(--devspace-muted)"
+      );
+    } catch {
+      return "var(--devspace-muted)";
+    }
+  }
+
+  #currentWorkspace() {
+    try {
+      return this.window.gZenWorkspaces.getActiveWorkspace() ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  #workspaceForProject(project) {
+    if (!project?.workspaceId) {
+      return null;
+    }
+    return (
+      this.window.gZenWorkspaces
+        .getWorkspaces()
+        .find(workspace => workspace.uuid === project.workspaceId) ?? null
+    );
+  }
+
+  #currentProject() {
+    const workspace = this.#currentWorkspace();
+    if (workspace) {
+      const project = this.#store.getProjectByWorkspaceId(workspace.uuid);
+      if (project) {
+        return project;
+      }
+    }
+    return this.#store.getActiveProject();
+  }
+
+  #projectTabs(project) {
+    if (!project?.workspaceId) {
+      return [];
+    }
+    return Array.from(this.window.gBrowser.tabs).filter(
+      tab =>
+        !tab.closing &&
+        tab.getAttribute("zen-workspace-id") === project.workspaceId
+    );
+  }
+
+  async #syncBrowserState() {
+    if (this.#private) {
+      return;
+    }
+    const hadActiveProject = this.#store.getActiveProject();
+    this.#syncIdentities();
+    const workspaces = this.window.gZenWorkspaces.getWorkspaces();
+    const identitiesByContainer = new Map(
+      this.#store
+        .getIdentities()
+        .map(identity => [identity.containerId, identity])
+    );
+    this.#store.reconcileWorkspaces(workspaces, identitiesByContainer);
+    if (!hadActiveProject) {
+      const workspace = this.#currentWorkspace();
+      const currentProject = workspace
+        ? this.#store.getProjectByWorkspaceId(workspace.uuid)
+        : this.#store.getProjects()[0];
+      if (currentProject) {
+        this.#store.setActiveProject(currentProject.id);
+      }
+    }
+  }
+
+  #syncIdentities() {
+    if (!Services.prefs.getBoolPref("privacy.userContext.enabled", false)) {
+      this.#store.syncIdentities([]);
+      return [];
+    }
+    let identities = [];
+    try {
+      identities = lazy.ContextualIdentityService.getPublicIdentities().map(
+        identity => ({
+          containerId: identity.userContextId,
+          name:
+            identity.name ||
+            lazy.ContextualIdentityService.getUserContextLabel(
+              identity.userContextId
+            ),
+          icon: identity.icon || "circle",
+          color: identity.color || "gray",
+        })
+      );
+    } catch (error) {
+      console.error("DEVSPACE: could not read contextual identities", error);
+    }
+    this.#store.syncIdentities(identities);
+    return identities;
+  }
+
+  async #onWorkspacesChanged() {
+    if (!this.#initialized) {
+      return;
+    }
+    await this.#syncBrowserState();
+    const previous = this.#store.getActiveProject();
+    const workspaceProject = this.#currentProject();
+    if (workspaceProject && previous && previous.id !== workspaceProject.id) {
+      this.saveProjectSnapshot(previous, "switch");
+    }
+    if (workspaceProject) {
+      this.#store.setActiveProject(workspaceProject.id);
+    }
+    this.#renderChrome();
+    this.#updateDashboard();
+  }
+
+  #queueTabManagerRefresh() {
+    if (!this.#tabManagerState) {
+      this.#updateDashboard();
+      return;
+    }
+    this.window.clearTimeout(this.#snapshotRefreshTimer);
+    this.#snapshotRefreshTimer = this.window.setTimeout(() => {
+      this.#renderTabManagerList();
+      this.#updateDashboard();
+    }, 80);
+  }
+
+  #updateDashboard() {
+    const dashboard = this.#dashboard;
+    if (!dashboard) {
+      return;
+    }
+    const tab = this.window.gBrowser.selectedTab;
+    const uri = tabURI(tab);
+    const show =
+      !this.#private &&
+      !!tab &&
+      !tab.closing &&
+      (tab.hasAttribute("zen-empty-tab") || DASHBOARD_BLANK_URLS.has(uri));
+    dashboard.hidden = !show;
+    if (show) {
+      this.#renderDashboard();
+    }
+  }
+
+  #focusDashboardSearch() {
+    const button = this.#overlayRoot?.querySelector("#devspace-project-panel");
+    if (button && !button.hidden) {
+      this.#closeProjectPanel();
+    }
+    if (!this.#dashboard || this.#dashboard.hidden) {
+      this.openDashboard();
+    }
+    this.window.requestAnimationFrame(() => {
+      const input = this.#dashboard?.querySelector("#devspace-resource-filter");
+      input?.focus();
+      input?.select();
+    });
+  }
+
+  openCommandCenter() {
+    this.#focusDashboardSearch();
+  }
+
+  openNewProject() {
+    this.#showProjectDialog();
+  }
+
+  openSnapshots(projectId = null) {
+    this.openSnapshotManager(projectId);
+  }
+
+  saveCurrentSnapshot() {
+    this.saveProjectSnapshot(this.#currentProject(), "manual");
+  }
+
+  openSettings() {
+    const settings = this.#store.getSettings();
+    const form = createElement(this.document, "div", {
+      className: "devspace-form",
+    });
+    const makeToggle = (key, label, description) => {
+      const input = createElement(this.document, "input", {
+        attributes: { type: "checkbox" },
+      });
+      input.checked = !!settings[key];
+      const row = createElement(this.document, "label", {
+        className: "devspace-check-row",
+        children: [
+          input,
+          createElement(this.document, "span", {
+            children: [
+              createElement(this.document, "strong", { text: label }),
+              createElement(this.document, "small", {
+                text: description,
+                style: { display: "block", color: "var(--devspace-muted)" },
+              }),
+            ],
+          }),
+        ],
+      });
+      form.append(row);
+      return input;
+    };
+    const restoreLast = makeToggle(
+      "restoreLastProject",
+      "Reopen the last active project",
+      "Switch to the last DEVSPACE project when a new window starts."
+    );
+    const autoSnapshot = makeToggle(
+      "autoSnapshot",
+      "Create periodic session snapshots",
+      "Saves a lightweight URL, order, pinned, and identity snapshot every two minutes while the window is active."
+    );
+    const confirmUnload = makeToggle(
+      "confirmUnload",
+      "Confirm before unloading a tab",
+      "Shows a warning before Gecko releases a tab's active page."
+    );
+    this.#showModal({
+      title: "DEVSPACE preferences",
+      subtitle: "Metadata and session hints stay in this browser profile.",
+      body: form,
+      actions: [
+        { label: "Cancel", variant: "ghost" },
+        {
+          label: "Save preferences",
+          variant: "primary",
+          submit: true,
+          onClick: () => {
+            this.#store.updateSettings({
+              restoreLastProject: restoreLast.checked,
+              autoSnapshot: autoSnapshot.checked,
+              confirmUnload: confirmUnload.checked,
+            });
+            this.#toast("Preferences saved");
+            return true;
+          },
+        },
+      ],
+    });
+  }
+
+  openDashboard() {
+    if (this.#dashboard && !this.#dashboard.hidden) {
+      this.#focusDashboardSearch();
+      return;
+    }
+    const blankTab = Array.from(this.window.gBrowser.tabs).find(tab => {
+      const uri = tabURI(tab);
+      return tab.hasAttribute("zen-empty-tab") || DASHBOARD_BLANK_URLS.has(uri);
+    });
+    if (blankTab) {
+      this.window.gBrowser.selectedTab = blankTab;
+      this.#updateDashboard();
+      this.window.setTimeout(() => this.#focusDashboardSearch(), 50);
+      return;
+    }
+    const principal = Services.scriptSecurityManager.getSystemPrincipal();
+    const tab = this.window.gBrowser.addTab("about:newtab", {
+      triggeringPrincipal: principal,
+      inBackground: false,
+      skipAnimation: true,
+      allowThirdPartyFixup: false,
+    });
+    this.window.gBrowser.selectedTab = tab;
+    this.window.setTimeout(() => {
+      this.#updateDashboard();
+      this.#focusDashboardSearch();
+    }, 80);
+  }
+
+  #showProjectActions(project) {
+    if (!project) {
+      return;
+    }
+    const body = createElement(this.document, "div", {
+      className: "devspace-action-list",
+    });
+    const actions = [
+      ["Edit project", () => this.#showProjectDialog(project)],
+      [
+        "Save a snapshot now",
+        () => this.saveProjectSnapshot(project, "manual"),
+      ],
+      ["Open tab manager", () => this.openTabManager(project.id)],
+      ["Open snapshots", () => this.openSnapshotManager(project.id)],
+      ["DEVSPACE preferences", () => this.openSettings()],
+    ];
+    if (!project.workspaceId) {
+      actions.unshift([
+        "Link to a workspace",
+        () => this.#showRelinkProject(project),
+      ]);
+    }
+    for (const [label, callback] of actions) {
+      body.append(
+        createElement(this.document, "button", {
+          className: "devspace-action-row",
+          attributes: { type: "button" },
+          text: label,
+          children: [createElement(this.document, "span", { text: "›" })],
+        })
+      );
+      body.lastElementChild.addEventListener("click", callback);
+    }
+    this.#showModal({
+      title: project.name,
+      subtitle: "Project actions",
+      body,
+      actions: [
+        {
+          label: "Delete project",
+          variant: "danger",
+          onClick: async () => this.#confirmDeleteProject(project),
+        },
+        { label: "Close", variant: "ghost" },
+      ],
+    });
+  }
+
+  #showRelinkProject(project) {
+    const projects = this.#store.getProjects();
+    const claimed = new Set(
+      projects
+        .filter(item => item.id !== project.id && item.workspaceId)
+        .map(item => item.workspaceId)
+    );
+    const workspaces = this.window.gZenWorkspaces
+      .getWorkspaces()
+      .filter(workspace => !claimed.has(workspace.uuid));
+    const list = createElement(this.document, "div", {
+      className: "devspace-action-list",
+    });
+    if (!workspaces.length) {
+      list.append(
+        createElement(this.document, "p", {
+          className: "devspace-form-note",
+          text: "Every existing workspace is already linked to another project. Create a workspace from DEVSPACE's sidebar, then return here to link it.",
+        })
+      );
+    }
+    for (const workspace of workspaces) {
+      const button = createElement(this.document, "button", {
+        className: "devspace-action-row",
+        attributes: { type: "button" },
+        children: [
+          createElement(this.document, "span", {
+            className: "devspace-panel-project-icon",
+            text: workspace.icon || "◆",
+          }),
+          createElement(this.document, "span", {
+            text: workspace.name || "Untitled workspace",
+          }),
+        ],
+      });
+      button.addEventListener("click", async () => {
+        const identity = this.#store.getIdentityByContainerId(
+          Number(workspace.containerTabId) || 0
+        );
+        try {
+          this.#store.updateProject(project.id, {
+            workspaceId: workspace.uuid,
+            defaultIdentityId: identity?.id ?? null,
+          });
+        } catch (error) {
+          this.#showModalError(error);
+          return;
+        }
+        workspace.name = project.name;
+        workspace.icon = project.icon;
+        try {
+          await this.window.gZenWorkspaces.saveWorkspace(workspace);
+        } catch (error) {
+          this.#showModalError(error);
+          return;
+        }
+        this.#toast("Project linked to workspace");
+        this.#closeModal();
+        this.#renderChrome();
+      });
+      list.append(button);
+    }
+    this.#showModal({
+      title: "Link project to a workspace",
+      subtitle: project.name,
+      body: list,
+      actions: [{ label: "Close", variant: "ghost" }],
+    });
+  }
+
+  #showProjectDialog(existing = null) {
+    const isEdit = !!existing;
+    const project = existing ?? {
+      name: "",
+      description: "",
+      icon: "◆",
+      color: PROJECT_COLORS[0].id,
+      defaultIdentityId: null,
+    };
+    const form = createElement(this.document, "div", {
+      className: "devspace-form",
+    });
+    const nameInput = createElement(this.document, "input", {
+      className: "devspace-input",
+      attributes: {
+        type: "text",
+        maxlength: "80",
+        placeholder: "e.g. SendRight AI",
+        required: "true",
+        autocomplete: "off",
+      },
+    });
+    nameInput.value = project.name;
+    const iconInput = createElement(this.document, "input", {
+      className: "devspace-input devspace-icon-input",
+      attributes: {
+        type: "text",
+        maxlength: "8",
+        placeholder: "◆",
+        "aria-label": "Project icon",
+      },
+    });
+    iconInput.value = project.icon || "◆";
+    const descriptionInput = createElement(this.document, "textarea", {
+      className: "devspace-input devspace-textarea",
+      attributes: {
+        maxlength: String(MAX_DESCRIPTION_LENGTH),
+        rows: "3",
+        placeholder: "What belongs in this project?",
+      },
+    });
+    descriptionInput.value = project.description || "";
+
+    const colorRow = createElement(this.document, "div", {
+      className: "devspace-color-row",
+    });
+    for (const color of PROJECT_COLORS) {
+      const label = createElement(this.document, "label", {
+        className: "devspace-color-option",
+        attributes: { title: color.label },
+      });
+      const radio = createElement(this.document, "input", {
+        attributes: { type: "radio", name: "project-color", value: color.id },
+      });
+      radio.checked = color.id === project.color;
+      const swatch = createElement(this.document, "span", {
+        className: "devspace-color-swatch",
+        style: { background: color.value },
+      });
+      label.append(radio, swatch);
+      colorRow.append(label);
+    }
+
+    const identitySelect = createElement(this.document, "select", {
+      className: "devspace-input",
+    });
+    identitySelect.append(
+      createElement(this.document, "option", {
+        attributes: { value: "" },
+        text: "Default browser identity",
+      })
+    );
+    for (const identity of this.#store.getIdentities()) {
+      const option = createElement(this.document, "option", {
+        attributes: { value: identity.id },
+        text: identity.name,
+      });
+      option.selected = identity.id === project.defaultIdentityId;
+      identitySelect.append(option);
+    }
+    form.append(
+      this.#field("Project name", nameInput),
+      this.#field("Project description", descriptionInput),
+      this.#field("Icon (emoji or character)", iconInput),
+      this.#field("Project color", colorRow),
+      this.#field("Default identity", identitySelect)
+    );
+
+    const submit = async () => {
+      const projectName = nameInput.value.trim();
+      if (!projectName) {
+        throw new Error("Enter a project name.");
+      }
+      const icon = iconInput.value.trim() || "◆";
+      const description = descriptionInput.value.trim();
+      const selectedColor =
+        form.querySelector('input[name="project-color"]:checked')?.value ||
+        PROJECT_COLORS[0].id;
+      const defaultIdentityId = identitySelect.value || null;
+      const identity = defaultIdentityId
+        ? this.#store.getIdentity(defaultIdentityId)
+        : null;
+      const containerId = identity?.containerId ?? 0;
+      if (isEdit) {
+        const workspace = this.#workspaceForProject(project);
+        if (workspace) {
+          workspace.name = projectName;
+          workspace.icon = icon;
+          workspace.containerTabId = containerId;
+          await this.window.gZenWorkspaces.saveWorkspace(workspace);
+          this.window.gZenWorkspaces._fixIndicatorsNames(
+            this.window.gZenWorkspaces.getWorkspaces()
+          );
+          this.window.gZenWorkspaces.updateTabsContainers();
+        }
+        this.#store.updateProject(project.id, {
+          name: projectName,
+          description,
+          icon,
+          color: selectedColor,
+          defaultIdentityId,
+        });
+        this.#toast("Project updated");
+      } else {
+        if (!this.window.gZenWorkspaces.workspaceEnabled) {
+          throw new Error("Workspaces are not available in this window.");
+        }
+        const workspace =
+          await this.window.gZenWorkspaces.createAndSaveWorkspace(
+            projectName,
+            icon,
+            false,
+            containerId
+          );
+        if (!workspace) {
+          throw new Error("The project workspace could not be created.");
+        }
+        await this.#syncBrowserState();
+        const created = this.#store.getProjectByWorkspaceId(workspace.uuid);
+        if (!created) {
+          throw new Error("Project metadata could not be created.");
+        }
+        this.#store.updateProject(created.id, {
+          name: projectName,
+          description,
+          icon,
+          color: selectedColor,
+          defaultIdentityId,
+        });
+        this.#store.setActiveProject(created.id);
+        this.#toast("Project created");
+      }
+      this.#renderChrome();
+      this.#updateDashboard();
+      return true;
+    };
+
+    this.#showModal({
+      title: isEdit ? "Edit project" : "New project",
+      subtitle:
+        "A project maps to a native workspace and does not create a second workspace engine.",
+      body: form,
+      actions: [
+        { label: "Cancel", variant: "ghost" },
+        {
+          label: isEdit ? "Save changes" : "Create project",
+          variant: "primary",
+          submit: true,
+          onClick: submit,
+        },
+      ],
+    });
+    if (!isEdit) {
+      this.window.setTimeout(() => nameInput.focus(), 30);
+    }
+  }
+
+  #field(labelText, control) {
+    const label = createElement(this.document, "label", {
+      className: "devspace-field",
+      children: [
+        createElement(this.document, "span", {
+          className: "devspace-field-label",
+          text: labelText,
+        }),
+        control,
+      ],
+    });
+    return label;
+  }
+
+  #showResourceDialog(project, resourceId = null) {
+    if (!project) {
+      return;
+    }
+    const existing = resourceId
+      ? this.#store.getResource(project.id, resourceId)
+      : null;
+    const nameInput = createElement(this.document, "input", {
+      className: "devspace-input",
+      attributes: {
+        type: "text",
+        maxlength: "80",
+        placeholder: "GitHub repository",
+        required: "true",
+        autocomplete: "off",
+      },
+    });
+    nameInput.value = existing?.name || "";
+    const urlInput = createElement(this.document, "input", {
+      className: "devspace-input",
+      attributes: {
+        type: "text",
+        maxlength: "4096",
+        placeholder: "https://github.com/you/project",
+        required: "true",
+        autocomplete: "off",
+        spellcheck: "false",
+      },
+    });
+    urlInput.value = existing?.url || "";
+    const categorySelect = createElement(this.document, "select", {
+      className: "devspace-input",
+    });
+    for (const category of RESOURCE_CATEGORIES) {
+      const option = createElement(this.document, "option", {
+        attributes: { value: category },
+        text: resourceCategoryLabel(category),
+      });
+      option.selected = (existing?.category || "other") === category;
+      categorySelect.append(option);
+    }
+    const iconInput = createElement(this.document, "input", {
+      className: "devspace-input devspace-icon-input",
+      attributes: {
+        type: "text",
+        maxlength: "8",
+        placeholder: "Optional",
+        "aria-label": "Resource icon",
+      },
+    });
+    iconInput.value = existing?.icon || "";
+    const identitySelect = createElement(this.document, "select", {
+      className: "devspace-input",
+    });
+    identitySelect.append(
+      createElement(this.document, "option", {
+        attributes: { value: "" },
+        text: "Use project default identity",
+      })
+    );
+    for (const identity of this.#store.getIdentities()) {
+      const option = createElement(this.document, "option", {
+        attributes: { value: identity.id },
+        text: identity.name,
+      });
+      option.selected = identity.id === existing?.identityId;
+      identitySelect.append(option);
+    }
+    const pinned = createElement(this.document, "input", {
+      attributes: { type: "checkbox" },
+    });
+    pinned.checked = !!existing?.pinned;
+    const pinLabel = createElement(this.document, "label", {
+      className: "devspace-check-row",
+      children: [
+        pinned,
+        createElement(this.document, "span", {
+          text: "Pin this resource to the top of the project",
+        }),
+      ],
+    });
+    const form = createElement(this.document, "div", {
+      className: "devspace-form",
+      children: [
+        this.#field("Name", nameInput),
+        this.#field("URL", urlInput),
+        this.#field("Category", categorySelect),
+        this.#field("Icon (optional emoji or character)", iconInput),
+        this.#field("Identity", identitySelect),
+        pinLabel,
+        createElement(this.document, "p", {
+          className: "devspace-form-note",
+          text: "DEVSPACE stores URLs only. Do not paste access tokens, API keys, or credentials into a resource URL.",
+        }),
+      ],
+    });
+
+    const submit = () => {
+      const data = {
+        name: nameInput.value.trim() || urlInput.value.trim(),
+        url: urlInput.value.trim(),
+        category: categorySelect.value,
+        icon: iconInput.value.trim(),
+        identityId: identitySelect.value || null,
+        pinned: pinned.checked,
+      };
+      if (existing) {
+        this.#store.updateResource(project.id, existing.id, data);
+        this.#toast("Resource updated");
+      } else {
+        this.#store.addResource(project.id, data);
+        this.#toast("Resource added");
+      }
+      this.#renderChrome();
+      return true;
+    };
+
+    this.#showModal({
+      title: existing ? "Edit resource" : "Add resource",
+      subtitle: project.name,
+      body: form,
+      actions: [
+        { label: "Cancel", variant: "ghost" },
+        {
+          label: existing ? "Save resource" : "Add resource",
+          variant: "primary",
+          submit: true,
+          onClick: submit,
+        },
+      ],
+    });
+  }
+
+  #deleteResource(project, resourceId) {
+    const resource = this.#store.getResource(project.id, resourceId);
+    if (!resource) {
+      return;
+    }
+    this.#confirm({
+      title: `Remove “${resource.name}”?`,
+      body: "This removes the saved resource from DEVSPACE. It does not clear cookies, site data, or browser history.",
+      confirmLabel: "Remove resource",
+      danger: true,
+    }).then(confirmed => {
+      if (!confirmed) {
+        return;
+      }
+      this.#store.removeResource(project.id, resourceId);
+      this.#renderChrome();
+      this.#toast("Resource removed");
+    });
+  }
+
+  #toggleResourcePin(projectId, resourceId) {
+    const resource = this.#store.getResource(projectId, resourceId);
+    if (!resource) {
+      return;
+    }
+    this.#store.updateResource(projectId, resourceId, {
+      pinned: !resource.pinned,
+    });
+    this.#renderChrome();
+  }
+
+  #moveResource(projectId, resourceId, direction) {
+    const resources = this.#store.getResources(projectId);
+    const index = resources.findIndex(resource => resource.id === resourceId);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= resources.length) {
+      return;
+    }
+    const [resource] = resources.splice(index, 1);
+    resources.splice(target, 0, resource);
+    this.#store.reorderResources(
+      projectId,
+      resources.map(item => item.id)
+    );
+    this.#renderChrome();
+  }
+
+  async openResource(projectId, resourceId, identityId = undefined) {
+    const project = this.#store.getProject(projectId);
+    const resource = this.#store.getResource(projectId, resourceId);
+    if (!project || !resource) {
+      this.#toast("That resource no longer exists.", "error");
+      return;
+    }
+    if (!this.#workspaceForProject(project)) {
+      this.#toast(
+        "This project is not linked to a workspace. Open the dashboard to relink it.",
+        "error"
+      );
+      return;
+    }
+    if (this.#currentProject()?.id !== project.id) {
+      await this.switchProject(project.id);
+    }
+    let chosenIdentity;
+    if (identityId === undefined) {
+      chosenIdentity = resource.identityId
+        ? this.#store.getIdentity(resource.identityId)
+        : this.#store.getIdentity(project.defaultIdentityId);
+    } else if (identityId === null) {
+      chosenIdentity = null;
+    } else {
+      chosenIdentity = this.#store.getIdentity(identityId);
+    }
+    let userContextId = chosenIdentity?.containerId ?? 0;
+    if (userContextId && !this.#containerExists(userContextId)) {
+      this.#toast(
+        "That identity no longer exists. Opening with the default browser identity.",
+        "error"
+      );
+      userContextId = 0;
+      chosenIdentity = null;
+    }
+    this.#store.recordResourceOpen(project.id, resource.id);
+    this.#openTab(resource.url, {
+      userContextId,
+      pinned: false,
+      inBackground: false,
+    });
+    this.#renderChrome();
+    this.#closeModal();
+  }
+
+  #containerExists(containerId) {
+    try {
+      return !!lazy.ContextualIdentityService.getPublicIdentityFromId(
+        containerId
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  #openTab(
+    url,
+    { userContextId = 0, pinned = false, inBackground = false } = {}
+  ) {
+    const principal = Services.scriptSecurityManager.getSystemPrincipal();
+    const options = {
+      triggeringPrincipal: principal,
+      inBackground,
+      skipAnimation: true,
+      allowThirdPartyFixup: false,
+      relatedToCurrent: true,
+    };
+    if (userContextId) {
+      options.userContextId = userContextId;
+    }
+    const tab = this.window.gBrowser.addTab(url, options);
+    if (pinned) {
+      this.window.gBrowser.pinTab(tab);
+    }
+    if (!inBackground) {
+      this.window.gBrowser.selectedTab = tab;
+    }
+    return tab;
+  }
+
+  #showIdentityPicker(projectId, resourceId) {
+    const project = this.#store.getProject(projectId);
+    const resource = this.#store.getResource(projectId, resourceId);
+    if (!project || !resource) {
+      return;
+    }
+    const list = createElement(this.document, "div", {
+      className: "devspace-identity-picker",
+    });
+    const identities = this.#store.getIdentities();
+    list.append(
+      createElement(this.document, "button", {
+        className: "devspace-action-row",
+        attributes: { type: "button" },
+        children: [
+          createElement(this.document, "span", {
+            className: "devspace-identity-dot",
+            style: {
+              background: this.#containerColor(
+                this.#store.getIdentity(project.defaultIdentityId)?.color
+              ),
+            },
+          }),
+          createElement(this.document, "span", {
+            text: "Use resource or project identity",
+          }),
+        ],
+      })
+    );
+    list.lastElementChild.addEventListener("click", () =>
+      this.openResource(projectId, resourceId)
+    );
+    list.append(
+      createElement(this.document, "button", {
+        className: "devspace-action-row",
+        attributes: { type: "button" },
+        children: [
+          createElement(this.document, "span", {
+            className: "devspace-identity-dot",
+            style: { background: "var(--devspace-muted)" },
+          }),
+          createElement(this.document, "span", {
+            text: "Default browser identity",
+          }),
+        ],
+      })
+    );
+    list.lastElementChild.addEventListener("click", () =>
+      this.openResource(projectId, resourceId, null)
+    );
+    for (const identity of identities) {
+      const row = createElement(this.document, "button", {
+        className: "devspace-action-row",
+        attributes: { type: "button" },
+        children: [
+          createElement(this.document, "span", {
+            className: "devspace-identity-dot",
+            style: { background: this.#containerColor(identity.color) },
+          }),
+          createElement(this.document, "span", { text: identity.name }),
+          createElement(this.document, "small", {
+            text: `${lazy.ContextualIdentityService.countContainerTabs(
+              identity.containerId
+            )} tabs`,
+          }),
+        ],
+      });
+      row.addEventListener("click", () =>
+        this.openResource(projectId, resourceId, identity.id)
+      );
+      list.append(row);
+    }
+    if (!identities.length) {
+      list.append(
+        createElement(this.document, "p", {
+          className: "devspace-form-note",
+          text: "No container identities exist yet. Create one from Identities.",
+        })
+      );
+    }
+    this.#showModal({
+      title: "Open with identity",
+      subtitle: resource.name,
+      body: list,
+      actions: [
+        {
+          label: "Manage identities",
+          variant: "ghost",
+          onClick: () => this.openIdentityManager(),
+        },
+        { label: "Cancel", variant: "ghost" },
+      ],
+    });
+  }
+
+  async switchProject(projectId) {
+    const project = this.#store.getProject(projectId);
+    if (!project) {
+      return;
+    }
+    const workspace = this.#workspaceForProject(project);
+    if (!workspace) {
+      this.#toast("This project is not linked to a workspace.", "error");
+      return;
+    }
+    const previous = this.#currentProject();
+    if (previous && previous.id !== project.id) {
+      this.saveProjectSnapshot(previous, "switch");
+    }
+    await this.window.gZenWorkspaces.changeWorkspaceWithID(workspace.uuid);
+    this.#store.setActiveProject(project.id);
+    this.#closeProjectPanel();
+    this.#renderChrome();
+    this.#updateDashboard();
+  }
+
+  saveProjectSnapshot(project = null, reason = "manual") {
+    const target = project ?? this.#currentProject();
+    if (!target?.workspaceId) {
+      if (reason === "manual") {
+        this.#toast(
+          "This project has no linked workspace to snapshot.",
+          "error"
+        );
+      }
+      return null;
+    }
+    const tabs = this.#projectTabs(target)
+      .filter(tab => !tab.hasAttribute("zen-empty-tab"))
+      .filter(tab => !tab.hasAttribute("zen-essential"))
+      .map(tab => ({
+        url: tabURI(tab),
+        title: tabLabel(tab),
+        pinned: !!tab.pinned,
+        userContextId: tabContainerId(tab),
+        active: tab === this.window.gBrowser.selectedTab,
+      }))
+      .filter(tab => !!tab.url);
+    if (!tabs.length) {
+      if (reason === "manual") {
+        this.#toast(
+          "There are no web tabs in this project to snapshot.",
+          "error"
+        );
+      }
+      return null;
+    }
+    const snapshot = this.#store.addSnapshot(
+      target.id,
+      target.workspaceId,
+      tabs
+    );
+    if (reason === "manual") {
+      this.#toast(
+        `Snapshot saved with ${tabs.length} tab${tabs.length === 1 ? "" : "s"}`
+      );
+      this.#renderChrome();
+    }
+    return snapshot;
+  }
+
+  #startAutoSnapshots() {
+    this.#autoSnapshotTimer = this.window.setInterval(
+      () => {
+        if (!this.#store.getSettings().autoSnapshot) {
+          return;
+        }
+        if (this.document.hidden) {
+          return;
+        }
+        const project = this.#currentProject();
+        if (project) {
+          this.saveProjectSnapshot(project, "auto");
+        }
+      },
+      2 * 60 * 1000
+    );
+  }
+
+  #scheduleLastProjectRestore() {
+    const settings = this.#store.getSettings();
+    if (!settings.restoreLastProject) {
+      return;
+    }
+    let normalWindows = 0;
+    for (const browserWindow of Services.wm.getEnumerator(
+      "navigator:browser"
+    )) {
+      if (!browserWindow.closed) {
+        normalWindows++;
+      }
+    }
+    if (normalWindows > 1) {
+      return;
+    }
+    this.window.requestIdleCallback(
+      () => {
+        const savedProject = this.#store.getActiveProject();
+        if (!savedProject) {
+          return;
+        }
+        const workspace = this.#workspaceForProject(savedProject);
+        if (!workspace) {
+          return;
+        }
+        const activeInThisWindow = this.#currentProject();
+        if (activeInThisWindow?.id !== savedProject.id) {
+          this.window.gZenWorkspaces.changeWorkspaceWithID(workspace.uuid);
+        }
+        this.#store.setActiveProject(savedProject.id);
+      },
+      { timeout: 3000 }
+    );
+  }
+
+  openSnapshotManager(projectId = null) {
+    const project = projectId
+      ? this.#store.getProject(projectId)
+      : this.#currentProject();
+    if (!project) {
+      return;
+    }
+    const snapshots = this.#store.getSnapshots(project.id);
+    const body = createElement(this.document, "div", {
+      className: "devspace-snapshot-list",
+    });
+    if (!snapshots.length) {
+      body.append(
+        createElement(this.document, "div", {
+          className: "devspace-empty-inline",
+          text: "No snapshots yet. Use Save snapshot on the dashboard, or switch projects to create one automatically.",
+        })
+      );
+    }
+    for (const snapshot of snapshots) {
+      const row = createElement(this.document, "div", {
+        className: "devspace-snapshot-row",
+        children: [
+          createElement(this.document, "div", {
+            className: "devspace-snapshot-info",
+            children: [
+              createElement(this.document, "strong", {
+                text: `${snapshot.tabs.length} tabs`,
+              }),
+              createElement(this.document, "span", {
+                text: `${formatRelativeTime(snapshot.createdAt)} · ${snapshot.tabs.filter(t => t.pinned).length} pinned`,
+              }),
+            ],
+          }),
+          createElement(this.document, "button", {
+            className: "devspace-button",
+            attributes: { type: "button" },
+            text: "Restore",
+          }),
+        ],
+      });
+      row.lastElementChild.addEventListener("click", () =>
+        this.restoreSnapshot(project, snapshot)
+      );
+      body.append(row);
+    }
+    this.#showModal({
+      title: "Project snapshots",
+      subtitle:
+        "URLs, order, pinned state, and identity hints. Authentication secrets are never stored.",
+      body,
+      actions: [
+        {
+          label: "Save a snapshot now",
+          variant: "ghost",
+          onClick: async () => {
+            this.saveProjectSnapshot(project, "manual");
+            this.openSnapshotManager(project.id);
+            return false;
+          },
+        },
+        { label: "Close", variant: "ghost" },
+      ],
+    });
+  }
+
+  async restoreSnapshot(project, snapshot) {
+    const workspace = this.#workspaceForProject(project);
+    if (!workspace) {
+      this.#toast("This project has no linked workspace.", "error");
+      return;
+    }
+    const confirmed = await this.#confirm({
+      title: "Restore this project snapshot?",
+      body: "This closes the project's current web tabs and reopens the snapshot in the same workspace. History, bookmarks, cookies, and container storage are not deleted.",
+      confirmLabel: "Restore snapshot",
+      danger: true,
+    });
+    if (!confirmed) {
+      return;
+    }
+    this.#closeModal();
+    if (this.#currentProject()?.id !== project.id) {
+      await this.switchProject(project.id);
+    }
+    const projectTabs = this.#projectTabs(project).filter(
+      tab =>
+        !tab.hasAttribute("zen-empty-tab") && !tab.hasAttribute("zen-essential")
+    );
+    for (const tab of [...projectTabs]) {
+      this.window.gBrowser.removeTab(tab, { animate: false });
+    }
+    const restored = [];
+    let missingIdentities = 0;
+    for (const tabData of snapshot.tabs) {
+      const url = sanitizeSnapshotUrl(tabData.url);
+      if (!url) {
+        continue;
+      }
+      let userContextId = tabData.userContextId || 0;
+      if (userContextId && !this.#containerExists(userContextId)) {
+        userContextId = 0;
+        missingIdentities++;
+      }
+      const tab = this.#openTab(url, {
+        userContextId,
+        pinned: tabData.pinned,
+        inBackground: true,
+      });
+      restored.push(tab);
+    }
+    const activeIndex = Number.isInteger(snapshot.activeTabIndex)
+      ? snapshot.activeTabIndex
+      : 0;
+    if (restored[activeIndex]) {
+      this.window.gBrowser.selectedTab = restored[activeIndex];
+    } else if (restored[0]) {
+      this.window.gBrowser.selectedTab = restored[0];
+    }
+    this.#renderChrome();
+    this.#updateDashboard();
+    this.#toast(
+      missingIdentities
+        ? `Snapshot restored; ${missingIdentities} tab(s) used the default identity`
+        : `Snapshot restored with ${restored.length} tab${restored.length === 1 ? "" : "s"}`
+    );
+  }
+
+  openIdentityManager() {
+    if (!Services.prefs.getBoolPref("privacy.userContext.enabled", false)) {
+      const body = createElement(this.document, "div", {
+        className: "devspace-empty-state devspace-empty-state-small",
+        children: [
+          createElement(this.document, "h3", {
+            text: "Containers are disabled",
+          }),
+          createElement(this.document, "p", {
+            text: "DEVSPACE identities use Firefox containers. Enabling containers lets the same site hold separate logins in each identity.",
+          }),
+        ],
+      });
+      const enableButton = createElement(this.document, "button", {
+        className: "devspace-button devspace-button-primary",
+        attributes: { type: "button" },
+        text: "Enable containers",
+      });
+      enableButton.addEventListener("click", () => {
+        Services.prefs.setBoolPref("privacy.userContext.enabled", true);
+        this.#syncIdentities();
+        this.openIdentityManager();
+      });
+      body.append(enableButton);
+      this.#showModal({
+        title: "Identities",
+        subtitle: "Identity isolation is provided by Firefox containers.",
+        body,
+        actions: [{ label: "Close", variant: "ghost" }],
+      });
+      return;
+    }
+
+    this.#syncIdentities();
+    const identities = this.#store.getIdentities();
+    const body = createElement(this.document, "div", {
+      className: "devspace-identity-manager",
+    });
+    body.append(
+      createElement(this.document, "p", {
+        className: "devspace-form-note",
+        text: "Containers isolate cookies and site data. They are not separate browser profiles and do not isolate extensions, downloads, or the browser process.",
+      })
+    );
+    for (const identity of identities) {
+      const tabCount = lazy.ContextualIdentityService.countContainerTabs(
+        identity.containerId
+      );
+      const iconUrl =
+        lazy.ContextualIdentityService.getContainerIconURL(identity.icon) ?? "";
+      const row = createElement(this.document, "div", {
+        className: "devspace-identity-row",
+        children: [
+          createElement(this.document, "span", {
+            className: "devspace-identity-avatar",
+            style: {
+              "--devspace-identity-color": this.#containerColor(identity.color),
+            },
+            children: [
+              iconImage(
+                this.document,
+                iconUrl,
+                "devspace-identity-avatar-icon"
+              ),
+            ],
+          }),
+          createElement(this.document, "div", {
+            className: "devspace-identity-text",
+            children: [
+              createElement(this.document, "strong", {
+                text: identity.name,
+              }),
+              createElement(this.document, "span", {
+                text: `${tabCount} open tab${tabCount === 1 ? "" : "s"} · container ${identity.containerId}`,
+              }),
+            ],
+          }),
+        ],
+      });
+      const edit = createElement(this.document, "button", {
+        className: "devspace-icon-button",
+        attributes: {
+          type: "button",
+          title: "Edit identity",
+          "aria-label": "Edit identity",
+        },
+        text: "✎",
+      });
+      edit.addEventListener("click", () => this.#showIdentityDialog(identity));
+      const remove = createElement(this.document, "button", {
+        className: "devspace-icon-button devspace-icon-danger",
+        attributes: {
+          type: "button",
+          title: "Delete identity",
+          "aria-label": "Delete identity",
+        },
+        text: "×",
+      });
+      remove.addEventListener("click", () => this.#deleteIdentity(identity));
+      row.append(edit, remove);
+      body.append(row);
+    }
+    if (!identities.length) {
+      body.append(
+        createElement(this.document, "div", {
+          className: "devspace-empty-inline",
+          text: "No identities yet. Create one to separate personal, college, and client sessions.",
+        })
+      );
+    }
+    const add = createElement(this.document, "button", {
+      className: "devspace-button devspace-button-primary",
+      attributes: { type: "button" },
+      text: "New identity",
+    });
+    add.addEventListener("click", () => this.#showIdentityDialog());
+    body.append(add);
+    this.#showModal({
+      title: "Identities",
+      subtitle:
+        "Same site, separate container storage. Not separate browser profiles.",
+      body,
+      actions: [{ label: "Close", variant: "ghost" }],
+    });
+  }
+
+  #showIdentityDialog(existing = null) {
+    if (!Services.prefs.getBoolPref("privacy.userContext.enabled", false)) {
+      this.openIdentityManager();
+      return;
+    }
+    this.#syncIdentities();
+    const nameInput = createElement(this.document, "input", {
+      className: "devspace-input",
+      attributes: {
+        type: "text",
+        maxlength: "80",
+        placeholder: "e.g. Client",
+        autocomplete: "off",
+      },
+    });
+    nameInput.value = existing?.name || "";
+    let icons = [
+      "fingerprint",
+      "briefcase",
+      "dollar",
+      "cart",
+      "circle",
+      "gift",
+      "food",
+      "vacation",
+      "tree",
+    ];
+    let colors = [
+      "blue",
+      "turquoise",
+      "green",
+      "yellow",
+      "orange",
+      "red",
+      "pink",
+      "purple",
+      "toolbar",
+    ];
+    try {
+      icons = lazy.ContextualIdentityService.containerIcons;
+      colors = lazy.ContextualIdentityService.containerColors;
+    } catch {
+      // Keep the known fallback names if the service changes.
+    }
+    const iconSelect = createElement(this.document, "select", {
+      className: "devspace-input",
+    });
+    for (const icon of icons) {
+      const option = createElement(this.document, "option", {
+        attributes: { value: icon },
+        text: icon,
+      });
+      option.selected = icon === (existing?.icon || "fingerprint");
+      iconSelect.append(option);
+    }
+    const colorSelect = createElement(this.document, "select", {
+      className: "devspace-input",
+    });
+    for (const color of colors) {
+      const option = createElement(this.document, "option", {
+        attributes: { value: color },
+        text: color,
+      });
+      option.selected = color === (existing?.color || "blue");
+      colorSelect.append(option);
+    }
+    const form = createElement(this.document, "div", {
+      className: "devspace-form",
+      children: [
+        this.#field("Identity name", nameInput),
+        this.#field("Icon", iconSelect),
+        this.#field("Color", colorSelect),
+        createElement(this.document, "p", {
+          className: "devspace-form-note",
+          text: "This identity is a Firefox container. Deleting it later closes its tabs and deletes the site data stored in that container.",
+        }),
+      ],
+    });
+    const submit = () => {
+      const identityName = nameInput.value.trim();
+      if (!identityName) {
+        throw new Error("Enter an identity name.");
+      }
+      if (existing) {
+        const updated = lazy.ContextualIdentityService.update(
+          existing.containerId,
+          identityName,
+          iconSelect.value,
+          colorSelect.value
+        );
+        if (!updated) {
+          throw new Error("The container could not be updated.");
+        }
+        this.#toast("Identity updated");
+      } else {
+        const identity = lazy.ContextualIdentityService.create(
+          identityName,
+          iconSelect.value,
+          colorSelect.value
+        );
+        if (!identity?.userContextId) {
+          throw new Error("The container could not be created.");
+        }
+        this.#toast("Identity created");
+      }
+      this.#syncIdentities();
+      this.#renderChrome();
+      this.openIdentityManager();
+      return false;
+    };
+    this.#showModal({
+      title: existing ? "Edit identity" : "New identity",
+      subtitle:
+        "Backed by the browser's contextual identity (container) service.",
+      body: form,
+      actions: [
+        { label: "Cancel", variant: "ghost" },
+        {
+          label: existing ? "Save identity" : "Create identity",
+          variant: "primary",
+          submit: true,
+          onClick: submit,
+        },
+      ],
+    });
+  }
+
+  async #deleteIdentity(identity) {
+    const count = lazy.ContextualIdentityService.countContainerTabs(
+      identity.containerId
+    );
+    const confirmed = await this.#confirm({
+      title: `Delete “${identity.name}”?`,
+      body:
+        count > 0
+          ? `This closes ${count} open tab${count === 1 ? "" : "s"} in this identity and deletes the site data stored in its container. Other identities and browser history are unaffected.`
+          : "This deletes the container and any site data stored in it. Other identities and browser history are unaffected.",
+      confirmLabel: "Delete identity",
+      danger: true,
+    });
+    if (!confirmed) {
+      return;
+    }
+    if (count > 0) {
+      await lazy.ContextualIdentityService.closeContainerTabs(
+        identity.containerId
+      );
+    }
+    if (!lazy.ContextualIdentityService.remove(identity.containerId)) {
+      this.#toast("The browser could not delete this identity.", "error");
+      return;
+    }
+    this.#syncIdentities();
+    this.#renderChrome();
+    this.#toast("Identity deleted");
+    this.openIdentityManager();
+  }
+
+  async #confirmDeleteProject(project) {
+    const workspace = this.#workspaceForProject(project);
+    const confirmed = await this.#confirm({
+      title: `Delete “${project.name}”?`,
+      body:
+        "This deletes the DEVSPACE project, its saved resources, parked tabs, and snapshots. " +
+        (workspace
+          ? "It also removes the linked workspace and closes its tabs. "
+          : "") +
+        "Browser history, bookmarks, downloads, identities, and cookies are not cleared.",
+      confirmLabel: "Delete project",
+      danger: true,
+    });
+    if (!confirmed) {
+      return false;
+    }
+    const projectId = project.id;
+    if (workspace) {
+      await this.window.gZenWorkspaces.removeWorkspace(workspace.uuid);
+    }
+    this.#store.deleteProject(projectId);
+    this.#closeModal();
+    this.#renderChrome();
+    this.#updateDashboard();
+    this.#toast("Project deleted");
+    return true;
+  }
+
+  #showModal({ title, subtitle = "", body, actions = [], wide = false }) {
+    this.#closeModal();
+    const layer = this.#overlayRoot.querySelector("#devspace-modal-layer");
+    const modal = layer.querySelector(".devspace-modal");
+    const titleElement = layer.querySelector("#devspace-modal-title");
+    const subtitleElement = layer.querySelector("#devspace-modal-subtitle");
+    const bodyElement = layer.querySelector("#devspace-modal-body");
+    const footer = layer.querySelector("#devspace-modal-footer");
+    titleElement.textContent = title;
+    subtitleElement.textContent = subtitle;
+    subtitleElement.hidden = !subtitle;
+    bodyElement.replaceChildren(body);
+    footer.replaceChildren();
+    modal.classList.toggle("is-wide", !!wide);
+    layer.hidden = false;
+    this.#modalState = { layer, modal, onClose: null };
+
+    const closeButton = layer.querySelector(".devspace-modal-close");
+    closeButton.onclick = () => this.#closeModal();
+    layer.querySelector(".devspace-modal-backdrop").onclick = () =>
+      this.#closeModal();
+
+    const primary = actions.find(action => action.submit);
+    const variantClass = {
+      primary: " devspace-button-primary",
+      danger: " devspace-button-danger",
+      ghost: " devspace-button-ghost",
+    };
+    for (const action of actions) {
+      const button = createElement(this.document, "button", {
+        className: `devspace-button${variantClass[action.variant] ?? ""}`,
+        attributes: {
+          type: action.submit ? "submit" : "button",
+        },
+        text: action.label,
+      });
+      button.addEventListener("click", async event => {
+        if (action.submit) {
+          event.preventDefault();
+        }
+        button.disabled = true;
+        try {
+          const result = await action.onClick?.(event);
+          if (result !== false) {
+            this.#closeModal();
+          } else {
+            button.disabled = false;
+          }
+        } catch (error) {
+          button.disabled = false;
+          this.#showModalError(error);
+        }
+      });
+      footer.append(button);
+    }
+
+    layer.onkeydown = event => {
+      if (
+        event.key === "Enter" &&
+        primary &&
+        event.target.tagName !== "TEXTAREA" &&
+        event.target.tagName !== "BUTTON" &&
+        event.target.tagName !== "A"
+      ) {
+        event.preventDefault();
+        footer.querySelector('button[type="submit"]')?.click();
+      }
+    };
+
+    const focusTarget = bodyElement.querySelector(
+      "input:not([type=hidden]), select, textarea, button"
+    );
+    this.window.setTimeout(() => focusTarget?.focus(), 30);
+    return { close: () => this.#closeModal() };
+  }
+
+  #showModalError(error) {
+    const body = this.#overlayRoot.querySelector("#devspace-modal-body");
+    if (!body) {
+      return;
+    }
+    body.querySelector(".devspace-form-error")?.remove();
+    const message = createElement(this.document, "div", {
+      className: "devspace-form-error",
+      text: error?.message || "Something went wrong.",
+      attributes: { role: "alert" },
+    });
+    body.prepend(message);
+  }
+
+  #closeModal() {
+    if (!this.#overlayRoot) {
+      return;
+    }
+    const layer = this.#overlayRoot.querySelector("#devspace-modal-layer");
+    if (!layer || layer.hidden) {
+      this.#modalState = null;
+      return;
+    }
+    layer.hidden = true;
+    const body = layer.querySelector("#devspace-modal-body");
+    body.replaceChildren();
+    layer.querySelector("#devspace-modal-footer").replaceChildren();
+    this.#modalState = null;
+    this.#tabManagerState = null;
+  }
+
+  #confirm({
+    title,
+    body,
+    confirmLabel = "Confirm",
+    danger = false,
+    cancelLabel = "Cancel",
+  }) {
+    if (this.#confirmState) {
+      this.#settleConfirm(false);
+    }
+    const layer = this.#overlayRoot.querySelector("#devspace-confirm-layer");
+    layer.querySelector("#devspace-confirm-title").textContent = title;
+    layer.querySelector("#devspace-confirm-body").textContent = body;
+    const cancel = layer.querySelector("[data-confirm-cancel]");
+    const accept = layer.querySelector("[data-confirm-accept]");
+    cancel.textContent = cancelLabel;
+    accept.textContent = confirmLabel;
+    accept.classList.toggle("devspace-button-danger", danger);
+    accept.classList.toggle("devspace-button-primary", !danger);
+    layer.hidden = false;
+    return new Promise(resolve => {
+      this.#confirmState = { resolve };
+      this.window.setTimeout(() => cancel.focus(), 20);
+    });
+  }
+
+  #settleConfirm(value) {
+    const state = this.#confirmState;
+    if (!state) {
+      return;
+    }
+    this.#confirmState = null;
+    const layer = this.#overlayRoot.querySelector("#devspace-confirm-layer");
+    if (layer) {
+      layer.hidden = true;
+    }
+    state.resolve(value);
+  }
+
+  toggleProjectPanel() {
+    if (!this.#projectPanel) {
+      return;
+    }
+    if (!this.#projectPanel.hidden) {
+      this.#closeProjectPanel();
+      return;
+    }
+    this.#renderProjectPanel();
+    this.#projectPanel.hidden = false;
+    const rect = this.#sidebarButton?.getBoundingClientRect();
+    if (rect) {
+      const opensToLeft = rect.left > this.window.innerWidth / 2;
+      this.#projectPanel.style.left = `${
+        opensToLeft
+          ? Math.max(8, rect.left - 266)
+          : Math.min(this.window.innerWidth - 266, rect.left + rect.width + 8)
+      }px`;
+      this.#projectPanel.style.bottom = `${Math.max(
+        8,
+        this.window.innerHeight - rect.bottom
+      )}px`;
+    }
+    this.#outsideClickHandler = event => {
+      if (
+        this.#projectPanel.contains(event.target) ||
+        this.#sidebarButton?.contains(event.target)
+      ) {
+        return;
+      }
+      this.#closeProjectPanel();
+    };
+    this.window.setTimeout(
+      () =>
+        this.document.addEventListener(
+          "pointerdown",
+          this.#outsideClickHandler,
+          true
+        ),
+      0
+    );
+  }
+
+  #closeProjectPanel() {
+    if (this.#projectPanel) {
+      this.#projectPanel.hidden = true;
+    }
+    if (this.#outsideClickHandler) {
+      this.document.removeEventListener(
+        "pointerdown",
+        this.#outsideClickHandler,
+        true
+      );
+      this.#outsideClickHandler = null;
+    }
+  }
+
+  #renderProjectPanel() {
+    if (!this.#projectPanel) {
+      return;
+    }
+    const list = this.#projectPanel.querySelector("#devspace-panel-projects");
+    const current = this.#currentProject();
+    const state = this.#store.getState();
+    list.replaceChildren(
+      ...state.projects.map(project => {
+        const button = createElement(this.document, "button", {
+          className: `devspace-panel-project${current?.id === project.id ? " is-active" : ""}`,
+          attributes: {
+            "data-panel-action": "switch",
+            "data-project-id": project.id,
+          },
+        });
+        button.style.setProperty(
+          "--devspace-project-color",
+          projectColorValue(project.color)
+        );
+        button.append(
+          createElement(this.document, "span", {
+            className: "devspace-panel-project-icon",
+            text: project.icon || "◆",
+          }),
+          createElement(this.document, "span", {
+            className: "devspace-panel-project-text",
+            children: [
+              createElement(this.document, "strong", { text: project.name }),
+              createElement(this.document, "small", {
+                text:
+                  this.#identitiesForProject(project)
+                    .map(i => i.name)
+                    .join(", ") || "No identity",
+              }),
+            ],
+          })
+        );
+        return button;
+      })
+    );
+    if (!state.projects.length) {
+      list.append(
+        createElement(this.document, "div", {
+          className: "devspace-empty-inline",
+          text: "No projects yet.",
+        })
+      );
+    }
+    const identitySelect = this.#projectPanel.querySelector(
+      "#devspace-panel-identity-select"
+    );
+    identitySelect.replaceChildren(
+      createElement(this.document, "option", {
+        attributes: { value: "" },
+        text: "Default browser identity",
+      })
+    );
+    for (const identity of this.#store.getIdentities()) {
+      const option = createElement(this.document, "option", {
+        attributes: { value: identity.id },
+        text: identity.name,
+      });
+      option.selected = identity.id === current?.defaultIdentityId;
+      identitySelect.append(option);
+    }
+    identitySelect.disabled = !current;
+    identitySelect.onchange = () => {
+      if (!current) {
+        return;
+      }
+      this.#setProjectDefaultIdentity(
+        current,
+        identitySelect.value || null
+      ).catch(error =>
+        this.#toast(error?.message || "Could not update identity.", "error")
+      );
+    };
+  }
+
+  async #setProjectDefaultIdentity(project, identityId) {
+    const identity = identityId ? this.#store.getIdentity(identityId) : null;
+    const containerId = identity?.containerId ?? 0;
+    const workspace = this.#workspaceForProject(project);
+    if (workspace) {
+      workspace.containerTabId = containerId;
+      await this.window.gZenWorkspaces.saveWorkspace(workspace);
+    }
+    this.#store.updateProject(project.id, {
+      defaultIdentityId: identityId,
+    });
+    this.#renderChrome();
+    this.#renderProjectPanel();
+    this.#toast(
+      "Default identity updated. Existing tabs keep their current container."
+    );
+  }
+
+  #identitiesForProject(project) {
+    const identity = this.#store.getIdentity(project.defaultIdentityId);
+    return identity ? [identity] : [];
+  }
+
+  #toast(message, type = "info") {
+    const stack = this.#overlayRoot?.querySelector("#devspace-toast-stack");
+    if (!stack) {
+      return;
+    }
+    const toast = createElement(this.document, "div", {
+      className: `devspace-toast devspace-toast-${type}`,
+      text: message,
+      attributes: { role: "status" },
+    });
+    stack.append(toast);
+    this.window.setTimeout(() => toast.remove(), 3500);
+  }
+
+  openTabManager(projectId = null) {
+    const project = projectId
+      ? this.#store.getProject(projectId)
+      : this.#currentProject();
+    const initialProjectId = project?.id ?? null;
+    const body = createElement(this.document, "div", {
+      className: "devspace-tab-manager",
+    });
+    const toolbarElement = createElement(this.document, "div", {
+      className: "devspace-tab-toolbar",
+    });
+    const search = createElement(this.document, "input", {
+      className: "devspace-input devspace-tab-search",
+      attributes: {
+        type: "search",
+        placeholder: "Search open tabs",
+        "aria-label": "Search open tabs",
+      },
+    });
+    const projectSelect = createElement(this.document, "select", {
+      className: "devspace-input devspace-tab-project-filter",
+    });
+    projectSelect.append(
+      createElement(this.document, "option", {
+        attributes: { value: "" },
+        text: "All projects",
+      })
+    );
+    for (const item of this.#store.getProjects()) {
+      const option = createElement(this.document, "option", {
+        attributes: { value: item.id },
+        text: item.name,
+      });
+      option.selected = item.id === initialProjectId;
+      projectSelect.append(option);
+    }
+    const measure = createElement(this.document, "button", {
+      className: "devspace-button",
+      attributes: { type: "button" },
+      text: "Measure memory",
+    });
+    toolbarElement.append(search, projectSelect, measure);
+    body.append(
+      toolbarElement,
+      createElement(this.document, "div", {
+        className: "devspace-tab-summary",
+        attributes: { id: "devspace-tab-summary" },
+      }),
+      createElement(this.document, "div", {
+        className: "devspace-tab-list",
+        attributes: { id: "devspace-tab-list" },
+      }),
+      createElement(this.document, "div", {
+        className: "devspace-tab-subsection",
+        attributes: { id: "devspace-duplicate-section" },
+      }),
+      createElement(this.document, "div", {
+        className: "devspace-tab-subsection",
+        attributes: { id: "devspace-parked-section" },
+      })
+    );
+    search.addEventListener("input", () => {
+      if (!this.#tabManagerState) {
+        return;
+      }
+      this.#tabManagerState.query = search.value.trim().toLowerCase();
+      this.#renderTabManagerList();
+    });
+    projectSelect.addEventListener("change", () => {
+      if (!this.#tabManagerState) {
+        return;
+      }
+      this.#tabManagerState.projectId = projectSelect.value || null;
+      this.#renderTabManagerList();
+    });
+    measure.addEventListener("click", () => this.#measureMemory());
+    this.#showModal({
+      title: "Tab manager",
+      subtitle:
+        "Parking closes a tab and keeps a restorable entry. Unloading keeps the tab and asks Gecko to release its page.",
+      body,
+      wide: true,
+      actions: [
+        {
+          label: "Unload inactive",
+          variant: "ghost",
+          onClick: async () => {
+            await this.#bulkUnloadInactive();
+            return false;
+          },
+        },
+        {
+          label: "Close inactive",
+          variant: "ghost",
+          onClick: async () => {
+            await this.#bulkCloseInactive();
+            return false;
+          },
+        },
+        {
+          label: "Reopen closed tab",
+          variant: "ghost",
+          onClick: () => {
+            if (lazy.SessionStore.getClosedTabCountForWindow(this.window) > 0) {
+              lazy.SessionStore.undoCloseTab(this.window, 0);
+            } else {
+              this.#toast("There are no recently closed tabs.", "error");
+            }
+            return false;
+          },
+        },
+        { label: "Close", variant: "ghost" },
+      ],
+    });
+    this.#tabManagerState = {
+      projectId: initialProjectId,
+      query: "",
+      memory: null,
+      measuring: false,
+    };
+    this.#renderTabManagerList();
+  }
+
+  #tabProject(tab) {
+    const workspaceId = tab.getAttribute("zen-workspace-id");
+    if (!workspaceId) {
+      return null;
+    }
+    return this.#store.getProjectByWorkspaceId(workspaceId);
+  }
+
+  #renderTabManagerList() {
+    const state = this.#tabManagerState;
+    if (!state) {
+      return;
+    }
+    const list = this.#overlayRoot?.querySelector("#devspace-tab-list");
+    if (!list) {
+      return;
+    }
+    const allTabs = Array.from(this.window.gBrowser.tabs).filter(
+      tab => !tab.closing
+    );
+    const projectTabs = allTabs.filter(tab => {
+      const project = this.#tabProject(tab);
+      return project && (!state.projectId || project.id === state.projectId);
+    });
+    const query = state.query;
+    const visible = projectTabs.filter(tab => {
+      if (!query) {
+        return true;
+      }
+      return `${tabLabel(tab)} ${tabURI(tab)}`.toLowerCase().includes(query);
+    });
+    const manage = this.#store
+      .getProjects()
+      .filter(p => !state.projectId || p.id === state.projectId);
+    const summary = this.#overlayRoot.querySelector("#devspace-tab-summary");
+    if (summary) {
+      summary.replaceChildren(
+        createElement(this.document, "span", {
+          text: `${visible.length} of ${projectTabs.length} project tabs`,
+        }),
+        createElement(this.document, "span", {
+          text: `${projectTabs.filter(t => t.hasAttribute("pending")).length} unloaded`,
+        }),
+        createElement(this.document, "span", {
+          text: `${manage.length} project${manage.length === 1 ? "" : "s"} in filter`,
+        })
+      );
+    }
+    list.replaceChildren(...visible.map(tab => this.#createTabRow(tab)));
+    if (!visible.length) {
+      list.append(
+        createElement(this.document, "div", {
+          className: "devspace-empty-inline",
+          text: "No matching tabs.",
+        })
+      );
+    }
+    const duplicates = groupDuplicateTabs(
+      projectTabs.map(tab => ({
+        tab,
+        url: tabURI(tab),
+        userContextId: tabContainerId(tab),
+      }))
+    );
+    const duplicateSection = this.#overlayRoot.querySelector(
+      "#devspace-duplicate-section"
+    );
+    duplicateSection.replaceChildren();
+    if (duplicates.length) {
+      duplicateSection.append(
+        createElement(this.document, "h3", {
+          text: `Duplicate tabs · ${duplicates.length} group${duplicates.length === 1 ? "" : "s"}`,
+        })
+      );
+      for (const group of duplicates) {
+        const row = createElement(this.document, "div", {
+          className: "devspace-duplicate-row",
+          children: [
+            createElement(this.document, "span", {
+              text: `${group.length} × ${this.#displayUrl(tabURI(group[0].tab))}`,
+            }),
+            createElement(this.document, "button", {
+              className: "devspace-button devspace-button-small",
+              attributes: { type: "button" },
+              text: "Close duplicates",
+            }),
+          ],
+        });
+        row.lastElementChild.addEventListener("click", () =>
+          this.#closeDuplicateGroup(group)
+        );
+        duplicateSection.append(row);
+      }
+    }
+
+    const parkedSection = this.#overlayRoot.querySelector(
+      "#devspace-parked-section"
+    );
+    const parked = this.#store.getParkedTabs(state.projectId);
+    parkedSection.replaceChildren();
+    parkedSection.append(
+      createElement(this.document, "h3", {
+        text: `Parked tabs · ${parked.length}`,
+      })
+    );
+    if (!parked.length) {
+      parkedSection.append(
+        createElement(this.document, "p", {
+          className: "devspace-form-note",
+          text: "Parked tabs are closed tabs with a restorable URL. They do not use page memory.",
+        })
+      );
+    }
+    for (const item of parked) {
+      const row = createElement(this.document, "div", {
+        className: "devspace-parked-row",
+        children: [
+          createElement(this.document, "div", {
+            className: "devspace-parked-text",
+            children: [
+              createElement(this.document, "strong", {
+                text: item.title || this.#displayUrl(item.url),
+              }),
+              createElement(this.document, "small", {
+                text: `${this.#displayUrl(item.url)} · ${formatRelativeTime(item.createdAt)}`,
+              }),
+            ],
+          }),
+          createElement(this.document, "button", {
+            className: "devspace-button devspace-button-small",
+            attributes: { type: "button" },
+            text: "Restore",
+          }),
+          createElement(this.document, "button", {
+            className: "devspace-icon-button devspace-icon-danger",
+            attributes: { type: "button", "aria-label": "Forget parked tab" },
+            text: "×",
+          }),
+        ],
+      });
+      const [restore, forget] = row.querySelectorAll("button");
+      restore.addEventListener("click", () => this.#restoreParkedTab(item));
+      forget.addEventListener("click", () => {
+        this.#store.removeParkedTab(item.id);
+        this.#renderTabManagerList();
+      });
+      parkedSection.append(row);
+    }
+    this.#renderMemorySummary();
+  }
+
+  #createTabRow(tab) {
+    const project = this.#tabProject(tab);
+    const identity = this.#store.getIdentityByContainerId(tabContainerId(tab));
+    const row = createElement(this.document, "div", {
+      className: `devspace-tab-row${tab.pinned ? " is-pinned" : ""}`,
+      children: [
+        createElement(this.document, "button", {
+          className: "devspace-tab-main",
+          attributes: { type: "button" },
+          children: [
+            createElement(this.document, "span", {
+              className: `devspace-tab-status${tab.hasAttribute("pending") ? " is-unloaded" : ""}`,
+              title: tab.hasAttribute("pending") ? "Unloaded" : "Loaded",
+            }),
+            createElement(this.document, "span", {
+              className: "devspace-tab-text",
+              children: [
+                createElement(this.document, "strong", {
+                  text: tabLabel(tab),
+                }),
+                createElement(this.document, "small", {
+                  text: `${project?.name ?? "Unassigned"} · ${this.#displayUrl(tabURI(tab))}`,
+                }),
+              ],
+            }),
+            identity
+              ? this.#badge(identity.name, "identity")
+              : createElement(this.document, "span", {
+                  className: "devspace-badge",
+                  text: "Default",
+                }),
+          ],
+        }),
+      ],
+    });
+    row.querySelector(".devspace-tab-main").addEventListener("click", () => {
+      this.window.gBrowser.selectedTab = tab;
+      this.#closeModal();
+    });
+    const actions = createElement(this.document, "div", {
+      className: "devspace-tab-actions",
+    });
+    const pin = createElement(this.document, "button", {
+      className: "devspace-button devspace-button-small",
+      attributes: { type: "button" },
+      text: tab.pinned ? "Unpin" : "Pin",
+    });
+    pin.addEventListener("click", () => {
+      if (tab.pinned) {
+        this.window.gBrowser.unpinTab(tab);
+      } else {
+        this.window.gBrowser.pinTab(tab);
+      }
+      this.#renderTabManagerList();
+    });
+    const unload = createElement(this.document, "button", {
+      className: "devspace-button devspace-button-small",
+      attributes: { type: "button" },
+      text: "Unload",
+      title: this.#canUnloadTab(tab)
+        ? "Release this tab's page from memory. It can be reloaded."
+        : "Unloading is unavailable for the selected tab or this build.",
+    });
+    unload.disabled = !this.#canUnloadTab(tab);
+    unload.addEventListener("click", () => this.#unloadTab(tab));
+    const park = createElement(this.document, "button", {
+      className: "devspace-button devspace-button-small",
+      attributes: { type: "button" },
+      text: "Park",
+      title: "Close the tab and keep a restorable entry.",
+    });
+    park.addEventListener("click", () => this.#parkTab(tab));
+    const closeButton = createElement(this.document, "button", {
+      className: "devspace-icon-button devspace-icon-danger",
+      attributes: { type: "button", "aria-label": "Close tab" },
+      text: "×",
+    });
+    closeButton.addEventListener("click", () => {
+      this.window.gBrowser.removeTab(tab);
+      this.#renderTabManagerList();
+    });
+    actions.append(pin, unload, park, closeButton);
+    row.append(actions);
+    return row;
+  }
+
+  #managedInactiveTabs() {
+    const state = this.#tabManagerState;
+    return Array.from(this.window.gBrowser.tabs).filter(tab => {
+      if (tab.closing || tab === this.window.gBrowser.selectedTab) {
+        return false;
+      }
+      const project = this.#tabProject(tab);
+      if (!project || (state?.projectId && project.id !== state.projectId)) {
+        return false;
+      }
+      return true;
+    });
+  }
+
+  async #bulkUnloadInactive() {
+    const tabs = this.#managedInactiveTabs().filter(tab =>
+      this.#canUnloadTab(tab)
+    );
+    if (!tabs.length) {
+      this.#toast(
+        "There are no unloadable inactive tabs in this project.",
+        "error"
+      );
+      return;
+    }
+    const confirmed = await this.#confirm({
+      title: `Unload ${tabs.length} inactive tab${tabs.length === 1 ? "" : "s"}?`,
+      body: "Gecko will release each page's active document. Reload any tab with unsaved work before relying on it. The tabs themselves remain open and restorable.",
+      confirmLabel: "Unload tabs",
+    });
+    if (!confirmed) {
+      return;
+    }
+    try {
+      if (typeof this.window.gBrowser.explicitUnloadTabs === "function") {
+        await this.window.gBrowser.explicitUnloadTabs(tabs);
+      } else {
+        for (const tab of tabs) {
+          if (typeof this.window.gBrowser.discardBrowser === "function") {
+            this.window.gBrowser.discardBrowser(tab.linkedBrowser);
+          } else {
+            tab.linkedBrowser.discardBrowser();
+          }
+        }
+      }
+    } catch (error) {
+      console.error("DEVSPACE: bulk unload failed", error);
+    }
+    this.#toast(
+      `Unloaded ${tabs.length} inactive tab${tabs.length === 1 ? "" : "s"}`
+    );
+    this.#renderTabManagerList();
+  }
+
+  async #bulkCloseInactive() {
+    const tabs = this.#managedInactiveTabs().filter(
+      tab => !tab.pinned && !tab.hasAttribute("zen-essential")
+    );
+    if (!tabs.length) {
+      this.#toast(
+        "There are no closeable inactive tabs in this project.",
+        "error"
+      );
+      return;
+    }
+    const confirmed = await this.#confirm({
+      title: `Close ${tabs.length} inactive tab${tabs.length === 1 ? "" : "s"}?`,
+      body: "This closes the tabs and relies on Firefox's recently closed tabs list for recovery. Unsaved form state may be lost.",
+      confirmLabel: "Close tabs",
+      danger: true,
+    });
+    if (!confirmed) {
+      return;
+    }
+    for (const tab of tabs) {
+      this.window.gBrowser.removeTab(tab, { animate: false });
+    }
+    this.#toast(
+      `Closed ${tabs.length} inactive tab${tabs.length === 1 ? "" : "s"}`
+    );
+    this.#renderTabManagerList();
+  }
+
+  #canUnloadTab(tab) {
+    if (
+      !tab ||
+      tab.closing ||
+      tab.hasAttribute("pending") ||
+      tab === this.window.gBrowser.selectedTab
+    ) {
+      return false;
+    }
+    return (
+      typeof this.window.gBrowser.explicitUnloadTabs === "function" ||
+      typeof this.window.gBrowser.discardBrowser === "function" ||
+      typeof tab.linkedBrowser?.discardBrowser === "function"
+    );
+  }
+
+  async #unloadTab(tab) {
+    if (!this.#canUnloadTab(tab)) {
+      this.#toast("This tab cannot be unloaded right now.", "error");
+      return;
+    }
+    if (this.#store.getSettings().confirmUnload) {
+      const confirmed = await this.#confirm({
+        title: "Unload this tab?",
+        body: "The page will release its active document. Reload it before continuing if it contains unsaved work. The tab and its history remain in the browser.",
+        confirmLabel: "Unload tab",
+      });
+      if (!confirmed) {
+        return;
+      }
+    }
+    try {
+      if (typeof this.window.gBrowser.explicitUnloadTabs === "function") {
+        await this.window.gBrowser.explicitUnloadTabs([tab]);
+      } else if (typeof this.window.gBrowser.discardBrowser === "function") {
+        this.window.gBrowser.discardBrowser(tab.linkedBrowser);
+      } else {
+        tab.linkedBrowser.discardBrowser();
+      }
+      this.#toast("Tab unloaded");
+    } catch (error) {
+      console.error("DEVSPACE: failed to unload tab", error);
+      this.#toast("The browser could not unload this tab.", "error");
+    }
+    this.#renderTabManagerList();
+  }
+
+  async #parkTab(tab) {
+    const project = this.#tabProject(tab);
+    if (!project) {
+      this.#toast("Only tabs in a DEVSPACE project can be parked.", "error");
+      return;
+    }
+    const uri = tabURI(tab);
+    if (!sanitizeSnapshotUrl(uri)) {
+      this.#toast("Only http:// and https:// tabs can be parked.", "error");
+      return;
+    }
+    const confirmed = await this.#confirm({
+      title: "Park this tab?",
+      body: "Parking closes the tab and keeps its URL in the project's parked list. This can discard unsaved form state; use Unload instead if you want the tab to stay open.",
+      confirmLabel: "Park tab",
+      danger: true,
+    });
+    if (!confirmed) {
+      return;
+    }
+    try {
+      this.#store.parkTab(project.id, {
+        url: uri,
+        title: tabLabel(tab),
+        pinned: !!tab.pinned,
+        userContextId: tabContainerId(tab),
+      });
+      this.window.gBrowser.removeTab(tab, { animate: false });
+      this.#toast("Tab parked");
+      this.#renderTabManagerList();
+    } catch (error) {
+      this.#toast(error.message, "error");
+    }
+  }
+
+  async #restoreParkedTab(item) {
+    const project = this.#store.getProject(item.projectId);
+    if (!project) {
+      return;
+    }
+    if (this.#currentProject()?.id !== project.id) {
+      await this.switchProject(project.id);
+    }
+    let userContextId = item.userContextId || 0;
+    if (userContextId && !this.#containerExists(userContextId)) {
+      userContextId = 0;
+    }
+    this.#openTab(item.url, {
+      userContextId,
+      pinned: item.pinned,
+      inBackground: false,
+    });
+    this.#store.removeParkedTab(item.id);
+    this.#closeModal();
+    this.#toast("Parked tab restored");
+  }
+
+  async #closeDuplicateGroup(group) {
+    const keeper = group.find(entry => entry.tab.pinned) ?? group[0];
+    const closable = group.filter(
+      entry => entry !== keeper && !entry.tab.pinned
+    );
+    if (!closable.length) {
+      this.#toast("No unpinned duplicate tabs can be closed.", "error");
+      return;
+    }
+    const confirmed = await this.#confirm({
+      title: "Close duplicate tabs?",
+      body: `Keep “${tabLabel(keeper.tab)}” and close ${closable.length} duplicate${closable.length === 1 ? "" : "s"}? Pinned duplicates are left open.`,
+      confirmLabel: "Close duplicates",
+    });
+    if (!confirmed) {
+      return;
+    }
+    for (const entry of closable) {
+      this.window.gBrowser.removeTab(entry.tab, { animate: false });
+    }
+    this.#renderTabManagerList();
+  }
+
+  async #measureMemory() {
+    if (!this.#tabManagerState) {
+      return;
+    }
+    if (typeof ChromeUtils.requestPerformanceMetrics !== "function") {
+      this.#toast("Memory metrics are not exposed by this build.", "error");
+      return;
+    }
+    this.#tabManagerState.measuring = true;
+    this.#tabManagerState.memory = null;
+    this.#renderMemorySummary();
+    try {
+      const metrics = await ChromeUtils.requestPerformanceMetrics();
+      const topLevel = metrics.filter(
+        metric => metric.isTopLevel && Number.isFinite(metric.memory)
+      );
+      this.#tabManagerState.memory = {
+        bytes: topLevel.reduce((sum, metric) => sum + metric.memory, 0),
+        processes: topLevel.length,
+        measuredAt: new Date(),
+      };
+    } catch (error) {
+      console.error("DEVSPACE: memory measurement failed", error);
+      this.#tabManagerState.memory = { unavailable: true };
+    }
+    this.#tabManagerState.measuring = false;
+    this.#renderMemorySummary();
+  }
+
+  #renderMemorySummary() {
+    const summary = this.#overlayRoot?.querySelector("#devspace-tab-summary");
+    if (!summary || !this.#tabManagerState) {
+      return;
+    }
+    const state = this.#tabManagerState;
+    const memory = state.memory;
+    let memoryText = "Memory not measured";
+    if (state.measuring) {
+      memoryText = "Measuring content processes…";
+    } else if (memory?.unavailable) {
+      memoryText = "Memory metrics unavailable";
+    } else if (memory) {
+      memoryText = `Sampled content memory ${formatBytes(memory.bytes)} across ${memory.processes} processes`;
+    }
+    const memoryElement = createElement(this.document, "span", {
+      className: "devspace-memory-summary",
+      text: memoryText,
+    });
+    summary.querySelector(".devspace-memory-summary")?.remove();
+    summary.append(memoryElement);
+  }
+}

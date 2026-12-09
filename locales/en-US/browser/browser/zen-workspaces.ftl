@@ -121,5 +121,5 @@ zen-space-lock-os-auth-caption = { -brand-full-name }
 zen-space-lock-os-auth-message-win = To unlock your locked spaces, enter your Windows sign-in details to confirm it’s you.
 # This message is shown in the macOS authentication prompt when unlocking spaces.
 # On macOS, only provide the reason that account verification is needed. Do not put a complete sentence here
-# (the system adds “Zen is trying to…” before it).
+# (the system adds “DEVSPACE is trying to…” before it).
 zen-space-lock-os-auth-message-macosx = unlock your locked spaces

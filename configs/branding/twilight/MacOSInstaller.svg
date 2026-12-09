@@ -1,1 +1,1 @@
-<svg width="320" height="130" xmlns="http://www.w3.org/2000/svg"><rect width="300" height="100" x="10" y="10" style="fill:rgb(0,0,255);stroke-width:3;stroke:red" />Sorry, your browser does not support inline SVG.</svg> 
+<svg width="320" height="130" xmlns="http://www.w3.org/2000/svg"><rect width="300" height="100" x="10" y="15" rx="18" style="fill:#11161e"/><image href="devspace-mark.svg" x="24" y="29" width="72" height="72"/><text x="112" y="72" font-family="Segoe UI, sans-serif" font-size="24" font-weight="700" letter-spacing="2" fill="#e9eef5">DEVSPACE</text></svg>

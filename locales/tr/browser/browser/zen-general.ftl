@@ -171,7 +171,7 @@ zen-sidebar-notification-restart-safe-mode-label = Bir sorun mu oluştu?
 zen-sidebar-notification-restart-safe-mode-tooltip = 
     .title = Güvenli Modda Yeniden Başlat
 zen-window-sync-migration-dialog-title = Pencerelerinizi Senkronize Tutun
-zen-window-sync-migration-dialog-message = Zen artık aynı cihazdaki pencereleri senkronize ediyor; böylece bir pencerede yapılan değişiklikler anında diğer pencerelere yansıyor.
+zen-window-sync-migration-dialog-message = DEVSPACE artık aynı cihazdaki pencereleri senkronize ediyor; böylece bir pencerede yapılan değişiklikler anında diğer pencerelere yansıyor.
 zen-window-sync-migration-dialog-learn-more = Daha fazla bilgi
 zen-window-sync-migration-dialog-accept = Anladım
 zen-appmenu-new-blank-window = 
@@ -182,8 +182,8 @@ zen-little-window-open-in-space = <b data-l10n-name="space">{ $space }</b> için
 zen-little-window-open-in-new-window = { -brand-short-name } içinde aç
 zen-little-window-choose-space = 
     .tooltiptext = Bir alan seçin
-zen-little-window-title = Küçük Zen
-zen-little-window-intro-title = <i data-l10n-name="name">Küçük Zen</i> içinde açıldı
+zen-little-window-title = Küçük DEVSPACE
+zen-little-window-intro-title = <i data-l10n-name="name">Küçük DEVSPACE</i> içinde açıldı
 zen-little-window-intro-description = Bu sayfayı tam pencereye taşımak için sol üstteki “...içinde aç” sekmesine tıklayın veya kapatmak için { $shortcut } tuşlarına basın
 zen-little-window-shortcut-notice-title = 
     .value = Bu kısayol, herhangi bir uygulamadan Küçük { -brand-short-name } penceresini açar.

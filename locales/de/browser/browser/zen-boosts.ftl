@@ -55,7 +55,7 @@ zen-boost-receive-by = von
 zen-boost-receive-info = 
     .tooltiptext = Über diesen Boost
 zen-boost-receive-info-text = Die Namen der Boost-Ersteller werden nicht überprüft. Boosts können mit CSS und visuellen Filtern das Aussehen einer Seite verändern. Sie können keinen Code ausführen und deine Daten nirgendwohin senden. Dieser Boost wird nur auf { $domain } ausgeführt.
-zen-boost-receive-title = Diesen Boost zu Zen hinzufügen?
+zen-boost-receive-title = Diesen Boost zu DEVSPACE hinzufügen?
 # The span carries the Library icon in front of the word.
 zen-boost-receive-description = Probier ihn aus! Über die <span data-l10n-name="library">Bibliothek</span> kannst du jederzeit zurückwechseln.
 zen-boost-received-toast = Boost hinzugefügt!

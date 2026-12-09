@@ -9,7 +9,7 @@
   value: false
 
 - name: zen.urlbar.show-contextual-id
-  value: false
+  value: true
 
 - name: zen.urlbar.behavior
   value: floating-on-type

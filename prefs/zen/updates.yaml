@@ -3,4 +3,16 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 - name: zen.updates.show-update-notification
-  value: true
+  value: false
+
+# DEVSPACE has no production update host configured yet. Do not silently send
+# update checks to Zen's or Mozilla's branded endpoints. The owner must provide
+# a signed DEVSPACE update host and re-enable these in the release pipeline.
+- name: app.update.auto
+  value: false
+
+- name: app.update.enabled
+  value: false
+
+- name: app.update.service.enabled
+  value: false

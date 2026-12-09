@@ -169,7 +169,7 @@ zen-sidebar-notification-restart-safe-mode-label = 出了什么问题吗？
 zen-sidebar-notification-restart-safe-mode-tooltip = 
     .title = 在排障模式下重启
 zen-window-sync-migration-dialog-title = 保持您的窗口同步
-zen-window-sync-migration-dialog-message = Zen 现已支持同一设备上的窗口同步，一个窗口的更改将即时同步到其他窗口。
+zen-window-sync-migration-dialog-message = DEVSPACE 现已支持同一设备上的窗口同步，一个窗口的更改将即时同步到其他窗口。
 zen-window-sync-migration-dialog-learn-more = 了解更多
 zen-window-sync-migration-dialog-accept = 知道了
 zen-appmenu-new-blank-window = 
@@ -180,8 +180,8 @@ zen-little-window-open-in-space = 在 <b data-l10n-name="space">{ $space }</b> �
 zen-little-window-open-in-new-window = 在 { -brand-short-name } 中打开
 zen-little-window-choose-space = 
     .tooltiptext = 选择工作区
-zen-little-window-title = Zen 小窗
-zen-little-window-intro-title = 已在 <i data-l10n-name="name">Zen 小窗</i> 中打开
+zen-little-window-title = DEVSPACE 小窗
+zen-little-window-intro-title = 已在 <i data-l10n-name="name">DEVSPACE 小窗</i> 中打开
 zen-little-window-intro-description = 点击“在……中打开”可将此页面移至完整窗口，或按 { $shortcut } 关闭
 zen-little-window-shortcut-notice-title = 
     .value = 此快捷键可从任何应用打开 { -brand-short-name } 小窗。

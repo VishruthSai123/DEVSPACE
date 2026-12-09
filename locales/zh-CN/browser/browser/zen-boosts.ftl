@@ -55,7 +55,7 @@ zen-boost-receive-by = 由
 zen-boost-receive-info = 
     .tooltiptext = 关于此 Boost
 zen-boost-receive-info-text = Boost 创建者的名称未经验证。Boost 可以通过 CSS 和视觉滤镜改变页面外观，但无法运行代码或向外发送你的数据。此 Boost 仅在 { $domain } 上生效。
-zen-boost-receive-title = 将此 Boost 添加到 Zen？
+zen-boost-receive-title = 将此 Boost 添加到 DEVSPACE？
 # The span carries the Library icon in front of the word.
 zen-boost-receive-description = 试试看！您随时可以从 <span data-l10n-name="library">资料库</span> 中切换回来。
 zen-boost-received-toast = 已添加 Boost！

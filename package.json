@@ -1,7 +1,7 @@
 {
-  "name": "zen-desktop",
+  "name": "devspace-desktop",
   "version": "1.0.0",
-  "description": "",
+  "description": "DEVSPACE: a project-first development browser built on Zen and Firefox.",
   "lint-staged": {
     "**/*": ""
   },
@@ -13,6 +13,7 @@
     "start:bloat": "XPCOM_MEM_BLOAT_LOG=1 npm start",
     "import": "npm run ffprefs && npm run import:dumps && surfer import",
     "import:dumps": "python3 scripts/update_service_dumps.py",
+    "postinstall": "node scripts/patch-surfer.mjs",
     "export": "surfer export",
     "init": "npm run download && npm run import && npm run bootstrap",
     "download": "surfer download",
@@ -29,6 +30,7 @@
     "reset-ff": "surfer reset",
     "surfer": "surfer",
     "test": "python3 scripts/run_tests.py",
+    "test:devspace": "node --test tests/devspace/devspace_utils.test.mjs",
     "test:dbg": "python3 scripts/run_tests.py --jsdebugger --debug-on-failure",
     "test:gtest": "cd engine && ./mach gtest Zen*",
     "tokens": "node scripts/build_tokens.mjs",
@@ -41,15 +43,20 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zen-browser/desktop.git"
+    "url": "git+https://github.com/VishruthSai123/DEVSPACE.git"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "browser",
+    "developer-tools",
+    "firefox",
+    "zen"
+  ],
+  "author": "DEVSPACE",
   "license": "MPL-2.0",
   "bugs": {
-    "url": "https://github.com/zen-browser/desktop/issues"
+    "url": "https://github.com/VishruthSai123/DEVSPACE/issues"
   },
-  "homepage": "https://github.com/zen-browser/desktop#readme",
+  "homepage": "https://github.com/VishruthSai123/DEVSPACE#readme",
   "devDependencies": {
     "@babel/preset-typescript": "^7.27.0",
     "@zen-browser/prettier": "^3.9.3",
@@ -61,5 +68,11 @@
     "typescript": "^5.9.3"
   },
   "notes(private)": "We don't want to publish to npm, so this is marked as private",
-  "private": true
+  "private": true,
+  "overrides": {
+    "cross-spawn": "^7.1.1",
+    "follow-redirects": "^1.16.3",
+    "sharp": "^0.35.6",
+    "yaml": "^2.9.1"
+  }
 }

@@ -1,0 +1,102 @@
+# DEVSPACE Baseline Build Record
+
+Date: 2026-12-09
+
+## Environment
+
+| Tool | Version/state |
+| --- | --- |
+| Windows | Windows 11 Home Single Language, 64-bit, build 10.0.26300 |
+| Node | 22.14.0 |
+| npm | 10.9.2 |
+| Python | 3.12.4 (repository pins 3.11) |
+| Git | 2.46.0.windows.1 |
+| Rust | 1.95.0 pinned/installed; host rustup also has 1.100.1 |
+| Visual Studio | Community + Build Tools 2022, MSVC 14.44.35207, ATL/MFC added |
+| Windows SDK | 10.0.22621.0 |
+| MozillaBuild | 4.2.1 |
+| 7-Zip | 26.06 |
+| LLVM/Clang | 23.1.7 installed locally |
+| NASM | 3.02 (local extracted copy) |
+| GNU make | ezwinports make 4.4.1 |
+| Windows App SDK | 2.5.1 redistributable, extracted DLL folder |
+| Windows Rust crate | `windows-0.62.2` downloaded with `cargo-download` |
+| cbindgen | 0.29.4 |
+| Free disk at start | ~64.9 GB |
+
+Visual Studio's Desktop C++ workload and Windows SDK are present. MozillaBuild,
+7-Zip, LLVM, NASM, GNU make, ATL/MFC, the Windows App SDK redistributable, and
+cbindgen were installed/configured for this audit. A post-install patch adapts
+Surfer's Windows `where.exe` invocation for the security-fixed cross-spawn
+release.
+
+## Upstream baseline commit
+
+`ecfa19fae0aeb3ff1028c1f69f79d73367d94026` (`dev`, 2026-12-09).
+
+## Commands and results
+
+```text
+npm ci
+  Passed (316 packages initially; audit later reduced to 1 low advisory)
+
+npm run typecheck
+  Passed
+
+npm run test:devspace
+  9/9 passed
+
+npm run tokens -- --check
+  Passed
+
+npm run download
+  Passed after ~1 hour extraction (Firefox 162.0 source, ~4.2 GB tree).
+
+npm run import
+  Passed: 287 git patches, 1,931 folder files, release/twilight branding.
+
+surfer config brand release
+  Passed.
+
+surfer build --skip-patch-check (mozconfig-only)
+  Passed; generated engine/mozconfig and release branding paths.
+
+mach configure
+  Passed after installing missing local toolchain components.
+
+mach build -j8
+  Started; build output is in engine/obj-x86_64-pc-windows-msvc.
+```
+
+## Local environment workarounds
+
+- The normal Firefox source tarball Git initialization was interrupted by the
+  harness timeout while indexing a 100k-file tree. The extracted source and
+  import/build are usable; a minimal engine Git commit exists for mozboot's
+  timestamp check, but the engine working tree is not a complete Git history.
+  This does not affect the product repository or the DEVSPACE source commit.
+- `mozconfig` at the repository root is a Git-ignored **local** override:
+  `--without-wasm-sandboxed-libraries`, because this machine has no WASI sysroot.
+  Production builds must remove it and install the WASI SDK.
+- WebGPU is disabled locally because `dxcompiler.dll` is absent.
+- `makensisu`, `dump_syms`, `pdbstr`, and `winchecksec` are not configured; these
+  affect packaging/symbols, not the browser compile.
+- PyYAML 6.0.4 is installed in mach's virtualenv while Firefox's pinned
+  requirements request 6.0.3; mach warns and continues with native loading
+  disabled.
+
+## Failures observed before a successful configure
+
+1. Missing ATL/MFC headers — installed via Visual Studio Installer.
+2. Missing cbindgen — installed with Cargo.
+3. Missing NASM — installed and added to PATH.
+4. Missing Windows App SDK — redistributable downloaded and DLLs extracted.
+5. Missing Windows Rust crate — `cargo-download` fetched `windows-0.62.2`.
+6. Missing gmake — installed ezwinports make.
+7. WASI sysroot missing — local override disabled wasm sandboxed libraries.
+8. First build invoked after configure failed because `devspace.css` was marked
+   for preprocessing by the jar manifest. The jar entry was corrected to copy
+   the CSS without the preprocessor.
+
+No claim of a completed build, launch, test, installer, signature, or deployment
+is made until those results are recorded here.

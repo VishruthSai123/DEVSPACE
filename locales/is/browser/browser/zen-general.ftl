@@ -169,7 +169,7 @@ zen-sidebar-notification-restart-safe-mode-label = Bilaði eitthvað?
 zen-sidebar-notification-restart-safe-mode-tooltip = 
     .title = Endurræsa í öruggum ham
 zen-window-sync-migration-dialog-title = Samstilltu gluggana þína
-zen-window-sync-migration-dialog-message = Zen samstillir núna glugga á sama tæki, þannig að breytingar í einum glugga endurspeglast samstundis í hinum.
+zen-window-sync-migration-dialog-message = DEVSPACE samstillir núna glugga á sama tæki, þannig að breytingar í einum glugga endurspeglast samstundis í hinum.
 zen-window-sync-migration-dialog-learn-more = Frekari upplýsingar
 zen-window-sync-migration-dialog-accept = Skilið
 zen-appmenu-new-blank-window = 
@@ -180,8 +180,8 @@ zen-little-window-open-in-space = Opna í <b data-l10n-name="space">{ $space }</
 zen-little-window-open-in-new-window = Opna í { -brand-short-name }
 zen-little-window-choose-space = 
     .tooltiptext = Veldu svæði
-zen-little-window-title = Litli Zen
-zen-little-window-intro-title = Opnað í <i data-l10n-name="name">Litla Zen</i>
+zen-little-window-title = Litli DEVSPACE
+zen-little-window-intro-title = Opnað í <i data-l10n-name="name">Litla DEVSPACE</i>
 zen-little-window-intro-description = Smelltu á “Opna í” til að flytja þessa síðu yfir í fullan glugga, eða á { $shortcut } til að loka
 zen-little-window-shortcut-notice-title = 
     .value = This shortcut opens Little { -brand-short-name } from any app.

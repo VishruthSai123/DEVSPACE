@@ -169,7 +169,7 @@ zen-sidebar-notification-restart-safe-mode-label = Si è rotto qualcosa?
 zen-sidebar-notification-restart-safe-mode-tooltip = 
     .title = Riavvia in Modalità Provvisoria
 zen-window-sync-migration-dialog-title = Mantieni le tue Finestre sincronizzate
-zen-window-sync-migration-dialog-message = Zen ora sincronizza le finestre sullo stesso dispositivo, quindi le modifiche in una finestra si riflettono istantaneamente sulle altre.
+zen-window-sync-migration-dialog-message = DEVSPACE ora sincronizza le finestre sullo stesso dispositivo, quindi le modifiche in una finestra si riflettono istantaneamente sulle altre.
 zen-window-sync-migration-dialog-learn-more = Scopri di più
 zen-window-sync-migration-dialog-accept = Ho capito
 zen-appmenu-new-blank-window = 
@@ -180,8 +180,8 @@ zen-little-window-open-in-space = Apri in <b data-l10n-name="space">{ $space }</
 zen-little-window-open-in-new-window = Apri in { -brand-short-name }
 zen-little-window-choose-space = 
     .tooltiptext = Scegli uno spazio
-zen-little-window-title = Little Zen
-zen-little-window-intro-title = Aperto in <i data-l10n-name="name">Little Zen</i>
+zen-little-window-title = Little DEVSPACE
+zen-little-window-intro-title = Aperto in <i data-l10n-name="name">Little DEVSPACE</i>
 zen-little-window-intro-description = Fare clic su “Apri in” per spostare questa pagina in una finestra completa, o { $shortcut } per chiudere
 zen-little-window-shortcut-notice-title = 
     .value = Questa scorciatoia apre Little { -brand-short-name } da qualsiasi app.

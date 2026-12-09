@@ -60,6 +60,12 @@
     ChromeUtils.importESModule(script, { global: "current" });
   }
 
+  const { DevSpaceWindow } = ChromeUtils.importESModule(
+    "resource:///modules/zen/devspace/DevSpaceWindow.sys.mjs",
+    { global: "current" }
+  );
+  window.gDevSpace = new DevSpaceWindow(window);
+
   let customZenElements = [
     ["zen-folder", "chrome://browser/content/zen-components/ZenFolder.mjs"],
     ["zen-workspace-creation", "resource:///modules/zen/ZenSpaceCreation.mjs"],

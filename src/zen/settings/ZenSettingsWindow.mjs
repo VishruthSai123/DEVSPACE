@@ -20,7 +20,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 const kDefaultPane = "general";
-const kDonateURL = "https://www.zen-browser.app/donate";
 const kSubDialogStyleSheets = [
   "chrome://browser/skin/preferences/dialog.css",
   "chrome://browser/skin/preferences/preferences.css",
@@ -410,7 +409,6 @@ class nsZenSettingsWindow {
     };
     const actions = {
       "open-about": () => this.#openAboutAsChild(),
-      "open-donate": () => window.openTrustedLinkIn(kDonateURL, "tab"),
       "open-sync-settings": () => window.openPreferences("paneSync"),
     };
     for (const [action, pane] of Object.entries(preferencesPanes)) {

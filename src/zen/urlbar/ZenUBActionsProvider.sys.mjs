@@ -35,6 +35,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
   UrlUtils: "resource://gre/modules/UrlUtils.sys.mjs",
   ZenKeyboardShortcuts:
     "resource:///modules/zen/kbs/ZenKeyboardShortcuts.sys.mjs",
+  DevSpaceStore: "resource:///modules/zen/devspace/DevSpaceStore.sys.mjs",
+  DevSpaceUtils: "resource:///modules/zen/devspace/DevSpaceUtils.sys.mjs",
+  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
 XPCOMUtils.defineLazyPreferenceGetter(
@@ -232,14 +235,63 @@ export class ZenUrlbarProviderGlobalActions extends UrlbarProvider {
       });
   }
 
+  async #getDevSpaceActions(window) {
+    if (!window?.gDevSpace?.initialized || window.closed) {
+      return [];
+    }
+    try {
+      const store = lazy.DevSpaceStore.getDevSpaceStore();
+      await store.init();
+      if (lazy.PrivateBrowsingUtils.isWindowPrivate(window)) {
+        return [];
+      }
+      const projects = new Map(
+        store.getProjects().map(project => [project.id, project])
+      );
+      const actions = [];
+      for (const resource of store.getResources()) {
+        const project = projects.get(resource.projectId);
+        if (!project) {
+          continue;
+        }
+        actions.push({
+          label: resource.name,
+          matchLabels: [
+            resource.name,
+            project.name,
+            lazy.DevSpaceUtils.resourceCategoryLabel(resource.category),
+            resource.url,
+          ],
+          commandId: `devspace:resource:${project.id}:${resource.id}`,
+          command: ownerWindow =>
+            ownerWindow.gDevSpace?.openResource(project.id, resource.id),
+          icon:
+            lazy.DevSpaceUtils.RESOURCE_CATEGORY_ICONS[resource.category] ||
+            lazy.DevSpaceUtils.RESOURCE_CATEGORY_ICONS.other,
+          extraPayload: {
+            prettyName: project.name,
+            prettyIcon: project.icon,
+            accentColor: lazy.DevSpaceUtils.projectColorValue(project.color),
+          },
+        });
+      }
+      return actions;
+    } catch (error) {
+      console.error("DEVSPACE: command palette resource query failed", error);
+      return [];
+    }
+  }
+
   /**
    * @param {Window} window The window to check available actions for.
    * @returns {Array} All the available global actions.
    */
   async #getAvailableActions(window) {
+    const devSpaceActions = await this.#getDevSpaceActions(window);
     return globalActions
       .filter(a => a.isAvailable(window))
       .concat(this.#getWorkspaceActions(window))
+      .concat(devSpaceActions)
       .concat(await this.#getExtensionActions(window));
   }
 
@@ -261,8 +313,12 @@ export class ZenUrlbarProviderGlobalActions extends UrlbarProvider {
         results.push({ action, score: 100 });
         continue;
       }
-      const label = action.extraPayload?.prettyName || action.label;
-      const score = this.#calculateFuzzyScore(label, query);
+      const labels = action.matchLabels ?? [
+        action.extraPayload?.prettyName || action.label,
+      ];
+      const score = Math.max(
+        ...labels.map(label => this.#calculateFuzzyScore(label, query))
+      );
       if (
         score >
         (isPrefixed ? MINIMUM_PREFIXED_QUERY_SCORE : MINIMUM_QUERY_SCORE)
