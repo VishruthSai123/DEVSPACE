@@ -13,7 +13,9 @@ const storeModule = ChromeUtils.importESModule(
 async function waitForDevSpace() {
   await TestUtils.waitForCondition(
     () => window.gDevSpace?.initialized,
-    "DEVSPACE window controller should initialize"
+    "DEVSPACE window controller should initialize",
+    100,
+    200
   );
   const store = storeModule.getDevSpaceStore();
   await store.init();
@@ -35,7 +37,9 @@ add_task(async function test_dashboard_chrome_is_connected() {
   await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:newtab");
   await TestUtils.waitForCondition(
     () => !document.getElementById("devspace-dashboard").hidden,
-    "Dashboard appears on a blank/new-tab surface"
+    "Dashboard appears on a blank/new-tab surface",
+    100,
+    100
   );
   const resourceButton = document.querySelector(
     '#devspace-dashboard [data-action="add-resource"]'
