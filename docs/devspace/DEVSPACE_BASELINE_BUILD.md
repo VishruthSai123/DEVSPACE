@@ -44,7 +44,7 @@ npm run typecheck
   Passed
 
 npm run test:devspace
-  9/9 passed
+  10/10 passed
 
 npm run tokens -- --check
   Passed
@@ -97,6 +97,12 @@ mach build -j8
 8. First build invoked after configure failed because `devspace.css` was marked
    for preprocessing by the jar manifest. The jar entry was corrected to copy
    the CSS without the preprocessor.
+9. `security/sandbox/chromium/base/win/windows_version.cc` requires the
+   Windows 11 24H2 SDK (`NTDDI_WIN11_GE`, 10.0.26100). The machine initially had
+   only 10.0.22621.0, so that target failed. Windows SDK 10.0.26100.7705 was
+   installed with winget and `NTDDI_WIN11_GE` is present in
+   `Include/10.0.26100.0/shared/sdkddkver.h`; the build must be reconfigured
+   against it. A production build must not lower this requirement.
 
 No claim of a completed build, launch, test, installer, signature, or deployment
 is made until those results are recorded here.

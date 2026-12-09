@@ -22,6 +22,7 @@ import {
 // The dashboard window is loaded with `global: "current"`, but project
 // metadata must be a single parent-process instance shared by every browser
 // window. Import the store without a window-global binding for that reason.
+// eslint-disable-next-line mozilla/use-static-import
 const { DEVSPACE_STATE_CHANGED, getDevSpaceStore } = ChromeUtils.importESModule(
   "resource:///modules/zen/devspace/DevSpaceStore.sys.mjs"
 );
