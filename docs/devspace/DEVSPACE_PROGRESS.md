@@ -50,6 +50,18 @@ Updated: 2026-12-11
 - [ ] Final dialog/light-theme visual review.
 - [ ] Installer identity verification in a built package.
 
+### UI / UX
+
+- [x] Audited Zen tokens, buttons, panels, library cards, settings typography,
+      and icon manifests.
+- [x] Rebuilt dashboard, rail, resource cards, tool cards, dialogs, project
+      switcher, tab manager, identity/snapshot lists, and toasts on Zen tokens.
+- [x] Replaced custom palette/font/gradient styling and emoji-style actions with
+      Zen colors, `message-box`, Zen radii, and real Zen icons.
+- [x] Project tiles use colored initials or existing custom glyphs.
+- [x] Light and dark dashboard/modal renders inspected in the built browser.
+- [ ] Accessibility, forced-colors/high-contrast, and localization review.
+
 ### Projects / workspaces
 
 - [x] Workspace-to-project mapping by native UUID.

@@ -73,6 +73,12 @@ Marionette chrome context:
 
 Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
 
+The DEVSPACE surfaces were subsequently rebuilt on Zen's tokens and icon set;
+the light and dark dashboard, project dialog, project switcher, tab manager, and
+identity manager were inspected in the built browser. The UI mapping is recorded
+in `DEVSPACE_UI_SYSTEM.md`, and the browser mochitest remains 17/17 after the
+revamp.
+
 ## Not verified
 
 - Signed installer or portable package, Authenticode signature.

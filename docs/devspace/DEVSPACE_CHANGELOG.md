@@ -32,6 +32,14 @@
 - URL-bar contextual identity indicator enabled.
 - Installer, startup, release-note and manual-update URLs now point at the
   DEVSPACE fork; upstream Zen share uploads are disabled in this build.
+- DEVSPACE surfaces rebuilt on Zen's own design tokens, `message-box` type
+  scale, radii, shadows, and icon set.
+- Dashboard, project switcher, project dialog, resource cards, tab manager,
+  identity manager, snapshots, and toasts use the compact Zen chrome style.
+- Project tiles now use clean colored initials/custom glyphs instead of an
+  emoji-style icon form field.
+- Resource, tool, and action buttons use real Zen icons with consistent hover
+  and focus states.
 - Localization brand strings replaced with a repeatable script.
 - Dependency overrides for patched cross-spawn, follow-redirects, sharp and yaml.
 - Surfer Windows lookup patched post-install.

@@ -53,15 +53,16 @@ const DASHBOARD_MARKUP = `
         <img class="devspace-brand-mark" src="${DASHBOARD_IMAGE}" alt="" />
         <span class="devspace-brand-name">DEVSPACE</span>
         <span class="devspace-brand-divider" aria-hidden="true"></span>
-        <span class="devspace-brand-tagline">Your entire development world. One browser.</span>
+        <span class="devspace-brand-tagline">Project-first development</span>
       </div>
       <div class="devspace-topbar-actions">
         <button class="devspace-search-button" data-action="focus-search">
           <span class="devspace-search-icon" aria-hidden="true"></span>
-          <span>Search projects and resources</span>
+          <span>Search DEVSPACE</span>
           <kbd>Ctrl K</kbd>
         </button>
         <button class="devspace-button devspace-button-primary" data-action="new-project">
+          <img class="devspace-icon" src="chrome://browser/skin/zen-icons/plus.svg" alt="" />
           New project
         </button>
       </div>
@@ -74,7 +75,7 @@ const DASHBOARD_MARKUP = `
         </div>
         <div class="devspace-project-list" id="devspace-project-list"></div>
         <button class="devspace-rail-add" data-action="new-project">
-          <span class="devspace-plus" aria-hidden="true">+</span>
+          <img class="devspace-plus devspace-icon" src="chrome://browser/skin/zen-icons/plus.svg" alt="" />
           <span>New project</span>
         </button>
         <div class="devspace-rail-footer">
@@ -103,9 +104,17 @@ const DASHBOARD_MARKUP = `
               <div class="devspace-badges" id="devspace-project-badges"></div>
             </div>
             <div class="devspace-hero-actions">
-              <button class="devspace-button" data-action="edit-project">Edit project</button>
-              <button class="devspace-button" data-action="save-snapshot">Save snapshot</button>
-              <button class="devspace-icon-button" data-action="project-menu" title="Project actions" aria-label="Project actions">•••</button>
+              <button class="devspace-button" data-action="edit-project">
+                <img class="devspace-icon" src="chrome://browser/skin/zen-icons/edit-theme.svg" alt="" />
+                Edit
+              </button>
+              <button class="devspace-button" data-action="save-snapshot">
+                <img class="devspace-icon" src="chrome://browser/skin/zen-icons/history.svg" alt="" />
+                Snapshot
+              </button>
+              <button class="devspace-icon-button" data-action="project-menu" title="Project actions" aria-label="Project actions">
+                <img class="devspace-icon" src="chrome://browser/skin/zen-icons/menu.svg" alt="" />
+              </button>
             </div>
           </section>
           <section class="devspace-section">
@@ -119,7 +128,10 @@ const DASHBOARD_MARKUP = `
                   <span class="devspace-search-icon" aria-hidden="true"></span>
                   <input id="devspace-resource-filter" type="search" placeholder="Filter resources" aria-label="Filter resources" />
                 </label>
-                <button class="devspace-button devspace-button-primary" data-action="add-resource">Add resource</button>
+                <button class="devspace-button devspace-button-primary" data-action="add-resource">
+                  <img class="devspace-icon" src="chrome://browser/skin/zen-icons/plus.svg" alt="" />
+                  Add resource
+                </button>
               </div>
             </div>
             <div class="devspace-resource-grid" id="devspace-resource-grid"></div>
@@ -142,28 +154,28 @@ const DASHBOARD_MARKUP = `
             </div>
             <div class="devspace-tool-grid">
               <button class="devspace-tool-card" data-action="open-tab-manager">
-                <span class="devspace-tool-icon devspace-tool-icon-tabs" aria-hidden="true"></span>
+                <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/tab.svg" alt="" />
                 <span>
                   <strong>Tabs</strong>
                   <small id="devspace-tabs-summary">Open tabs in this project</small>
                 </span>
               </button>
               <button class="devspace-tool-card" data-action="open-identities">
-                <span class="devspace-tool-icon devspace-tool-icon-identity" aria-hidden="true"></span>
+                <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/container-tab.svg" alt="" />
                 <span>
                   <strong>Identities</strong>
                   <small id="devspace-identities-summary">Containers isolate site data</small>
                 </span>
               </button>
               <button class="devspace-tool-card" data-action="open-snapshots">
-                <span class="devspace-tool-icon devspace-tool-icon-snapshot" aria-hidden="true"></span>
+                <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/history.svg" alt="" />
                 <span>
                   <strong>Snapshots</strong>
                   <small id="devspace-snapshots-summary">Restore a project session</small>
                 </span>
               </button>
               <button class="devspace-tool-card" data-action="open-command-center">
-                <span class="devspace-tool-icon devspace-tool-icon-command" aria-hidden="true"></span>
+                <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/search-glass.svg" alt="" />
                 <span>
                   <strong>Command center</strong>
                   <small>Search every saved resource</small>
@@ -181,7 +193,9 @@ const OVERLAY_MARKUP = `
   <div class="devspace-project-panel" id="devspace-project-panel" hidden="true">
     <div class="devspace-panel-heading">
       <span>Switch project</span>
-      <button class="devspace-icon-button" data-panel-action="close" aria-label="Close">×</button>
+      <button class="devspace-icon-button" data-panel-action="close" aria-label="Close">
+        <img class="devspace-icon" src="chrome://browser/skin/zen-icons/close.svg" alt="" />
+      </button>
     </div>
     <div class="devspace-panel-projects" id="devspace-panel-projects"></div>
     <label class="devspace-panel-identity">
@@ -201,7 +215,9 @@ const OVERLAY_MARKUP = `
           <h2 id="devspace-modal-title"></h2>
           <p id="devspace-modal-subtitle"></p>
         </div>
-        <button class="devspace-icon-button devspace-modal-close" aria-label="Close dialog">×</button>
+        <button class="devspace-icon-button devspace-modal-close" aria-label="Close dialog">
+          <img class="devspace-icon" src="chrome://browser/skin/zen-icons/close.svg" alt="" />
+        </button>
       </header>
       <div class="devspace-modal-body" id="devspace-modal-body"></div>
       <footer class="devspace-modal-footer" id="devspace-modal-footer"></footer>
@@ -268,6 +284,22 @@ function iconImage(document, src, className = "devspace-icon") {
     attributes: { src, alt: "" },
   });
   return image;
+}
+
+function zenIcon(document, name, className = "devspace-icon") {
+  return iconImage(
+    document,
+    `chrome://browser/skin/zen-icons/${name}.svg`,
+    className
+  );
+}
+
+function projectDisplayGlyph(project) {
+  const icon = project?.icon?.trim();
+  if (icon && icon !== "\u25c6") {
+    return icon;
+  }
+  return (project?.name?.trim()?.[0] || "\u2022").toUpperCase();
 }
 
 function tabURI(tab) {
@@ -439,7 +471,6 @@ export class DevSpaceWindow {
       button.setAttribute("removable", "false");
       button.setAttribute("aria-label", "DEVSPACE command center");
       button.setAttribute("tooltiptext", "DEVSPACE command center");
-      button.setAttribute("badge", "DEVSPACE");
       const mark = createElement(doc, "img", {
         className: "devspace-sidebar-mark",
         attributes: { src: DASHBOARD_IMAGE, alt: "" },
@@ -774,7 +805,7 @@ export class DevSpaceWindow {
     const dismiss = createElement(this.document, "button", {
       className: "devspace-icon-button",
       attributes: { type: "button", "aria-label": "Dismiss warning" },
-      text: "×",
+      children: [zenIcon(this.document, "close", "devspace-icon")],
     });
     dismiss.addEventListener("click", () => toast.remove());
     toast.append(stopButton, dismiss);
@@ -810,9 +841,12 @@ export class DevSpaceWindow {
     const label = project?.name ?? "DEVSPACE";
     this.#sidebarButton.setAttribute(
       "tooltiptext",
-      `DEVSPACE · ${label} · Open command center`
+      `DEVSPACE · ${label} · Open project switcher`
     );
-    this.#sidebarButton.setAttribute("aria-label", `DEVSPACE · ${label}`);
+    this.#sidebarButton.setAttribute(
+      "aria-label",
+      `DEVSPACE · ${label} · Open project switcher`
+    );
     const labelElement = this.#sidebarButton.querySelector(
       ".devspace-sidebar-project-label"
     );
@@ -854,7 +888,7 @@ export class DevSpaceWindow {
     const color = projectColorValue(project.color);
     dashboard.style.setProperty("--devspace-active-project", color);
     const glyph = dashboard.querySelector("#devspace-project-glyph");
-    glyph.textContent = project.icon || "◆";
+    glyph.textContent = projectDisplayGlyph(project);
     glyph.style.setProperty("--devspace-project-color", color);
     glyph.title = project.name;
     dashboard.querySelector("#devspace-project-name").textContent =
@@ -934,7 +968,7 @@ export class DevSpaceWindow {
           children: [
             createElement(this.document, "span", {
               className: "devspace-resource-empty-plus",
-              text: "+",
+              children: [zenIcon(this.document, "plus", "devspace-icon")],
             }),
             createElement(this.document, "strong", {
               text: "Add your first resource",
@@ -1001,7 +1035,7 @@ export class DevSpaceWindow {
     );
     const glyph = createElement(this.document, "span", {
       className: "devspace-project-item-icon",
-      text: project.icon || "◆",
+      text: projectDisplayGlyph(project),
     });
     const text = createElement(this.document, "span", {
       className: "devspace-project-item-text",
@@ -1063,7 +1097,13 @@ export class DevSpaceWindow {
             title: resource.pinned ? "Unpin resource" : "Pin resource",
             "aria-label": resource.pinned ? "Unpin resource" : "Pin resource",
           },
-          text: "★",
+          children: [
+            zenIcon(
+              this.document,
+              resource.pinned ? "unpin" : "pin",
+              "devspace-icon devspace-pin-icon"
+            ),
+          ],
         }),
       ],
     });
@@ -1106,7 +1146,10 @@ export class DevSpaceWindow {
             "data-project-id": project.id,
             "data-resource-id": resource.id,
           },
-          text: "Open",
+          children: [
+            zenIcon(this.document, "open", "devspace-icon"),
+            createElement(this.document, "span", { text: "Open" }),
+          ],
         }),
         createElement(this.document, "button", {
           className: "devspace-icon-button",
@@ -1117,7 +1160,7 @@ export class DevSpaceWindow {
             title: "Open with another identity",
             "aria-label": "Open with another identity",
           },
-          text: "⇄",
+          children: [zenIcon(this.document, "container-tab", "devspace-icon")],
         }),
         createElement(this.document, "button", {
           className: "devspace-icon-button",
@@ -1128,7 +1171,7 @@ export class DevSpaceWindow {
             title: "Move resource up",
             "aria-label": "Move resource up",
           },
-          text: "↑",
+          children: [zenIcon(this.document, "arrow-up", "devspace-icon")],
         }),
         createElement(this.document, "button", {
           className: "devspace-icon-button",
@@ -1139,7 +1182,7 @@ export class DevSpaceWindow {
             title: "Move resource down",
             "aria-label": "Move resource down",
           },
-          text: "↓",
+          children: [zenIcon(this.document, "arrow-down", "devspace-icon")],
         }),
         createElement(this.document, "button", {
           className: "devspace-icon-button",
@@ -1150,7 +1193,7 @@ export class DevSpaceWindow {
             title: "Edit resource",
             "aria-label": "Edit resource",
           },
-          text: "✎",
+          children: [zenIcon(this.document, "edit-theme", "devspace-icon")],
         }),
         createElement(this.document, "button", {
           className: "devspace-icon-button devspace-icon-danger",
@@ -1161,7 +1204,7 @@ export class DevSpaceWindow {
             title: "Remove resource",
             "aria-label": "Remove resource",
           },
-          text: "×",
+          children: [zenIcon(this.document, "trash", "devspace-icon")],
         }),
       ],
     });
@@ -1509,7 +1552,7 @@ export class DevSpaceWindow {
           className: "devspace-action-row",
           attributes: { type: "button" },
           text: label,
-          children: [createElement(this.document, "span", { text: "›" })],
+          children: [zenIcon(this.document, "chevron", "devspace-icon")],
         })
       );
       body.lastElementChild.addEventListener("click", callback);
@@ -1557,7 +1600,10 @@ export class DevSpaceWindow {
         children: [
           createElement(this.document, "span", {
             className: "devspace-panel-project-icon",
-            text: workspace.icon || "◆",
+            text: projectDisplayGlyph({
+              name: workspace.name,
+              icon: workspace.icon,
+            }),
           }),
           createElement(this.document, "span", {
             text: workspace.name || "Untitled workspace",
@@ -1622,16 +1668,6 @@ export class DevSpaceWindow {
       },
     });
     nameInput.value = project.name;
-    const iconInput = createElement(this.document, "input", {
-      className: "devspace-input devspace-icon-input",
-      attributes: {
-        type: "text",
-        maxlength: "8",
-        placeholder: "◆",
-        "aria-label": "Project icon",
-      },
-    });
-    iconInput.value = project.icon || "◆";
     const descriptionInput = createElement(this.document, "textarea", {
       className: "devspace-input devspace-textarea",
       attributes: {
@@ -1682,7 +1718,6 @@ export class DevSpaceWindow {
     form.append(
       this.#field("Project name", nameInput),
       this.#field("Project description", descriptionInput),
-      this.#field("Icon (emoji or character)", iconInput),
       this.#field("Project color", colorRow),
       this.#field("Default identity", identitySelect)
     );
@@ -1692,7 +1727,7 @@ export class DevSpaceWindow {
       if (!projectName) {
         throw new Error("Enter a project name.");
       }
-      const icon = iconInput.value.trim() || "◆";
+      const icon = existing?.icon?.trim() || "◆";
       const description = descriptionInput.value.trim();
       const selectedColor =
         form.querySelector('input[name="project-color"]:checked')?.value ||
@@ -2303,7 +2338,14 @@ export class DevSpaceWindow {
           createElement(this.document, "button", {
             className: "devspace-button",
             attributes: { type: "button" },
-            text: "Restore",
+            children: [
+              zenIcon(
+                this.document,
+                "arrow-rotate-anticlockwise",
+                "devspace-icon"
+              ),
+              createElement(this.document, "span", { text: "Restore" }),
+            ],
           }),
         ],
       });
@@ -2480,7 +2522,7 @@ export class DevSpaceWindow {
           title: "Edit identity",
           "aria-label": "Edit identity",
         },
-        text: "✎",
+        children: [zenIcon(this.document, "edit-theme", "devspace-icon")],
       });
       edit.addEventListener("click", () => this.#showIdentityDialog(identity));
       const remove = createElement(this.document, "button", {
@@ -2490,7 +2532,7 @@ export class DevSpaceWindow {
           title: "Delete identity",
           "aria-label": "Delete identity",
         },
-        text: "×",
+        children: [zenIcon(this.document, "trash", "devspace-icon")],
       });
       remove.addEventListener("click", () => this.#deleteIdentity(identity));
       row.append(edit, remove);
@@ -2932,7 +2974,7 @@ export class DevSpaceWindow {
         button.append(
           createElement(this.document, "span", {
             className: "devspace-panel-project-icon",
-            text: project.icon || "◆",
+            text: projectDisplayGlyph(project),
           }),
           createElement(this.document, "span", {
             className: "devspace-panel-project-text",
@@ -3280,12 +3322,19 @@ export class DevSpaceWindow {
           createElement(this.document, "button", {
             className: "devspace-button devspace-button-small",
             attributes: { type: "button" },
-            text: "Restore",
+            children: [
+              zenIcon(
+                this.document,
+                "arrow-rotate-anticlockwise",
+                "devspace-icon"
+              ),
+              createElement(this.document, "span", { text: "Restore" }),
+            ],
           }),
           createElement(this.document, "button", {
             className: "devspace-icon-button devspace-icon-danger",
             attributes: { type: "button", "aria-label": "Forget parked tab" },
-            text: "×",
+            children: [zenIcon(this.document, "trash", "devspace-icon")],
           }),
         ],
       });
@@ -3375,7 +3424,7 @@ export class DevSpaceWindow {
     const closeButton = createElement(this.document, "button", {
       className: "devspace-icon-button devspace-icon-danger",
       attributes: { type: "button", "aria-label": "Close tab" },
-      text: "×",
+      children: [zenIcon(this.document, "close", "devspace-icon")],
     });
     closeButton.addEventListener("click", () => {
       this.window.gBrowser.removeTab(tab);

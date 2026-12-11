@@ -158,3 +158,6 @@ means DEVSPACE calls the upstream facility instead of duplicating it.
 - Localization files — DEVSPACE naming via scripted replacement.
 - `surfer.json`, `configs/common/mozconfig`, `package.json` — product identity.
 - Branding image sets under `configs/branding/release` and `twilight`.
+- `src/zen/devspace/devspace.css` — Zen-native DEVSPACE visual layer.
+- `docs/devspace/DEVSPACE_UI_SYSTEM.md` — token/icon/component mapping and UI
+  verification notes.
