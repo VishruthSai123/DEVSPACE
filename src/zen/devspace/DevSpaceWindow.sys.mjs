@@ -4,7 +4,7 @@
 
 /* Static chrome templates in this file are constants; user-controlled strings
  * are inserted with textContent. */
-/* eslint-disable no-unsanitized/method */
+/* eslint-disable no-unsanitized/method, no-unsanitized/property */
 
 import {
   formatRelativeTime,
@@ -83,7 +83,7 @@ const DASHBOARD_MARKUP = `
         </div>
       </aside>
       <main class="devspace-dashboard-main">
-        <section class="devspace-empty-state" id="devspace-empty-state" hidden>
+        <section class="devspace-empty-state" id="devspace-empty-state" hidden="true">
           <img src="${DASHBOARD_IMAGE}" alt="" />
           <h1>Turn your browser into a development workspace.</h1>
           <p>Create a project to connect a DEVSPACE workspace, identities, and the services you open every day.</p>
@@ -178,7 +178,7 @@ const DASHBOARD_MARKUP = `
 `;
 
 const OVERLAY_MARKUP = `
-  <div class="devspace-project-panel" id="devspace-project-panel" hidden>
+  <div class="devspace-project-panel" id="devspace-project-panel" hidden="true">
     <div class="devspace-panel-heading">
       <span>Switch project</span>
       <button class="devspace-icon-button" data-panel-action="close" aria-label="Close">×</button>
@@ -193,7 +193,7 @@ const OVERLAY_MARKUP = `
       <button class="devspace-panel-action" data-panel-action="new-project">New project</button>
     </div>
   </div>
-  <div class="devspace-modal-layer" id="devspace-modal-layer" hidden>
+  <div class="devspace-modal-layer" id="devspace-modal-layer" hidden="true">
     <div class="devspace-modal-backdrop"></div>
     <section class="devspace-modal" role="dialog" aria-modal="true" aria-labelledby="devspace-modal-title">
       <header class="devspace-modal-header">
@@ -207,7 +207,7 @@ const OVERLAY_MARKUP = `
       <footer class="devspace-modal-footer" id="devspace-modal-footer"></footer>
     </section>
   </div>
-  <div class="devspace-confirm-layer" id="devspace-confirm-layer" hidden>
+  <div class="devspace-confirm-layer" id="devspace-confirm-layer" hidden="true">
     <div class="devspace-modal-backdrop" data-confirm-dismiss="true"></div>
     <section class="devspace-confirm" role="alertdialog" aria-modal="true" aria-labelledby="devspace-confirm-title">
       <h2 id="devspace-confirm-title"></h2>
@@ -250,6 +250,16 @@ function createElement(doc, tag, options = {}) {
     }
   }
   return element;
+}
+
+function appendMarkup(document, target, markup) {
+  const parsed = new DOMParser().parseFromString(
+    `<body>${markup}</body>`,
+    "text/html"
+  );
+  for (const child of [...parsed.body.childNodes]) {
+    target.append(document.importNode(child, true));
+  }
 }
 
 function iconImage(document, src, className = "devspace-icon") {
@@ -451,11 +461,13 @@ export class DevSpaceWindow {
     }
     const dashboard = createElement(doc, "div", {
       className: "devspace-dashboard",
-      attributes: { hidden: true, "data-devspace-window": "true" },
+      attributes: {
+        id: "devspace-dashboard",
+        hidden: true,
+        "data-devspace-window": "true",
+      },
     });
-    dashboard.append(
-      doc.createRange().createContextualFragment(DASHBOARD_MARKUP)
-    );
+    appendMarkup(doc, dashboard, DASHBOARD_MARKUP);
     tabbox.append(dashboard);
     this.#dashboard = dashboard;
 
@@ -463,7 +475,7 @@ export class DevSpaceWindow {
       className: "devspace-overlay-root",
       attributes: { id: "devspace-overlay-root" },
     });
-    overlay.append(doc.createRange().createContextualFragment(OVERLAY_MARKUP));
+    appendMarkup(doc, overlay, OVERLAY_MARKUP);
     doc.getElementById("browser").append(overlay);
     this.#overlayRoot = overlay;
     this.#projectPanel = overlay.querySelector("#devspace-project-panel");

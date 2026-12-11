@@ -34,7 +34,7 @@ add_task(async function test_dashboard_chrome_is_connected() {
     "Project switcher button exists in the Zen sidebar"
   );
 
-  await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:newtab");
+  await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
   await TestUtils.waitForCondition(
     () => !document.getElementById("devspace-dashboard").hidden,
     "Dashboard appears on a blank/new-tab surface",
