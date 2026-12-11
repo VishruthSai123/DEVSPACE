@@ -60,6 +60,8 @@ Updated: 2026-12-11
       Zen colors, `message-box`, Zen radii, and real Zen icons.
 - [x] Project tiles use colored initials or existing custom glyphs.
 - [x] Light and dark dashboard/modal renders inspected in the built browser.
+- [x] Borderless surface pass, reduced copy, hover-revealed resource actions,
+      and 1200/980/680 px responsive breakpoints.
 - [ ] Accessibility, forced-colors/high-contrast, and localization review.
 
 ### Projects / workspaces

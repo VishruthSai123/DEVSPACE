@@ -52,13 +52,11 @@ const DASHBOARD_MARKUP = `
       <div class="devspace-brand">
         <img class="devspace-brand-mark" src="${DASHBOARD_IMAGE}" alt="" />
         <span class="devspace-brand-name">DEVSPACE</span>
-        <span class="devspace-brand-divider" aria-hidden="true"></span>
-        <span class="devspace-brand-tagline">Project-first development</span>
       </div>
       <div class="devspace-topbar-actions">
         <button class="devspace-search-button" data-action="focus-search">
           <span class="devspace-search-icon" aria-hidden="true"></span>
-          <span>Search DEVSPACE</span>
+          <span>Search</span>
           <kbd>Ctrl K</kbd>
         </button>
         <button class="devspace-button devspace-button-primary" data-action="new-project">
@@ -79,21 +77,20 @@ const DASHBOARD_MARKUP = `
           <span>New project</span>
         </button>
         <div class="devspace-rail-footer">
-          <span class="devspace-local-dot" aria-hidden="true"></span>
-          <span>Metadata stays in this profile</span>
+          <img class="devspace-icon" src="chrome://browser/skin/zen-icons/selectable/lock-closed.svg" alt="" />
+          <span>Local</span>
         </div>
       </aside>
       <main class="devspace-dashboard-main">
         <section class="devspace-empty-state" id="devspace-empty-state" hidden="true">
           <img src="${DASHBOARD_IMAGE}" alt="" />
-          <h1>Turn your browser into a development workspace.</h1>
-          <p>Create a project to connect a DEVSPACE workspace, identities, and the services you open every day.</p>
-          <button class="devspace-button devspace-button-primary" data-action="new-project">Create your first project</button>
+          <h1>No projects yet</h1>
+          <p>Create a project to get started.</p>
+          <button class="devspace-button devspace-button-primary" data-action="new-project">New project</button>
         </section>
         <div id="devspace-project-content">
           <section class="devspace-hero" id="devspace-hero">
             <div class="devspace-hero-main">
-              <div class="devspace-eyebrow">Current project</div>
               <div class="devspace-project-title-row">
                 <span class="devspace-project-glyph" id="devspace-project-glyph" aria-hidden="true"></span>
                 <div>
@@ -140,7 +137,6 @@ const DASHBOARD_MARKUP = `
             <div class="devspace-section-heading">
               <div>
                 <h2>Recently opened</h2>
-                <p>Local history of project resources. No external account needed.</p>
               </div>
             </div>
             <div class="devspace-recent-list" id="devspace-recent-list"></div>
@@ -149,7 +145,6 @@ const DASHBOARD_MARKUP = `
             <div class="devspace-section-heading">
               <div>
                 <h2>Project tools</h2>
-                <p>Tab and identity controls built on the browser's own systems.</p>
               </div>
             </div>
             <div class="devspace-tool-grid">
@@ -157,28 +152,28 @@ const DASHBOARD_MARKUP = `
                 <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/tab.svg" alt="" />
                 <span>
                   <strong>Tabs</strong>
-                  <small id="devspace-tabs-summary">Open tabs in this project</small>
+                  <small id="devspace-tabs-summary">Open tabs</small>
                 </span>
               </button>
               <button class="devspace-tool-card" data-action="open-identities">
                 <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/container-tab.svg" alt="" />
                 <span>
                   <strong>Identities</strong>
-                  <small id="devspace-identities-summary">Containers isolate site data</small>
+                  <small id="devspace-identities-summary">Site isolation</small>
                 </span>
               </button>
               <button class="devspace-tool-card" data-action="open-snapshots">
                 <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/history.svg" alt="" />
                 <span>
                   <strong>Snapshots</strong>
-                  <small id="devspace-snapshots-summary">Restore a project session</small>
+                  <small id="devspace-snapshots-summary">Restore sessions</small>
                 </span>
               </button>
               <button class="devspace-tool-card" data-action="open-command-center">
                 <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/search-glass.svg" alt="" />
                 <span>
                   <strong>Command center</strong>
-                  <small>Search every saved resource</small>
+                  <small>Search resources</small>
                 </span>
               </button>
             </div>
@@ -896,46 +891,39 @@ export class DevSpaceWindow {
     const description = dashboard.querySelector(
       "#devspace-project-description"
     );
-    description.textContent =
-      project.description ||
-      "A focused space for this project's services, identities, and tabs.";
-    description.classList.toggle("is-placeholder", !project.description);
+    description.textContent = project.description || "";
+    description.hidden = !project.description;
 
+    const workspace = this.#workspaceForProject(project);
+    const tabs = this.#projectTabs(project);
     const badges = dashboard.querySelector("#devspace-project-badges");
     badges.replaceChildren();
-    const workspace = this.#workspaceForProject(project);
+    if (!workspace) {
+      badges.append(this.#badge("Workspace unlinked", "warn"));
+    }
     badges.append(
-      this.#badge(
-        workspace ? "Workspace linked" : "Workspace unlinked",
-        workspace ? "ok" : "warn"
-      ),
       this.#identityBadge(project.defaultIdentityId),
-      this.#badge(`${this.#projectTabs(project).length} tabs`),
-      this.#badge(`Opened ${formatRelativeTime(project.lastOpenedAt)}`)
+      this.#badge(`${tabs.length} tab${tabs.length === 1 ? "" : "s"}`)
     );
 
     const resources = sortResources(
       state.resources.filter(resource => resource.projectId === project.id)
     );
     const recent = this.#store.getRecentResources(project.id);
-    const tabs = this.#projectTabs(project);
     dashboard.querySelector("#devspace-resource-summary").textContent =
-      resources.length === 0
-        ? "Add the services you open for this project. URL only; no third-party tokens."
-        : `${resources.length} saved · ${resources.filter(r => r.pinned).length} pinned`;
-    dashboard.querySelector("#devspace-tabs-summary").textContent =
-      tabs.length === 0
-        ? "No open tabs in this workspace"
-        : `${tabs.length} open · ${tabs.filter(tab => tab.pinned).length} pinned`;
-    dashboard.querySelector("#devspace-identities-summary").textContent =
-      state.identities.length === 0
-        ? "Set up an identity in a container"
-        : `${state.identities.length} container identities`;
+      resources.length
+        ? `${resources.length} resource${resources.length === 1 ? "" : "s"}`
+        : "No resources";
+    dashboard.querySelector("#devspace-tabs-summary").textContent = tabs.length
+      ? `${tabs.length} open`
+      : "No tabs";
+    dashboard.querySelector("#devspace-identities-summary").textContent = state
+      .identities.length
+      ? `${state.identities.length} identit${state.identities.length === 1 ? "y" : "ies"}`
+      : "No identities";
     const snapshots = this.#store.getSnapshots(project.id);
     dashboard.querySelector("#devspace-snapshots-summary").textContent =
-      snapshots.length === 0
-        ? "No snapshots saved yet"
-        : `${snapshots.length} saved · last ${formatRelativeTime(snapshots[0].createdAt)}`;
+      snapshots.length ? `${snapshots.length} saved` : "No snapshots";
 
     const filter = dashboard
       .querySelector("#devspace-resource-filter")
@@ -971,10 +959,10 @@ export class DevSpaceWindow {
               children: [zenIcon(this.document, "plus", "devspace-icon")],
             }),
             createElement(this.document, "strong", {
-              text: "Add your first resource",
+              text: "Add a resource",
             }),
             createElement(this.document, "span", {
-              text: "GitHub, Vercel, Supabase, localhost, docs, API tools, or anything else.",
+              text: "GitHub, Vercel, localhost, docs",
             }),
           ],
         })
@@ -1472,7 +1460,7 @@ export class DevSpaceWindow {
     );
     this.#showModal({
       title: "DEVSPACE preferences",
-      subtitle: "Metadata and session hints stay in this browser profile.",
+      subtitle: "Local to this profile.",
       body: form,
       actions: [
         { label: "Cancel", variant: "ghost" },
@@ -1793,8 +1781,7 @@ export class DevSpaceWindow {
 
     this.#showModal({
       title: isEdit ? "Edit project" : "New project",
-      subtitle:
-        "A project maps to a native workspace and does not create a second workspace engine.",
+      subtitle: "Links to a native workspace.",
       body: form,
       actions: [
         { label: "Cancel", variant: "ghost" },
@@ -1917,7 +1904,7 @@ export class DevSpaceWindow {
         pinLabel,
         createElement(this.document, "p", {
           className: "devspace-form-note",
-          text: "DEVSPACE stores URLs only. Do not paste access tokens, API keys, or credentials into a resource URL.",
+          text: "URLs only. No credentials or tokens.",
         }),
       ],
     });
@@ -2356,8 +2343,7 @@ export class DevSpaceWindow {
     }
     this.#showModal({
       title: "Project snapshots",
-      subtitle:
-        "URLs, order, pinned state, and identity hints. Authentication secrets are never stored.",
+      subtitle: "Saved tab URLs and identity hints.",
       body,
       actions: [
         {
@@ -2477,7 +2463,7 @@ export class DevSpaceWindow {
     body.append(
       createElement(this.document, "p", {
         className: "devspace-form-note",
-        text: "Containers isolate cookies and site data. They are not separate browser profiles and do not isolate extensions, downloads, or the browser process.",
+        text: "Containers isolate cookies and site data. Extensions and downloads are shared.",
       })
     );
     for (const identity of identities) {
@@ -2555,8 +2541,7 @@ export class DevSpaceWindow {
     body.append(add);
     this.#showModal({
       title: "Identities",
-      subtitle:
-        "Same site, separate container storage. Not separate browser profiles.",
+      subtitle: "Firefox containers, not profiles.",
       body,
       actions: [{ label: "Close", variant: "ghost" }],
     });
@@ -3146,8 +3131,7 @@ export class DevSpaceWindow {
     measure.addEventListener("click", () => this.#measureMemory());
     this.#showModal({
       title: "Tab manager",
-      subtitle:
-        "Parking closes a tab and keeps a restorable entry. Unloading keeps the tab and asks Gecko to release its page.",
+      subtitle: "Manage project tabs and parked sessions.",
       body,
       wide: true,
       actions: [
@@ -3578,7 +3562,7 @@ export class DevSpaceWindow {
     }
     const confirmed = await this.#confirm({
       title: "Park this tab?",
-      body: "Parking closes the tab and keeps its URL in the project's parked list. This can discard unsaved form state; use Unload instead if you want the tab to stay open.",
+      body: "Parking closes the tab but keeps its URL. Unsaved form state may be lost.",
       confirmLabel: "Park tab",
       danger: true,
     });

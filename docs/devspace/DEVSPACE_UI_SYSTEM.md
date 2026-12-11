@@ -85,3 +85,18 @@ presentation.
 
 Still required for a release: accessibility audit, localization review,
 high-contrast/forced-colors pass, and keyboard-only acceptance of every dialog.
+
+## Production refinement
+
+- Cards and tool tiles are borderless surface fills; outlines are reserved for
+  section separators and inputs.
+- Secondary actions are revealed on hover/focus in resource cards; Open and pin
+  remain always visible.
+- Dashboard copy is reduced to counts and short labels. Placeholder marketing
+  copy and architecture explanations were removed from primary surfaces.
+- Breakpoints: 1200 px (compact rail/search), 980 px (rail becomes horizontal),
+  680 px (single-column cards, full-width dialogs).
+- Buttons are grouped by intent: primary action left, secondary icon actions
+  right, ghost Edit/Snapshot actions in the project header.
+- The final dashboard evidence is the 1440x800 dark capture in
+  docs/devspace/assets/devspace-dashboard.png.

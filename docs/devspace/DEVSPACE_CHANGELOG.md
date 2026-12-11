@@ -40,6 +40,8 @@
   emoji-style icon form field.
 - Resource, tool, and action buttons use real Zen icons with consistent hover
   and focus states.
+- Removed hard card outlines and excess copy; resource actions reveal on
+  hover/focus and the dashboard now has 1200/980/680 px responsive breakpoints.
 - Localization brand strings replaced with a repeatable script.
 - Dependency overrides for patched cross-spawn, follow-redirects, sharp and yaml.
 - Surfer Windows lookup patched post-install.
