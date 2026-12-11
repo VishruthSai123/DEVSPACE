@@ -79,6 +79,12 @@ identity manager were inspected in the built browser. The UI mapping is recorded
 in `DEVSPACE_UI_SYSTEM.md`, and the browser mochitest remains 17/17 after the
 revamp.
 
+A clickable-text audit found and fixed the remaining missing names: project
+color radio controls and the tab-manager project filter now have accessible
+labels. Refreshing the en-US locale pack restored the browser URL bar
+`Search...` placeholder and removed the missing Fluent-message errors. The
+locale refresh is now part of `npm run import`.
+
 ## Not verified
 
 - Signed installer or portable package, Authenticode signature.

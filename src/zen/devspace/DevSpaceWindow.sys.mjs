@@ -109,8 +109,9 @@ const DASHBOARD_MARKUP = `
                 <img class="devspace-icon" src="chrome://browser/skin/zen-icons/history.svg" alt="" />
                 Snapshot
               </button>
-              <button class="devspace-icon-button" data-action="project-menu" title="Project actions" aria-label="Project actions">
+              <button class="devspace-button" data-action="project-menu" title="Project actions" aria-label="Project actions">
                 <img class="devspace-icon" src="chrome://browser/skin/zen-icons/menu.svg" alt="" />
+                <span>More</span>
               </button>
             </div>
           </section>
@@ -1675,7 +1676,12 @@ export class DevSpaceWindow {
         attributes: { title: color.label },
       });
       const radio = createElement(this.document, "input", {
-        attributes: { type: "radio", name: "project-color", value: color.id },
+        attributes: {
+          type: "radio",
+          name: "project-color",
+          value: color.id,
+          "aria-label": color.label,
+        },
       });
       radio.checked = color.id === project.color;
       const swatch = createElement(this.document, "span", {
@@ -3074,6 +3080,7 @@ export class DevSpaceWindow {
     });
     const projectSelect = createElement(this.document, "select", {
       className: "devspace-input devspace-tab-project-filter",
+      attributes: { "aria-label": "Filter tabs by project" },
     });
     projectSelect.append(
       createElement(this.document, "option", {

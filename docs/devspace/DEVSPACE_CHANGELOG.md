@@ -54,6 +54,10 @@
   of allowing duplicate submissions.
 - Dashboard and overlay templates now mount correctly in XHTML browser chrome;
   the dashboard keeps its expected element id and all static buttons.
+- Refreshed the en-US locale packs; restored the URL bar `Search...`
+  placeholder and other missing Zen/Firefox strings.
+- Added accessible labels to project color choices and the tab-manager project
+  filter, and removed the stray badge separator.
 
 ### Verified
 

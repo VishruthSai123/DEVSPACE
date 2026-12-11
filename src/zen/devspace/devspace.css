@@ -3959,3 +3959,7 @@
 .devspace-tool-grid {
   grid-template-columns: repeat(auto-fit, minmax(var(--zen-size-180, 180px), 1fr));
 }
+
+.devspace-badge + .devspace-badge::before {
+  content: none;
+}

@@ -100,3 +100,12 @@ high-contrast/forced-colors pass, and keyboard-only acceptance of every dialog.
   right, ghost Edit/Snapshot actions in the project header.
 - The final dashboard evidence is the 1440x800 dark capture in
   docs/devspace/assets/devspace-dashboard.png.
+
+## Text and accessibility audit
+
+Every visible DEVSPACE button, link, input, select, and textarea was audited in
+the built browser. Missing names were fixed for project color radio controls
+and the tab-manager project filter. Icon-only actions retain `title` and
+`aria-label` tooltips. The browser URL bar placeholder (`Search...`) and other
+Zen strings were restored by refreshing the en-US locale pack through
+`npm run l10n:packs` (now part of `npm run import`).

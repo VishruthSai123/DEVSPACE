@@ -62,6 +62,8 @@ Updated: 2026-12-11
 - [x] Light and dark dashboard/modal renders inspected in the built browser.
 - [x] Borderless surface pass, reduced copy, hover-revealed resource actions,
       and 1200/980/680 px responsive breakpoints.
+- [x] Clickable-text audit: project color controls and tab filter labelled;
+      stale en-US locale pack refreshed; URL bar placeholder restored.
 - [ ] Accessibility, forced-colors/high-contrast, and localization review.
 
 ### Projects / workspaces

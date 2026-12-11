@@ -53,7 +53,8 @@ npm run download
   Passed after ~1 hour extraction (Firefox 162.0 source, ~4.2 GB tree).
 
 npm run import
-  Passed: 287 git patches, 1,931 folder files, release/twilight branding.
+  Passed: 287 git patches, 1,931 folder files, release/twilight branding, and
+  refreshed en-US locale packs.
 
 surfer config brand release
   Passed.
@@ -105,6 +106,9 @@ mach mochitest --headless zen/tests/devspace
   cleanup; the configured paths now resolve.
 - The generated gkrust Cargo spec was locally set to non-LTO for the verification
   build. Production packaging must use the default LTO configuration.
+- The en-US locale pack must be refreshed after source localization changes.
+  `npm run import` now runs `npm run l10n:packs`; a stale pack was why the URL
+  bar placeholder and several Zen strings were missing in the first preview.
 
 ## Failures observed before a successful configure
 

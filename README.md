@@ -56,10 +56,13 @@ Read the official Zen build instructions and use the templates in `configs/`:
 ```powershell
 npm ci
 npm run init
-python scripts/update_en_US_packs.py
 npm run build
 npm start
 ```
+
+`npm run import` refreshes the en-US locale packs after applying source
+patches. This is required for the URL bar placeholder and other localized
+browser text; run it before `npm run build` when source locales change.
 
 For JavaScript-only changes after a first build:
 
