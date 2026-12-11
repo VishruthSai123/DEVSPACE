@@ -1,0 +1,85 @@
+# DEVSPACE Local Build Verification
+
+Date: 2026-12-11
+
+This record covers a **local Windows x86_64 verification build**, not a signed
+commercial release build. Build success did not require source or configure
+changes; one generated build spec in the object directory had Rust LTO disabled
+locally to avoid an environment-specific multi-hour LTO stall. The final
+JS-only dashboard-mounting fix was loaded from the engine module symlink after
+linking; release packaging must rebuild from the final commit with the normal
+LTO configuration.
+
+## Build
+
+| Item | Result |
+| --- | --- |
+| Compiler | clang-cl 23.1.7, MSVC 14.44.35207 |
+| Windows SDK | 10.0.26100.0 (configured) |
+| Build command | `mach build -j4` |
+| Result | Completed successfully |
+| Binary | `engine/obj-x86_64-pc-windows-msvc/dist/bin/devspace.exe` (986,624 bytes) |
+| Engine library | `dist/bin/xul.dll` (186,833,920 bytes) |
+| Configure | `mach configure` passed against SDK 26100 |
+| Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
+| Unit tests | `npm run test:devspace` — 10/10 passed |
+| Typecheck | `npm run typecheck` — passed |
+
+### Local environment overrides
+
+- Windows SDK 10.0.26100.7705 was installed because the sandbox source requires
+  `NTDDI_WIN11_GE`.
+- NASM 3.02 was restored after a temp-directory cleanup; the configured path now
+  contains the binary.
+- The Windows App SDK 2.5.1 DLLs were restored from the installed
+  `Microsoft.WindowsAppRuntime.2` package.
+- `config/milestone.txt` was added to the engine's minimal local Git metadata so
+  `create_rc.py` could compute the Windows resource version.
+- The generated `.cargo-library-spec.json` for `gkrust.lib` was locally set to
+  `"lto": false`. This is not a source or configure change.
+- The local `mozconfig` still disables WASI sandboxed libraries; a production
+  build requires the WASI SDK (see `DEVSPACE_BASELINE_BUILD.md`).
+
+## Browser tests
+
+```text
+mach mochitest --headless zen/tests/devspace
+Passed: 17
+Failed: 0
+Todo: 0
+Ran 18 checks (17 subtests, 1 tests) — OK
+```
+
+The test covers browser-chrome dashboard mounting, project/workspace mapping,
+resource creation, snapshot sanitization, and missing-container repair.
+
+## Manual acceptance checks
+
+Performed with the built `devspace.exe`, a fresh temporary profile, and
+Marionette chrome context:
+
+- DEVSPACE initialized with `window.gDevSpace`, the dashboard, and the sidebar
+  switcher mounted.
+- Created a project linked to a native workspace; Zen's workspace list and the
+  DEVSPACE project list both showed it.
+- Added a saved HTTP(S) resource and saw it on the dashboard.
+- Created a Firefox container identity and confirmed it appeared in the
+  DEVSPACE identity list as container 2.
+- Saved a project snapshot containing the live localhost tab URL.
+- Opened the tab manager (3 rows) and the DEVSPACE preferences dialog.
+- Restarted the browser with the same profile; projects, resources, identities,
+  snapshots, and the active project survived. `state.json` and
+  `state.backup.json` were present.
+
+Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
+
+## Not verified
+
+- Signed installer or portable package, Authenticode signature.
+- MAR/update signing, update host, and updater end-to-end flow.
+- Full upstream Zen/Firefox test suite and release LTO build.
+- OAuth, extension, download, bookmark/history, popup/permission, private-window,
+  and upgrade-from-previous-state acceptance tests.
+- macOS/Linux builds.
+
+No signing, installer, deployment, or update result is claimed.

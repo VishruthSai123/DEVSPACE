@@ -42,11 +42,22 @@
   separate even when the URL matches.
 - Dialog action buttons disable while running and re-enable on failure instead
   of allowing duplicate submissions.
+- Dashboard and overlay templates now mount correctly in XHTML browser chrome;
+  the dashboard keeps its expected element id and all static buttons.
+
+### Verified
+
+- Local Windows x86_64 verification build completed and produced
+  `dist/bin/devspace.exe` plus `xul.dll`.
+- `zen/tests/devspace` browser mochitest: 17/17 subtests, 0 failures.
+- Built-browser acceptance: project, resource, container identity, snapshot,
+  tab manager, preferences, and restart persistence.
+- Evidence and local build overrides: `DEVSPACE_BUILD_VERIFICATION.md`.
 
 ### Known limitations
 
-- Full browser build/test in progress.
-- Workspace relink dialog delivered; see progress.
-- Browser installer signing/update host not configured.
+- Signed installer, Authenticode, MAR/update host, and release LTO build are not
+  configured or verified.
+- Full upstream test suite and remaining manual acceptance scenarios pending.
 - Professional localization review pending.
 - Update video asset clearance/replacement pending.

@@ -126,7 +126,7 @@ means DEVSPACE calls the upstream facility instead of duplicating it.
 | Workspace mapping/resources | `src/zen/tests/devspace/browser_devspace_store.js` |
 | Snapshot secret stripping | same browser test |
 | Identity reference repair | same browser test |
-| UI/theme/new-tab | Must be exercised in a built browser; build status tracked in progress doc |
+| UI/theme/new-tab | Dashboard and core project/resource flows exercised in the local built browser; remaining theme/dialog checks tracked in the progress doc |
 
 ## Upstream files modified by DEVSPACE
 

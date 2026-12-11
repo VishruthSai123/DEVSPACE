@@ -155,5 +155,7 @@ npm audit               1 low (build-time @babel/core)
 npx prettier --check    passed for DEVSPACE new files after formatting
 ```
 
-Mochitests and a full build are tracked in
-`DEVSPACE_PROGRESS.md`; they are not claimed as passed until the build completes.
+A local Windows verification build and the `zen/tests/devspace` browser
+mochitest (17/17 subtests) passed; see `DEVSPACE_BUILD_VERIFICATION.md`.
+The release LTO build, signed installer, update path, and full upstream test
+suite remain release gates.

@@ -41,7 +41,9 @@ WebView2, a second browser engine, or a parallel tab/workspace engine.
 
 ## Platform status
 
-- Windows x86_64 is the primary target.
+- Windows x86_64 is the primary target. A local unsigned verification build
+  and the DEVSPACE browser mochitest (17/17 subtests) passed on 2026-12-11; see
+  `docs/devspace/DEVSPACE_BUILD_VERIFICATION.md`.
 - macOS and Linux follow upstream compatibility and are not release-qualified by
   this repository yet.
 - Commercial signing, an update host, and final legal review require owner

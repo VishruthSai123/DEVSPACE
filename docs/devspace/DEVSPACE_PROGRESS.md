@@ -1,6 +1,6 @@
 # DEVSPACE Progress
 
-Updated: 2026-12-09
+Updated: 2026-12-11
 
 ## Repository and baseline
 
@@ -19,7 +19,10 @@ Updated: 2026-12-09
 - [x] Installed Node dependencies, Visual Studio C++, Windows SDK, Rust,
       MozillaBuild, 7-Zip, and Python.
 - [x] Engine-independent typecheck and DEVSPACE unit tests pass.
-- [ ] Full lint, mochitests, build, installer and update verification.
+- [x] Local Windows x86_64 verification build, targeted lint, browser mochitest,
+      and restart-persistence check pass.
+- [ ] Release LTO build, signed installer, update verification, and full upstream
+      test suite.
 
 ## Documentation
 
@@ -43,7 +46,8 @@ Updated: 2026-12-09
 - [x] About page links and removal of Zen donation endpoints.
 - [x] Rebranded Fluent strings with repeatable script.
 - [x] New-tab dashboard brand surface.
-- [ ] Final visual review in a running build.
+- [x] Dashboard visual check in the built browser (dark theme).
+- [ ] Final dialog/light-theme visual review.
 - [ ] Installer identity verification in a built package.
 
 ### Projects / workspaces
@@ -90,7 +94,8 @@ Updated: 2026-12-09
 - [x] Restore with native tab creation and container fallback.
 - [x] Periodic snapshots and switch snapshots.
 - [x] Snapshot manager.
-- [ ] Restart/crash acceptance test in a built browser.
+- [x] Snapshot metadata persisted across a normal browser restart.
+- [ ] Snapshot restore and crash-recovery acceptance test.
 
 ### Tabs / resource management
 
@@ -99,6 +104,7 @@ Updated: 2026-12-09
 - [x] Bulk close/unload inactive, close duplicates.
 - [x] Counts and sampled content-process memory where exposed.
 - [x] No fabricated per-tab memory numbers.
+- [x] Tab manager rendered project rows in the built browser.
 - [ ] Verify native unload API in the built engine.
 
 ### Navigation safety
@@ -119,15 +125,33 @@ Updated: 2026-12-09
 | `npm run tokens -- --check` | Passed |
 | Targeted `mach lint zen/devspace` | 0 code errors; only clang-format setup failure |
 | `mach lint -l eslint -l stylelint zen/devspace devspace tests` | 0 errors, 0 warnings |
-| `mach configure` | Passed; now targets Windows SDK 10.0.26100.0 |
-| `mach build -j4` | Restarted against SDK 26100; compiling in the background |
+| `mach configure` | Passed; targets Windows SDK 10.0.26100.0 |
+| `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Full build | In progress (started 2026-12-09) |
-| `npm run lint` | Global Windows line-ending/preprocessor noise; targeted DEVSPACE lint has 0 code errors |
-| Browser mochitests | Pending build |
-| Installer smoke test | Pending build |
+| Browser mochitests | Passed: `zen/tests/devspace` 17/17 subtests, 0 failures (headless) |
+| Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
+| Installer smoke test | Pending: NSIS/signing not configured |
+| Release LTO build | Not yet run; required for release packaging |
 | Update test | Blocked: no signed update host |
+
+## Verified acceptance evidence
+
+Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
+
+- The built `devspace.exe` mounted the DEVSPACE dashboard and sidebar switcher.
+- Creating a project created the matching native workspace; creating a resource
+  and a Firefox container identity updated the dashboard and stored metadata.
+- Saving a snapshot captured a live `http://127.0.0.1:8765/` tab URL.
+- The tab manager rendered 3 project rows and the preferences dialog opened.
+- Restarting with the same profile preserved projects, resources, identities,
+  snapshots, and the active project in `state.json` plus `state.backup.json`.
+- Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
+
+Still unverified: project rename/delete, two-container login separation,
+snapshot restore, park/unload, duplicate grouping actions, OAuth, extensions,
+downloads, bookmarks/history, private windows, light/dark switching, upgrade
+safety, and release packaging.
 
 ## Owner actions required
 

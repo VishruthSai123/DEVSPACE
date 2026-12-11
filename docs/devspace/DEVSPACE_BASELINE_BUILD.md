@@ -64,17 +64,23 @@ surfer build --skip-patch-check (mozconfig-only)
 mach configure
   Passed after installing missing local toolchain components.
 
-mach build -j8
-  Started; build output is in engine/obj-x86_64-pc-windows-msvc. The first
-  attempt hit the SDK 26100 requirement below at 13:36 elapsed and was stopped
-  by the harness timeout before completion.
+mach build -j8 (first attempt)
+  Started; output in engine/obj-x86_64-pc-windows-msvc. The sandbox target hit
+  the SDK 26100 requirement below at 13:36 elapsed; the build was subsequently
+  stopped by the harness timeout before completion.
 
 mach configure (after Windows SDK 10.0.26100 install)
   Passed; generated flags use -winsdkversion 10.0.26100.0.
 
-mach build -j4 (after SDK install)
-  Restarted against the imported source and SDK 26100. Build is running in the
-  background; no completion is claimed until the log and binary are verified.
+mach build -j4 (local verification build)
+  Completed successfully. Produced dist/bin/devspace.exe (986,624 bytes) and
+  dist/bin/xul.dll (186,833,920 bytes). The generated gkrust Cargo spec was
+  locally set to non-LTO for this build because the release-LTO link exceeded
+  the harness restart window on this 16 GB machine; product sources and
+  configure files are unchanged. See DEVSPACE_BUILD_VERIFICATION.md.
+
+mach mochitest --headless zen/tests/devspace
+  Passed: 17 subtests, 0 failures, 18 checks expected.
 ```
 
 ## Local environment workarounds
@@ -93,6 +99,12 @@ mach build -j4 (after SDK install)
 - PyYAML 6.0.4 is installed in mach's virtualenv while Firefox's pinned
   requirements request 6.0.3; mach warns and continues with native loading
   disabled.
+- `config/milestone.txt` was committed to the engine's minimal local Git
+  metadata because `create_rc.py` requires its timestamp.
+- NASM 3.02 and the Windows App SDK 2.5.1 DLLs were restored after temp-directory
+  cleanup; the configured paths now resolve.
+- The generated gkrust Cargo spec was locally set to non-LTO for the verification
+  build. Production packaging must use the default LTO configuration.
 
 ## Failures observed before a successful configure
 
@@ -113,5 +125,6 @@ mach build -j4 (after SDK install)
    `Include/10.0.26100.0/shared/sdkddkver.h`; the build must be reconfigured
    against it. A production build must not lower this requirement.
 
-No claim of a completed build, launch, test, installer, signature, or deployment
-is made until those results are recorded here.
+A local build, launch, browser mochitest, and persistence check are now recorded
+here and in `DEVSPACE_BUILD_VERIFICATION.md`. No signed installer, Authenticode
+signature, MAR/update path, or deployment result is claimed.
