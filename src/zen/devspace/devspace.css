@@ -5671,7 +5671,25 @@
   outline: none;
 }
 
+.devspace-ai-model {
+  width: 82px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--devspace-ai-border);
+  border-radius: 40px;
+  background: var(--devspace-ai-card);
+  color: var(--devspace-ai-text);
+  font: inherit;
+  font-size: 10.5px;
+  outline: none;
+}
+
+.devspace-ai-model::placeholder {
+  color: var(--devspace-ai-muted);
+}
+
 .devspace-ai-engine-select:focus-visible,
+.devspace-ai-model:focus-visible,
 .devspace-ai-mode:focus-visible {
   border-color: var(--devspace-ai-border-strong);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--devspace-ai-text) 12%, transparent);
@@ -6130,6 +6148,12 @@
   background: var(--devspace-ai-card-hover);
 }
 
+.devspace-ai-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+  pointer-events: none;
+}
+
 .devspace-ai-button-primary {
   border-color: transparent;
   background: var(--devspace-ai-accent);
@@ -6381,6 +6405,262 @@
   color: var(--devspace-ai-muted);
   font-size: 10px;
   line-height: 1.35;
+}
+
+.devspace-ai-approval-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.devspace-ai-approval-actions .devspace-ai-button {
+  min-height: 26px;
+  padding: 0 9px;
+  font-size: 9.5px;
+}
+
+.devspace-ai-plan-heading,
+.devspace-ai-activity-heading,
+.devspace-ai-domain-heading {
+  margin: 8px 4px 4px;
+  color: var(--devspace-ai-muted);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.devspace-ai-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.devspace-ai-plan-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 9px;
+  border: 1px solid var(--devspace-ai-border);
+  border-radius: 18px;
+  background: var(--devspace-ai-card);
+  font-size: 10.5px;
+}
+
+.devspace-ai-plan-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--devspace-ai-muted);
+}
+
+.devspace-ai-plan-row.is-completed .devspace-ai-plan-dot {
+  background: var(--devspace-ai-teal);
+}
+
+.devspace-ai-plan-row.is-in_progress .devspace-ai-plan-dot,
+.devspace-ai-plan-row.is-running .devspace-ai-plan-dot {
+  background: var(--devspace-ai-amber);
+}
+
+.devspace-ai-plan-row.is-failed .devspace-ai-plan-dot {
+  background: var(--devspace-ai-danger);
+}
+
+.devspace-ai-plan-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.devspace-ai-plan-row small {
+  flex: 0 0 auto;
+  color: var(--devspace-ai-muted);
+  font-size: 9px;
+}
+
+.devspace-ai-plan-empty,
+.devspace-ai-audit-empty {
+  padding: 10px 8px;
+  color: var(--devspace-ai-muted);
+  font-size: 10px;
+  text-align: center;
+}
+
+.devspace-ai-domain-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--devspace-ai-border);
+  border-radius: 24px;
+  background: var(--devspace-ai-card);
+}
+
+.devspace-ai-domain-add {
+  display: flex;
+  gap: 6px;
+}
+
+.devspace-ai-domain-add input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--devspace-ai-border);
+  border-radius: 40px;
+  background: var(--devspace-ai-card-hover);
+  color: var(--devspace-ai-text);
+  font: inherit;
+  font-size: 10.5px;
+  outline: none;
+}
+
+.devspace-ai-domain-add input:focus {
+  border-color: var(--devspace-ai-border-strong);
+}
+
+.devspace-ai-domain-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.devspace-ai-domain-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--devspace-ai-border);
+  border-radius: 40px;
+  font-size: 10.5px;
+}
+
+.devspace-ai-domain-row span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.devspace-ai-domain-empty {
+  margin: 0;
+  color: var(--devspace-ai-muted);
+  font-size: 10px;
+}
+
+.devspace-ai-history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.devspace-ai-history-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border: 1px solid var(--devspace-ai-border);
+  border-radius: 20px;
+  background: var(--devspace-ai-card);
+}
+
+.devspace-ai-history-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+}
+
+.devspace-ai-history-head small {
+  color: var(--devspace-ai-muted);
+  font-size: 9px;
+  text-align: end;
+}
+
+.devspace-ai-history-row p {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.devspace-ai-history-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.devspace-ai-history-empty {
+  padding: 10px 8px;
+  color: var(--devspace-ai-muted);
+  font-size: 10px;
+  text-align: center;
+}
+
+.devspace-ai-history-row.is-error {
+  border-color: color-mix(in srgb, var(--devspace-ai-danger) 30%, var(--devspace-ai-border));
+}
+
+.devspace-ai-audit-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 4px 2px;
+  color: var(--devspace-ai-muted);
+  font-size: 9.5px;
+}
+
+.devspace-ai-audit-toolbar-actions {
+  display: flex;
+  gap: 5px;
+}
+
+.devspace-ai-audit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+}
+
+.devspace-ai-audit-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 1px solid var(--devspace-ai-border);
+  border-radius: 18px;
+  background: var(--devspace-ai-card);
+  font-size: 10px;
+}
+
+.devspace-ai-audit-time {
+  color: var(--devspace-ai-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.devspace-ai-audit-row strong {
+  font-weight: 550;
+}
+
+.devspace-ai-audit-decision {
+  color: var(--devspace-ai-muted);
+  font-size: 9px;
+}
+
+.devspace-ai-audit-duration {
+  margin-inline-start: auto;
+  color: var(--devspace-ai-muted);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.devspace-ai-audit-row.is-failed {
+  border-color: color-mix(in srgb, var(--devspace-ai-danger) 30%, var(--devspace-ai-border));
 }
 
 .devspace-ai-footer {

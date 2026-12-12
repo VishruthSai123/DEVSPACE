@@ -37,7 +37,14 @@ const TOOLS = [
     "browser_page_info",
     "Read the current tab URL, title, and selected text."
   ),
-  tool("browser_screenshot", "Capture a PNG screenshot of the current tab."),
+  tool(
+    "browser_screenshot",
+    "Capture a PNG screenshot of the current tab. Use fullPage for the whole document or ref for one element.",
+    {
+      fullPage: { type: "boolean", description: "Capture the full page." },
+      ref: { type: "string", description: "Capture one snapshot element." },
+    }
+  ),
   tool("browser_tabs", "List open browser tabs and the agent's task tab."),
   tool(
     "browser_click",
@@ -64,6 +71,61 @@ const TOOLS = [
   tool("browser_scroll", "Scroll the page or bring an element into view.", {
     direction: { type: "string", enum: ["up", "down"] },
     ref: { type: "string" },
+  }),
+  tool(
+    "browser_hover",
+    "Hover over an element by snapshot ref. Requires user approval unless the task is in auto mode.",
+    { ref: { type: "string" } },
+    ["ref"]
+  ),
+  tool(
+    "browser_drag",
+    "Drag one element onto another by snapshot refs. Requires user approval unless the task is in auto mode.",
+    {
+      fromRef: { type: "string" },
+      toRef: { type: "string" },
+    },
+    ["fromRef", "toRef"]
+  ),
+  tool(
+    "browser_key",
+    "Send a keyboard key to the page or to an element. Requires user approval unless the task is in auto mode.",
+    {
+      ref: { type: "string" },
+      key: { type: "string", description: "Key name such as Enter or a single character." },
+      modifiers: {
+        type: "object",
+        properties: {
+          ctrl: { type: "boolean" },
+          alt: { type: "boolean" },
+          shift: { type: "boolean" },
+          meta: { type: "boolean" },
+        },
+      },
+    },
+    ["key"]
+  ),
+  tool(
+    "browser_upload",
+    "Upload a local file to a file input by snapshot ref. Requires user approval unless the task is in auto mode.",
+    {
+      ref: { type: "string" },
+      path: { type: "string", description: "Absolute path of the file to upload." },
+      mimeType: { type: "string" },
+    },
+    ["ref", "path"]
+  ),
+  tool(
+    "browser_download",
+    "Download an HTTP or HTTPS URL to the system Downloads folder. Requires user approval unless the task is in auto mode.",
+    {
+      url: { type: "string" },
+      fileName: { type: "string" },
+    },
+    ["url"]
+  ),
+  tool("browser_downloads", "List recent browser downloads.", {
+    limit: { type: "number", description: "Maximum downloads (1-50)." },
   }),
   tool(
     "browser_navigate",

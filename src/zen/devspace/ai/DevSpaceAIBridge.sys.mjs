@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { getDevSpaceStore } from "resource:///modules/zen/devspace/DevSpaceStore.sys.mjs";
+import { Downloads } from "resource://gre/modules/Downloads.sys.mjs";
 
 const ACTOR_NAME = "DevSpaceAgent";
 const ACTOR_PARENT_URI =
@@ -225,6 +226,35 @@ export class DevSpaceAIBridge {
     return this.#pageResult(tab, { action: result });
   }
 
+  async hover({ ref }) {
+    const tab = this.#targetTab();
+    const result = await this.#query(tab, "DevSpace:Hover", { ref });
+    await this.#settle(tab.linkedBrowser, 120);
+    return this.#pageResult(tab, { action: result });
+  }
+
+  async drag({ fromRef, toRef }) {
+    const tab = this.#targetTab();
+    const result = await this.#query(tab, "DevSpace:Drag", {
+      fromRef,
+      toRef,
+    });
+    await this.#settle(tab.linkedBrowser, 180);
+    return this.#pageResult(tab, { action: result });
+  }
+
+  async key({ ref = "", key = "Enter", modifiers = {} } = {}) {
+    const tab = this.#targetTab();
+    const result = await this.#query(tab, "DevSpace:Key", {
+      ref,
+      key,
+      modifiers,
+    });
+    await this.#settle(tab.linkedBrowser, 180);
+    this.#adoptTab(tab);
+    return this.#pageResult(tab, { action: result });
+  }
+
   #adoptTab(tab) {
     if (!tab.hasAttribute("zen-empty-tab")) {
       return;
@@ -259,7 +289,7 @@ export class DevSpaceAIBridge {
     await tab.linkedBrowser.loadURI(Services.io.newURI(target), {
       triggeringPrincipal: systemPrincipal(),
     });
-    await this.#waitForLoad(tab.linkedBrowser);
+    await this.#settle(tab.linkedBrowser, 400);
     this.#adoptTab(tab);
     return this.#pageResult(tab);
   }
@@ -267,21 +297,21 @@ export class DevSpaceAIBridge {
   async back() {
     const tab = this.#targetTab();
     tab.linkedBrowser.goBack();
-    await this.#waitForLoad(tab.linkedBrowser);
+    await this.#settle(tab.linkedBrowser, 250);
     return this.#pageResult(tab);
   }
 
   async forward() {
     const tab = this.#targetTab();
     tab.linkedBrowser.goForward();
-    await this.#waitForLoad(tab.linkedBrowser);
+    await this.#settle(tab.linkedBrowser, 250);
     return this.#pageResult(tab);
   }
 
   async reload() {
     const tab = this.#targetTab();
     tab.linkedBrowser.reload();
-    await this.#waitForLoad(tab.linkedBrowser);
+    await this.#settle(tab.linkedBrowser, 250);
     return this.#pageResult(tab);
   }
 
@@ -315,7 +345,7 @@ export class DevSpaceAIBridge {
       skipAnimation: true,
     });
     this.#window.gBrowser.selectedTab = tab;
-    await this.#waitForLoad(tab.linkedBrowser);
+    await this.#settle(tab.linkedBrowser, 400);
     return this.#pageResult(tab);
   }
 
@@ -343,7 +373,7 @@ export class DevSpaceAIBridge {
     return selected ? this.#pageResult(selected) : { closed: true };
   }
 
-  async screenshot() {
+  async screenshot({ fullPage = false, ref = "" } = {}) {
     const tab = this.#targetTab();
     const browser = tab.linkedBrowser;
     const global = browser?.browsingContext?.currentWindowGlobal;
@@ -351,34 +381,190 @@ export class DevSpaceAIBridge {
       throw new Error("This tab does not have a page to capture.");
     }
     browser.getBoundingClientRect();
-    const width = Math.max(1, browser.clientWidth || 1280);
-    const height = Math.max(1, browser.clientHeight || 800);
-    const bitmap = await global.drawSnapshot(
-      new DOMRect(0, 0, width, height),
-      1,
-      "rgb(255, 255, 255)",
-      { resetScrollPosition: false }
-    );
-    if (!bitmap) {
-      throw new Error("The page could not be captured.");
+    let mode = "viewport";
+    let width = Math.max(1, browser.clientWidth || 1280);
+    let height = Math.max(1, browser.clientHeight || 800);
+    let rect = new DOMRect(0, 0, width, height);
+    let pageHeight = height;
+    if (ref) {
+      const box = await this.#query(tab, "DevSpace:Rect", { ref });
+      width = Math.max(1, Math.min(4000, Math.round(box.width)));
+      height = Math.max(1, Math.min(4000, Math.round(box.height)));
+      rect = new DOMRect(Math.round(box.x), Math.round(box.y), width, height);
+      mode = "element";
+    } else if (fullPage) {
+      const info = await this.#query(tab, "DevSpace:PageInfo");
+      pageHeight = Math.max(1, Math.round(info.height || height));
+      width = Math.max(1, Math.min(1280, Math.round(info.width || width)));
+      height = Math.max(1, Math.min(6000, pageHeight));
+      mode = "full_page";
     }
     const canvas = this.#window.document.createElementNS(
       "http://www.w3.org/1999/xhtml",
       "html:canvas"
     );
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
+    canvas.width = width;
+    canvas.height = height;
     const context = canvas.getContext("2d");
-    context.drawImage(bitmap, 0, 0);
-    bitmap.close();
+    if (mode === "full_page") {
+      for (let top = 0; top < height; top += 1024) {
+        for (let left = 0; left < width; left += 1024) {
+          const tileWidth = Math.min(1024, width - left);
+          const tileHeight = Math.min(1024, height - top);
+          const bitmap = await global.drawSnapshot(
+            new DOMRect(left, top, tileWidth, tileHeight),
+            1,
+            "rgb(255, 255, 255)"
+          );
+          if (!bitmap) {
+            throw new Error("The page could not be captured.");
+          }
+          context.drawImage(bitmap, left, top);
+          bitmap.close();
+        }
+      }
+    } else {
+      const bitmap = await global.drawSnapshot(
+        rect,
+        1,
+        "rgb(255, 255, 255)",
+        mode === "viewport"
+          ? { drawView: true }
+          : { resetScrollPosition: false }
+      );
+      if (!bitmap) {
+        throw new Error("The page could not be captured.");
+      }
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+    }
     const dataUrl = canvas.toDataURL("image/png");
     return {
       mimeType: "image/png",
       data: dataUrl.slice(dataUrl.indexOf(",") + 1),
       width: canvas.width,
       height: canvas.height,
+      mode,
+      truncated: mode === "full_page" && pageHeight > height,
       url: browser.currentURI?.spec || "",
       title: browser.contentTitle || "",
+    };
+  }
+
+  #mimeFor(path) {
+    const extension = String(path).split(".").pop()?.toLowerCase() || "";
+    const types = {
+      png: "image/png",
+      jpg: "image/jpeg",
+      jpeg: "image/jpeg",
+      gif: "image/gif",
+      webp: "image/webp",
+      pdf: "application/pdf",
+      txt: "text/plain",
+      csv: "text/csv",
+      json: "application/json",
+      html: "text/html",
+      zip: "application/zip",
+    };
+    return types[extension] || "application/octet-stream";
+  }
+
+  async upload({ ref, path, mimeType = "" }) {
+    const tab = this.#targetTab();
+    const filePath = String(path || "").trim();
+    if (!filePath) {
+      throw new Error("A file path is required for upload.");
+    }
+    const info = await IOUtils.stat(filePath).catch(() => null);
+    if (!info || info.type !== "regular") {
+      throw new Error("That file does not exist.");
+    }
+    if (info.size > 5 * 1024 * 1024) {
+      throw new Error("Uploads are limited to 5 MB.");
+    }
+    const bytes = await IOUtils.read(filePath);
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    }
+    const result = await this.#query(tab, "DevSpace:Upload", {
+      ref,
+      name: PathUtils.filename(filePath),
+      mimeType: mimeType || this.#mimeFor(filePath),
+      data: btoa(binary),
+    });
+    return this.#pageResult(tab, { action: result });
+  }
+
+  async download({ url, fileName = "" }) {
+    const source = normalizeUrl(url);
+    const directory = await Downloads.getPreferredDownloadsDirectory();
+    const parsed = new URL(source);
+    const suggested =
+      String(fileName || "").trim() ||
+      decodeURIComponent(parsed.pathname.split("/").pop() || "") ||
+      "download.bin";
+    const forbidden = new Set(["<", ">", ":", '"', "/", "\\", "|", "?", "*"]);
+    const safe =
+      Array.from(suggested, char =>
+        char.charCodeAt(0) < 32 || forbidden.has(char) ? "_" : char
+      )
+        .join("")
+        .slice(0, 180) || "download.bin";
+    let target = PathUtils.join(directory, safe);
+    if (await IOUtils.exists(target)) {
+      target = PathUtils.join(directory, `${Date.now()}-${safe}`);
+    }
+    const download = await Downloads.createDownload({ source, target });
+    const list = await Downloads.getList(Downloads.PUBLIC);
+    await list.add(download);
+    await Promise.race([
+      download.start().then(() => download.whenSucceeded()),
+      new Promise((_, reject) => {
+        this.#window.setTimeout(
+          () => reject(new Error("The download timed out.")),
+          120000
+        );
+      }),
+    ]);
+    return {
+      ok: true,
+      url: source,
+      path: target,
+      fileName: PathUtils.filename(target),
+      size: download.currentBytes ?? 0,
+    };
+  }
+
+  async downloads({ limit = 10 } = {}) {
+    const list = await Downloads.getList(Downloads.ALL);
+    const items = await list.getAll();
+    const count = Math.max(1, Math.min(Number(limit) || 10, 50));
+    return {
+      downloads: items
+        .slice(-count)
+        .reverse()
+        .map(item => {
+          let state = "in_progress";
+          if (item.succeeded) {
+            state = "complete";
+          } else if (item.error) {
+            state = "failed";
+          } else if (item.canceled) {
+            state = "canceled";
+          }
+          return {
+            fileName: item.target?.path
+              ? PathUtils.filename(item.target.path)
+              : "",
+            path: item.target?.path || "",
+            source: item.source?.url || "",
+            state,
+            size: item.totalBytes ?? 0,
+            received: item.currentBytes ?? 0,
+            startTime: item.startTime ? item.startTime.getTime() : null,
+          };
+        }),
     };
   }
 
@@ -445,7 +631,7 @@ export class DevSpaceAIBridge {
       case "describe":
         return this.describe(params);
       case "screenshot":
-        return this.screenshot();
+        return this.screenshot(params);
       case "tabs":
         return this.tabs();
       case "click":
@@ -456,6 +642,18 @@ export class DevSpaceAIBridge {
         return this.select(params);
       case "scroll":
         return this.scroll(params);
+      case "hover":
+        return this.hover(params);
+      case "drag":
+        return this.drag(params);
+      case "key":
+        return this.key(params);
+      case "upload":
+        return this.upload(params);
+      case "download":
+        return this.download(params);
+      case "downloads":
+        return this.downloads(params);
       case "navigate":
         return this.navigate(params);
       case "back":

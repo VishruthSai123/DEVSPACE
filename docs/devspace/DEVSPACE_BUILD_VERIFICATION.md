@@ -22,7 +22,7 @@ LTO configuration.
 | Engine library | `dist/bin/xul.dll` (186,833,920 bytes) |
 | Configure | `mach configure` passed against SDK 26100 |
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
-| Unit tests | `npm run test:devspace` — 15/15 passed |
+| Unit tests | `npm run test:devspace` - 21/21 passed |
 | Typecheck | `npm run typecheck` — passed |
 
 ### Local environment overrides
@@ -147,12 +147,31 @@ The AI panel and local harness were exercised in the built preview:
   bar; on a live page it overlaid the page from the content top.
 - The local harness started from the browser, reported `Local harness running`,
   and exposed Claude Code, OpenAI Codex, Google Antigravity, Google Gemini,
-  custom ACP, and a local tool-calling model through `/health`.
+  GitHub Copilot, Cursor Agent, Qwen Code, OpenCode, custom ACP, and a local
+  tool-calling model through `/health`.
 - A local tool-calling loop executed a real `browser_snapshot` through the
   Firefox actor and rendered the tool result and completion in the panel.
+- A snapshot of a fixture page included a button inside an open shadow root
+  (`shadow: true`) and a button inside a same-origin iframe (`frame` URL), and
+  actions on those refs succeeded.
+- Hover changed real page state (`not hovered` to `hovered`), keyboard input was
+  delivered to a focused element, and viewport, full-page, and element
+  screenshots completed.
+- A local file was uploaded into a real `<input type="file">`; a later snapshot
+  listed `upload-test.txt` in the input's files.
+- `browser_download` wrote a fixture file to the system Downloads folder and
+  `browser_downloads` listed the completed download.
 - A local `browser_navigate` action produced an approval card. `Allow once`
   executed the navigation to `https://example.com/`; the dashboard hid, the
   live page appeared behind the panel, and the task completed.
+- `Always this task` remembered `browser_navigate`; a second navigation in the
+  same task ran as `remembered_task` without a card.
+- `Always this site` stored `https://example.com` in settings; the next task
+  navigated without a card and the audit recorded `remembered_domain`.
+- The Context tab added and removed `https://example.org`; the Audit tab
+  exported a 7 KB NDJSON file to Downloads and cleared the visible records.
+- The History tab listed completed tasks and `Resume` started a fresh task with
+  the same prompt.
 - Auto mode executed the same navigation without an approval card.
 - Read-only mode rejected the navigation before the browser bridge.
 - Claude Code stream-json events were parsed; the account's real
@@ -165,13 +184,18 @@ The AI panel and local harness were exercised in the built preview:
   ACP `session/new` MCP server registration, streamed assistant updates,
   permission handling, filtered internal file calls, real browser tool calls,
   and a final answer.
+- OpenCode ran a real `opencode acp` task with the account's OpenCode plan:
+  `session/new`, `session/set_config_option` model selection
+  (`opencode-go/deepseek-v4.1-flash`), read-only `plan` mode, the DEVSPACE MCP
+  server, and a final answer naming the `Example Domain` title and `Learn more`
+  link.
 - Google Gemini `gemini --acp` was detected; its real missing-key/Code Assist
   error path was shown with setup guidance. No key is stored by DEVSPACE.
 - ACP `initialize`, `session/new`, `session/prompt`, `session/update`, and
   `session/request_permission` were exercised against a test ACP agent.
-- The MCP server completed `initialize` and `tools/list`.
-- Audit records and settings were written under
-  `<profile>/devspace/ai/`.
+- The MCP server completed `initialize` and `tools/list`, and real browser tools
+  were called through it by Codex, Antigravity, and OpenCode.
+- Audit, history, and settings were written under `<profile>/devspace/ai/`.
 
 Evidence:
 
@@ -182,6 +206,8 @@ Evidence:
 - `docs/devspace/assets/devspace-ai-codex.png`
 - `docs/devspace/assets/devspace-ai-antigravity.png`
 - `docs/devspace/assets/devspace-ai-providers.png`
+- `docs/devspace/assets/devspace-ai-history.png`
+- `docs/devspace/assets/devspace-ai-audit.png`
 
 The AI build remains a local verification build. It requires Node.js 20+ for
 the harness, is not a signed installer, and does not include native

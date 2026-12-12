@@ -172,7 +172,7 @@ Updated: 2026-12-12
 | Check | Result |
 | --- | --- |
 | `npm ci` | Passed |
-| `npm run test:devspace` | 15/15 passed |
+| `npm run test:devspace` | 21/21 passed |
 | `npm run typecheck` | Passed |
 | `npm run tokens -- --check` | Passed |
 | Targeted `mach lint zen/devspace` | 0 code errors; only clang-format setup failure |
@@ -247,9 +247,14 @@ No external action is claimed as completed in this document.
 ## AI browser
 
 - [x] Firefox-native browser bridge (JSWindowActor snapshot/click/type/select/
-      scroll, tabs, navigation, screenshots, project/resource tools).
-- [x] Right-side AI panel with Chat, Activity, Context, approvals, stop, engine
-      picker, approval-mode picker, and resizable width.
+      scroll/hover/drag/key, tabs, navigation, screenshots, upload/download,
+      project/resource tools).
+- [x] Snapshot traversal of open shadow DOM and same-origin iframes, with stable
+      refs across those trees.
+- [x] Viewport, full-page (tiled and capped), and element screenshots.
+- [x] Right-side AI panel with Chat, Activity/Plan, Context, History, Audit,
+      approvals, stop, engine picker, model picker, approval-mode picker, and
+      resizable width.
 - [x] Local harness process with loopback HTTP + SSE and a per-launch token.
 - [x] Claude Code engine using the existing local CLI login and strict MCP tool
       allowlist; provider errors surfaced with a billing/plan hint.
@@ -259,24 +264,33 @@ No external action is claimed as completed in this document.
       `session/new` MCP servers, streamed updates, and permission handling.
 - [x] Google Gemini engine using `gemini --acp`, Code Assist or an optional
       AI Studio `GEMINI_API_KEY` from the environment, and ACP permissions.
+- [x] GitHub Copilot, Cursor Agent, Qwen Code, and OpenCode presets using their
+      official ACP servers.
+- [x] OpenCode ACP model switching through `session/set_config_option` and
+      read-only `plan` session mode.
 - [x] Custom ACP engines through `<profile>/devspace/ai/acp-engines.json`.
 - [x] Ollama engine with a local tool-calling loop.
 - [x] Provider picker and Context provider list with installed/sign-in/ready
       status and setup hints.
-- [x] Approval broker, read-only mode, auto mode, typed-text redaction, audit
-      log, and close-stops-task behavior.
+- [x] Approval broker with allow-once, allow-for-task, and allow-for-site
+      memory; read-only mode; auto mode; typed-text redaction.
+- [x] Allowed-sites editor and normalized origin persistence.
+- [x] Audit viewer with export to NDJSON and clear; task history with resume.
+- [x] Unified 80-step and 15-minute task limits.
 - [x] Stdio MCP server for external MCP-capable agents.
 - [x] Settings and task data under `<profile>/devspace/ai/`.
-- [x] Manual validation of real navigation, tool results, approval allow/deny,
-      auto mode, read-only mode, provider-error reporting, real Codex and
-      Antigravity tasks, Gemini auth failure, and ACP permission handling.
+- [x] Manual validation of real navigation, tool results, approval memory,
+      domain allowlists, audit export/clear, history resume, shadow/frame
+      snapshots, hover/key, uploads, downloads, and screenshots.
+- [x] Manual validation of real Codex, Antigravity, and OpenCode ACP tasks, plus
+      the Gemini auth failure path and ACP permission handling.
 - [x] Documentation: `DEVSPACE_AI.md`; evidence screenshots
       `devspace-ai-empty.png`, `devspace-ai-task.png`,
       `devspace-ai-approval.png`, `devspace-ai-approved.png`,
-      `devspace-ai-codex.png`, `devspace-ai-antigravity.png`, and
-      `devspace-ai-providers.png`.
-- [ ] Per-domain remembered approvals and more ACP presets (Copilot, Cursor,
-      Qwen, OpenCode).
+      `devspace-ai-codex.png`, `devspace-ai-antigravity.png`,
+      `devspace-ai-providers.png`, `devspace-ai-history.png`, and
+      `devspace-ai-audit.png`.
 - [ ] Bundled/signed harness helper (Node is currently required).
-- [ ] Native file-dialog automation via a scoped BiDi fallback.
+- [ ] JavaScript dialog and native file-picker automation via a scoped BiDi
+      fallback.
 - [ ] Accessibility, forced-colors, and prompt-injection regression coverage.

@@ -18,11 +18,14 @@ export class DevSpaceAIController {
     engine: "claude-code",
     approvalMode: "ask",
     panelWidth: 380,
+    allowedDomains: [],
+    models: {},
   };
   #context = null;
   #busy = false;
   #activeTaskId = null;
   #destroyed = false;
+  #history = [];
   #eventHandlers = {
     context: event => {
       this.#activeTaskId = event.taskId ?? null;
@@ -50,7 +53,15 @@ export class DevSpaceAIController {
       this.#panel?.open();
       this.#panel?.setStatus("waiting", "Waiting for approval");
     },
-    approval_resolved: event => this.#panel?.resolveApproval(event.id),
+    approval_resolved: event => {
+      this.#panel?.resolveApproval(event.id);
+      if (event.decision === "allow_domain" && event.domain) {
+        this.addAllowedDomain(event.domain).catch(() => {});
+      }
+    },
+    plan: event => this.#panel?.setPlan(event.entries ?? []),
+    notice: event =>
+      this.#panel?.addMessage({ role: "assistant", text: event.message }),
     error: event => {
       this.#busy = false;
       this.#panel?.finishAssistantStream();
@@ -74,6 +85,7 @@ export class DevSpaceAIController {
       this.#panel?.setBusy(false);
       this.#panel?.setStatus("idle", "Ready");
       this.refreshHealth();
+      this.refreshHistory();
     },
   };
 
@@ -121,11 +133,21 @@ export class DevSpaceAIController {
       onModeChange: mode => this.#setMode(mode),
       onResize: width => this.#setWidth(width),
       onOpenDataFolder: () => this.#openDataFolder(),
+      onAddDomain: domain => this.addAllowedDomain(domain),
+      onRemoveDomain: domain => this.removeAllowedDomain(domain),
+      onRefreshAudit: () => this.refreshAudit(),
+      onExportAudit: () => this.exportAudit(),
+      onClearAudit: () => this.clearAudit(),
+      onModelChange: model => this.#setModel(model),
+      onRefreshHistory: () => this.refreshHistory(),
+      onResumeTask: id => this.resumeTask(id),
     });
     this.#panel.mount(browser);
     this.#panel.setWidth(this.#settings.panelWidth);
     this.#panel.setMode(this.#settings.approvalMode);
     this.#panel.setEngine(this.#settings.engine);
+    this.#panel.setModel(this.#settings.models[this.#settings.engine] || "");
+    this.#panel.setAllowedDomains(this.#settings.allowedDomains);
     this.#panel.setHarness("stopped");
     this.#panel.setContext(this.#host.getAIContext?.() ?? null);
   }
@@ -262,6 +284,8 @@ export class DevSpaceAIController {
           targetTitle: context.tabTitle,
           projectName: context.projectName,
           projectId: context.projectId,
+          allowedDomains: this.#settings.allowedDomains,
+          model: this.#panel?.model || "",
         },
       });
     } catch (error) {
@@ -298,11 +322,7 @@ export class DevSpaceAIController {
         body: { id, decision },
       });
       this.#panel?.resolveApproval(id);
-      if (decision === "allow") {
-        this.#panel?.setStatus("working", "Working");
-      } else {
-        this.#panel?.setStatus("working", "Working");
-      }
+      this.#panel?.setStatus("working", "Working");
     } catch (error) {
       this.#panel?.addError(error.message || String(error));
     }
@@ -358,8 +378,12 @@ export class DevSpaceAIController {
   }
 
   #setEngine(engine) {
+    if (this.#panel) {
+      this.#settings.models[this.#settings.engine] = this.#panel.model || "";
+    }
     this.#settings.engine = engine;
     this.#panel?.setEngine(engine);
+    this.#panel?.setModel(this.#settings.models[engine] || "");
     this.#saveSettings();
   }
 
@@ -386,6 +410,144 @@ export class DevSpaceAIController {
     this.#saveSettings();
   }
 
+  async addAllowedDomain(value) {
+    let origin = "";
+    try {
+      const url = new URL(String(value || "").trim());
+      if (url.protocol === "http:" || url.protocol === "https:") {
+        origin = url.origin;
+      }
+    } catch {
+      return false;
+    }
+    if (!origin) {
+      return false;
+    }
+    if (!this.#settings.allowedDomains.includes(origin)) {
+      this.#settings.allowedDomains.push(origin);
+    }
+    this.#panel?.setAllowedDomains(this.#settings.allowedDomains);
+    await this.#saveSettings();
+    if (this.#harness?.running) {
+      await this.#harness
+        .request("/policy", {
+          method: "POST",
+          body: { allowedDomains: this.#settings.allowedDomains },
+        })
+        .catch(() => {});
+    }
+    return true;
+  }
+
+  async removeAllowedDomain(domain) {
+    this.#settings.allowedDomains = this.#settings.allowedDomains.filter(
+      item => item !== domain
+    );
+    this.#panel?.setAllowedDomains(this.#settings.allowedDomains);
+    await this.#saveSettings();
+    if (this.#harness?.running) {
+      await this.#harness
+        .request("/policy", {
+          method: "POST",
+          body: { allowedDomains: this.#settings.allowedDomains },
+        })
+        .catch(() => {});
+    }
+  }
+
+  async refreshAudit() {
+    if (!this.#harness?.running) {
+      this.#panel?.setAudit([]);
+      return;
+    }
+    try {
+      const data = await this.#harness.request("/audit?limit=200");
+      this.#panel?.setAudit(Array.isArray(data.entries) ? data.entries : []);
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async exportAudit() {
+    if (!this.#harness?.running) {
+      return;
+    }
+    try {
+      const data = await this.#harness.request("/audit?limit=500");
+      const entries = Array.isArray(data.entries) ? data.entries : [];
+      if (!entries.length) {
+        return;
+      }
+      const text = entries.map(entry => JSON.stringify(entry)).join("\n");
+      const blob = new Blob([`${text}\n`], {
+        type: "application/x-ndjson",
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = this.#window.document.createElementNS(
+        "http://www.w3.org/1999/xhtml",
+        "a"
+      );
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+      anchor.href = url;
+      anchor.download = `devspace-audit-${stamp}.ndjson`;
+      anchor.style.display = "none";
+      this.#window.document.documentElement.append(anchor);
+      anchor.click();
+      anchor.remove();
+      this.#window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async clearAudit() {
+    if (!this.#harness?.running) {
+      return;
+    }
+    try {
+      await this.#harness.request("/audit", { method: "DELETE" });
+      this.#panel?.setAudit([]);
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async refreshHistory() {
+    if (!this.#harness?.running) {
+      this.#history = [];
+      this.#panel?.setHistory([]);
+      return;
+    }
+    try {
+      const data = await this.#harness.request("/history?limit=30");
+      this.#history = Array.isArray(data.tasks) ? data.tasks : [];
+      this.#panel?.setHistory(this.#history);
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async resumeTask(id) {
+    const entry = this.#history.find(item => item.id === id);
+    if (!entry?.prompt || this.#busy) {
+      return;
+    }
+    if (entry.engine) {
+      this.#setEngine(entry.engine);
+      this.#panel?.setModel(entry.model || "");
+      this.#settings.models[entry.engine] = entry.model || "";
+      this.#saveSettings();
+    }
+    this.#panel?.clearTask();
+    this.#panel?.setBusy(false);
+    this.#panel?.sendPrompt(entry.prompt);
+  }
+
+  #setModel(model) {
+    this.#settings.models[this.#settings.engine] = String(model || "");
+    this.#saveSettings();
+  }
+
   async #loadSettings() {
     const path = PathUtils.join(this.dataDir, SETTINGS_FILE);
     try {
@@ -401,6 +563,22 @@ export class DevSpaceAIController {
               320,
               Math.min(560, Number(raw.panelWidth) || 380)
             ),
+            allowedDomains: Array.isArray(raw.allowedDomains)
+              ? raw.allowedDomains.filter(
+                  domain => typeof domain === "string" && domain.trim()
+                )
+              : [],
+            models:
+              raw.models &&
+              typeof raw.models === "object" &&
+              !Array.isArray(raw.models)
+                ? Object.fromEntries(
+                    Object.entries(raw.models).filter(
+                      ([key, value]) =>
+                        typeof key === "string" && typeof value === "string"
+                    )
+                  )
+                : {},
           };
         }
       }

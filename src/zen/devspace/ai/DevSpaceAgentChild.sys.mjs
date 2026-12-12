@@ -43,6 +43,16 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
         return this.#select(message.data);
       case "DevSpace:Scroll":
         return this.#scroll(message.data);
+      case "DevSpace:Hover":
+        return this.#hover(message.data);
+      case "DevSpace:Drag":
+        return this.#drag(message.data);
+      case "DevSpace:Key":
+        return this.#key(message.data);
+      case "DevSpace:Rect":
+        return this.#rect(message.data);
+      case "DevSpace:Upload":
+        return this.#upload(message.data);
       case "DevSpace:PageInfo":
         return this.#pageInfo();
       case "DevSpace:Describe":
@@ -82,17 +92,19 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
     );
   }
 
-  #isVisible(win, element) {
+  #isVisible(element) {
     const rect = element.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) {
       return false;
     }
-    const style = win.getComputedStyle(element);
+    const view = element.documentGlobal;
+    const style = view ? view.getComputedStyle(element) : null;
     if (
-      style.display === "none" ||
-      style.visibility === "hidden" ||
-      style.visibility === "collapse" ||
-      style.opacity === "0"
+      style &&
+      (style.display === "none" ||
+        style.visibility === "hidden" ||
+        style.visibility === "collapse" ||
+        style.opacity === "0")
     ) {
       return false;
     }
@@ -129,6 +141,98 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
     ).slice(0, 180);
   }
 
+  #rootText(root) {
+    const doc = root.nodeType === 9 ? root : root.ownerDocument;
+    if (!doc) {
+      return "";
+    }
+    const walker = doc.createTreeWalker(root, 4);
+    let text = "";
+    let node;
+    while ((node = walker.nextNode())) {
+      const parent = node.parentElement;
+      if (!parent) {
+        continue;
+      }
+      const tag = parent.tagName;
+      if (
+        tag === "SCRIPT" ||
+        tag === "STYLE" ||
+        tag === "NOSCRIPT" ||
+        tag === "TEMPLATE"
+      ) {
+        continue;
+      }
+      text += `${node.nodeValue} `;
+      if (text.length > 4000) {
+        break;
+      }
+    }
+    return text;
+  }
+
+  #collectText(root, depth = 0) {
+    let text = String(
+      root.body?.innerText || root.documentElement?.innerText || ""
+    );
+    if (depth >= 2) {
+      return text;
+    }
+    let visited = 0;
+    for (const element of root.querySelectorAll("*")) {
+      if (++visited > 3000) {
+        break;
+      }
+      if (element.shadowRoot) {
+        text += `\n${this.#rootText(element.shadowRoot)}`;
+      }
+      if (element.tagName === "IFRAME" || element.tagName === "FRAME") {
+        try {
+          if (element.contentDocument) {
+            text += `\n${this.#collectText(element.contentDocument, depth + 1)}`;
+          }
+        } catch {
+          // Cross-origin frames are not readable.
+        }
+      }
+    }
+    return text;
+  }
+
+  #collectElements(root, context, add) {
+    for (const element of root.querySelectorAll(SELECTOR)) {
+      add(element, context);
+    }
+    let visited = 0;
+    for (const element of root.querySelectorAll("*")) {
+      if (++visited > 4000) {
+        break;
+      }
+      if (element.shadowRoot) {
+        this.#collectElements(
+          element.shadowRoot,
+          { ...context, shadow: true },
+          add
+        );
+      }
+      if (element.tagName === "IFRAME" || element.tagName === "FRAME") {
+        let childDoc = null;
+        try {
+          childDoc = element.contentDocument;
+        } catch {
+          childDoc = null;
+        }
+        if (childDoc) {
+          this.#collectElements(
+            childDoc,
+            { ...context, frame: String(element.src || "iframe") },
+            add
+          );
+        }
+      }
+    }
+  }
+
   #snapshot(options = {}) {
     const win = this.#window();
     const doc = win.document;
@@ -142,30 +246,37 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
     let index = 0;
     let truncated = false;
 
-    for (const element of doc.querySelectorAll(SELECTOR)) {
-      if (elements.length >= maxElements) {
-        truncated = true;
-        break;
+    this.#collectElements(
+      doc,
+      { frame: "", shadow: false },
+      (element, context) => {
+        if (elements.length >= maxElements) {
+          truncated = true;
+          return;
+        }
+        if (
+          seen.has(element) ||
+          element.getAttribute("aria-hidden") === "true"
+        ) {
+          return;
+        }
+        seen.add(element);
+        if (!this.#isVisible(element)) {
+          return;
+        }
+        const sensitive = this.#isSensitive(element);
+        const ref = `e${++index}`;
+        this.#refs.set(ref, element);
+        element.setAttribute("data-devspace-ref", ref);
+        elements.push(this.#serializeElement(element, ref, sensitive, context));
       }
-      if (seen.has(element) || element.getAttribute("aria-hidden") === "true") {
-        continue;
-      }
-      seen.add(element);
-      if (!this.#isVisible(win, element)) {
-        continue;
-      }
-      const sensitive = this.#isSensitive(element);
-      const ref = `e${++index}`;
-      this.#refs.set(ref, element);
-      element.setAttribute("data-devspace-ref", ref);
-      elements.push(this.#serializeElement(element, ref, sensitive));
-    }
+    );
 
     return {
       url: String(doc.location?.href || ""),
       title: String(doc.title || ""),
       selection: String(win.getSelection() || "").slice(0, 500),
-      text: String(doc.body?.innerText || doc.documentElement?.innerText || "")
+      text: this.#collectText(doc)
         .replace(/[ \t]+/g, " ")
         .replace(/\n{3,}/g, "\n\n")
         .trim()
@@ -183,7 +294,7 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
     };
   }
 
-  #serializeElement(element, ref, sensitive) {
+  #serializeElement(element, ref, sensitive, context = {}) {
     const rect = element.getBoundingClientRect();
     const label =
       element.labels?.[0]?.innerText ||
@@ -203,6 +314,12 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
           ? String(element.href).slice(0, 500)
           : "",
       value: sensitive ? "" : String(element.value ?? "").slice(0, 200),
+      files:
+        element.tagName === "INPUT" && element.type === "file"
+          ? Array.from(element.files || [])
+              .map(file => file.name)
+              .slice(0, 10)
+          : undefined,
       checked:
         element.checked ??
         (element.getAttribute("aria-checked") === "true" || false),
@@ -211,6 +328,8 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
       readonly: !!element.readOnly,
       required: !!element.required,
       sensitive,
+      shadow: !!context.shadow,
+      frame: String(context.frame || "").slice(0, 300),
       x: Math.round(rect.left),
       y: Math.round(rect.top),
       width: Math.round(rect.width),
@@ -322,12 +441,165 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
     return { ok: true, x: Math.round(win.scrollX), y: Math.round(win.scrollY) };
   }
 
+  #hover({ ref }) {
+    const element = this.#resolve(ref);
+    const win = this.#window();
+    element.scrollIntoView({ block: "center", inline: "center" });
+    const rect = element.getBoundingClientRect();
+    const options = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: win,
+      clientX: rect.left + rect.width / 2,
+      clientY: rect.top + rect.height / 2,
+    };
+    for (const type of [
+      "pointerover",
+      "pointerenter",
+      "mouseover",
+      "mouseenter",
+      "mousemove",
+    ]) {
+      const PointerCtor = win.PointerEvent || win.MouseEvent;
+      const MouseCtor = win.MouseEvent;
+      const Ctor = type.startsWith("pointer") ? PointerCtor : MouseCtor;
+      element.dispatchEvent(new Ctor(type, options));
+    }
+    return {
+      ok: true,
+      tag: element.tagName.toLowerCase(),
+      text: this.#textOf(element, false),
+    };
+  }
+
+  #drag({ fromRef, toRef }) {
+    const from = this.#resolve(fromRef);
+    const to = this.#resolve(toRef);
+    const win = this.#window();
+    from.scrollIntoView({ block: "center", inline: "center" });
+    const dataTransfer = new win.DataTransfer();
+    dataTransfer.effectAllowed = "all";
+    const fromRect = from.getBoundingClientRect();
+    const toRect = to.getBoundingClientRect();
+    const fire = (element, type, x, y) => {
+      element.dispatchEvent(
+        new win.DragEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          view: win,
+          dataTransfer,
+          clientX: x,
+          clientY: y,
+        })
+      );
+    };
+    const fromX = fromRect.left + fromRect.width / 2;
+    const fromY = fromRect.top + fromRect.height / 2;
+    const toX = toRect.left + toRect.width / 2;
+    const toY = toRect.top + toRect.height / 2;
+    fire(from, "dragstart", fromX, fromY);
+    fire(to, "dragenter", toX, toY);
+    fire(to, "dragover", toX, toY);
+    fire(to, "drop", toX, toY);
+    fire(from, "dragend", toX, toY);
+    return {
+      ok: true,
+      from: from.tagName.toLowerCase(),
+      to: to.tagName.toLowerCase(),
+    };
+  }
+
+  #key({ ref = "", key = "Enter", modifiers = {} } = {}) {
+    const win = this.#window();
+    const target =
+      (ref && this.#resolve(ref)) ||
+      win.document.activeElement ||
+      win.document.body;
+    target.focus?.({ preventScroll: true });
+    const event = {
+      key: String(key),
+      code: String(key).length === 1 ? `Key${String(key).toUpperCase()}` : key,
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: win,
+      ctrlKey: !!modifiers.ctrl,
+      altKey: !!modifiers.alt,
+      shiftKey: !!modifiers.shift,
+      metaKey: !!modifiers.meta,
+    };
+    target.dispatchEvent(new win.KeyboardEvent("keydown", event));
+    if (String(key).length === 1) {
+      target.dispatchEvent(new win.KeyboardEvent("keypress", event));
+    }
+    target.dispatchEvent(new win.KeyboardEvent("keyup", event));
+    let submitted = false;
+    if (key === "Enter" && target.form) {
+      target.form.requestSubmit();
+      submitted = true;
+    } else if (
+      key === " " &&
+      (target.tagName === "BUTTON" || target.getAttribute("role") === "button")
+    ) {
+      target.click();
+    }
+    return {
+      ok: true,
+      key: String(key),
+      tag: target.tagName?.toLowerCase() || "",
+      submitted,
+    };
+  }
+
+  #rect({ ref }) {
+    const element = this.#resolve(ref);
+    const win = this.#window();
+    if (element.ownerDocument !== win.document) {
+      throw new Error(
+        "Element screenshots inside frames are not supported. Capture the viewport instead."
+      );
+    }
+    const rect = element.getBoundingClientRect();
+    return {
+      x: rect.left + win.scrollX,
+      y: rect.top + win.scrollY,
+      width: rect.width,
+      height: rect.height,
+    };
+  }
+
+  #upload({ ref, name, mimeType, data }) {
+    const element = this.#resolve(ref);
+    if (element.tagName !== "INPUT" || element.type !== "file") {
+      throw new Error("That element is not a file input.");
+    }
+    const win = this.#window();
+    const binary = win.atob(String(data || ""));
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    const file = new win.File([bytes], name || "upload.bin", {
+      type: mimeType || "application/octet-stream",
+    });
+    const dataTransfer = new win.DataTransfer();
+    dataTransfer.items.add(file);
+    element.files = dataTransfer.files;
+    element.dispatchEvent(new win.Event("input", { bubbles: true }));
+    element.dispatchEvent(new win.Event("change", { bubbles: true }));
+    return { ok: true, name: file.name, size: file.size };
+  }
+
   #pageInfo() {
     const win = this.#window();
     return {
       url: String(win.document.location?.href || ""),
       title: String(win.document.title || ""),
       selection: String(win.getSelection() || "").slice(0, 500),
+      width: Math.round(win.document.documentElement?.scrollWidth || 0),
+      height: Math.round(win.document.documentElement?.scrollHeight || 0),
     };
   }
 }

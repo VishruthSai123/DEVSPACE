@@ -1,0 +1,185 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import {
+  existsSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SERVER = fileURLToPath(
+  new URL("../../src/zen/devspace/ai/harness/server.mjs", import.meta.url)
+);
+const TOKEN = "devspace-test-token";
+const DATA_DIR = mkdtempSync(join(tmpdir(), "devspace-harness-"));
+let child;
+let baseUrl;
+
+function startHarness() {
+  return new Promise((resolve, reject) => {
+    child = spawn(
+      process.execPath,
+      [SERVER, "--port", "0", "--data-dir", DATA_DIR],
+      { stdio: ["pipe", "pipe", "pipe"], windowsHide: true }
+    );
+    let buffer = "";
+    const timer = setTimeout(
+      () => reject(new Error("harness did not become ready")),
+      15000
+    );
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", chunk => {
+      buffer += chunk;
+      let newline;
+      while ((newline = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (!line) {
+          continue;
+        }
+        let message;
+        try {
+          message = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (message.type === "ready") {
+          clearTimeout(timer);
+          baseUrl = `http://127.0.0.1:${message.port}`;
+          resolve();
+        }
+      }
+    });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", () => {});
+    child.on("error", error => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.stdin.write(JSON.stringify({ type: "init", token: TOKEN }) + "\n");
+  });
+}
+
+function request(path, options = {}) {
+  return fetch(`${baseUrl}${path}`, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${TOKEN}`,
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+    },
+  });
+}
+
+test.before(async () => {
+  await startHarness();
+});
+
+test.after(() => {
+  child?.kill();
+  rmSync(DATA_DIR, { recursive: true, force: true });
+});
+
+test("health reports the provider registry", async () => {
+  const response = await request("/health");
+  assert.equal(response.status, 200);
+  const health = await response.json();
+  assert.ok(Array.isArray(health.providers));
+  assert.ok(health.engines);
+  assert.ok(health.providers.some(provider => provider.id === "local"));
+});
+
+test("policy normalizes and stores allowed origins", async () => {
+  const response = await request("/policy", {
+    method: "POST",
+    body: JSON.stringify({
+      allowedDomains: ["https://example.com/path", "not a url", "http://localhost:8787"],
+    }),
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.deepEqual(data.allowedDomains, [
+    "https://example.com",
+    "http://localhost:8787",
+  ]);
+});
+
+test("invalid approval modes are rejected", async () => {
+  const response = await request("/mode", {
+    method: "POST",
+    body: JSON.stringify({ approvalMode: "everything" }),
+  });
+  assert.equal(response.status, 400);
+  const data = await response.json();
+  assert.match(data.error, /Invalid approval mode/);
+});
+
+test("unknown approvals return not found", async () => {
+  const response = await request("/approval", {
+    method: "POST",
+    body: JSON.stringify({ id: "missing", decision: "allow" }),
+  });
+  assert.equal(response.status, 404);
+  const data = await response.json();
+  assert.equal(data.ok, false);
+});
+
+test("audit returns recent records and can be cleared", async () => {
+  writeFileSync(
+    join(DATA_DIR, "tasks.ndjson"),
+    [
+      JSON.stringify({ ts: "2026-01-01T00:00:00.000Z", tool: "first" }),
+      JSON.stringify({ ts: "2026-01-01T00:00:01.000Z", tool: "second" }),
+    ].join("\n") + "\n"
+  );
+  const response = await request("/audit?limit=1");
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.entries.length, 1);
+  assert.equal(data.entries[0].tool, "second");
+
+  const cleared = await request("/audit", { method: "DELETE" });
+  assert.equal(cleared.status, 200);
+  const after = await request("/audit");
+  const empty = await after.json();
+  assert.deepEqual(empty.entries, []);
+  assert.equal(existsSync(join(DATA_DIR, "tasks.ndjson")), false);
+});
+
+test("history merges start and finish records", async () => {
+  writeFileSync(
+    join(DATA_DIR, "history.ndjson"),
+    [
+      JSON.stringify({
+        type: "started",
+        id: "task-a",
+        prompt: "first",
+        startedAt: 1,
+      }),
+      JSON.stringify({
+        type: "started",
+        id: "task-b",
+        prompt: "second",
+        startedAt: 2,
+      }),
+      JSON.stringify({
+        type: "finished",
+        id: "task-a",
+        status: "done",
+        finishedAt: 3,
+      }),
+    ].join("\n") + "\n"
+  );
+  const response = await request("/history?limit=5");
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.tasks.length, 2);
+  assert.equal(data.tasks[0].id, "task-b");
+  assert.equal(data.tasks[1].id, "task-a");
+  assert.equal(data.tasks[1].status, "done");
+  assert.equal(data.tasks[1].prompt, "first");
+});

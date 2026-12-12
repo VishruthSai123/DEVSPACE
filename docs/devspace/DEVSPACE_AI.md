@@ -9,18 +9,26 @@ hosted AI service and does not include DEVSPACE-paid inference.
 
 The working vertical slice covers:
 
-- A right-side AI panel with chat, activity, context, approvals, and stop.
+- A right-side AI panel with chat, activity/plan, context, history, audit,
+  approvals, and stop.
 - A local harness process managed by DEVSPACE.
-- A Firefox-native browser bridge for snapshots, clicks, typing, selection,
-  scrolling, navigation, tabs, screenshots, project/resource access, and
-  snapshots.
+- A Firefox-native browser bridge for snapshots (including open shadow DOM and
+  same-origin frames), clicks, typing, selection, scrolling, hover, drag,
+  keyboard input, navigation, tabs, viewport/full-page/element screenshots,
+  uploads, downloads, project/resource access, and snapshots.
+- Approval memory for the current task and for allowed sites, with a domain
+  allowlist editor and an audit viewer with export and clear.
 - Claude Code through the user's existing CLI login.
 - OpenAI Codex through the user's ChatGPT plan and `codex login`.
 - Google Antigravity through the user's Google account and `agy acp`.
 - Google Gemini through Gemini Code Assist or an optional AI Studio
   `GEMINI_API_KEY` already present in the user's environment.
+- GitHub Copilot, Cursor Agent, Qwen Code, and OpenCode presets through their
+  official ACP servers.
 - Any additional ACP agent configured in `acp-engines.json`.
 - Local tool-calling models through Ollama.
+- Per-provider model selection, unified step/time limits, task history, and
+  resume.
 - Approval-gated actions, read-only mode, auto mode, audit logging, and
   provider-error reporting.
 - A stdio MCP server for external MCP-capable agents.
@@ -70,18 +78,27 @@ source code from either project is vendored. See the licensing notes below.
 
 - Open with the `AI` button in the dashboard top bar, the sparkles button in the
   Zen sidebar, or `Ctrl+Shift+A`.
-- Choose an engine in the status bar.
+- Choose an engine and optionally a model in the status bar. The model field
+  accepts aliases (`sonnet`, `haiku`), provider model IDs, or an ACP model ID;
+  leave it on `Auto model` to use the provider default.
 - Ask a question or describe a task.
 - The agent sees only the current tab unless it switches tabs with approval.
 - Read-only actions run automatically. Navigation, clicks, typing, tab changes,
-  resource opens, and snapshots follow the selected approval mode:
+  resource opens, uploads, downloads, and snapshots follow the selected approval
+  mode:
   - `Ask before actions` (default)
   - `Auto-allow actions`
   - `Read-only`
+- Approval cards offer `Allow once`, `Always this task`, `Always this site`, and
+  `Deny`. `Always this site` stores the origin in the allowed-sites list.
+- The `Context` tab edits allowed sites and shows the project, tab, identity,
+  engine, harness, data folder, and approval mode.
+- The `History` tab lists recent tasks with engine, time, status, and a
+  `Resume` action that starts a fresh task with the same prompt.
+- The `Audit` tab shows recent browser actions and decisions, with `Export`
+  (NDJSON to Downloads) and `Clear`.
 - Closing the panel stops an active task. This prevents background browser
   actions.
-- The `Context` tab shows the project, tab, identity, engine, harness, data
-  folder, and approval mode.
 
 ## Engines
 
@@ -98,9 +115,8 @@ source code from either project is vendored. See the licensing notes below.
 ### Local model
 
 - Detected from `127.0.0.1:11434` (Ollama).
-- Uses a local tool-calling loop with the core browser tools
-  (`browser_snapshot`, `browser_click`, `browser_type`, `browser_navigate`).
-  The full tool set is available through the MCP/Claude path.
+- Uses a local tool-calling loop with snapshots, navigation, hover, keyboard
+  input, screenshots, uploads, downloads, and page information.
 - No network calls leave the computer.
 - Tool-calling quality depends on the installed model.
 
@@ -145,6 +161,38 @@ source code from either project is vendored. See the licensing notes below.
 - The provider shows “Sign in” until a key or Code Assist environment is
   configured.
 
+### GitHub Copilot
+
+- Detected from the official Copilot CLI (`copilot`).
+- Runs `copilot --acp --stdio` with the user's GitHub Copilot subscription.
+- Sign in with the Copilot CLI before starting a task.
+- Uses the same ACP client and DEVSPACE MCP browser tools as Antigravity.
+
+### Cursor Agent
+
+- Detected from the official Cursor CLI (`cursor-agent`).
+- Runs `cursor-agent acp` with the user's Cursor account.
+- Sign in with `cursor-agent login`.
+- Uses the same ACP client and DEVSPACE MCP browser tools.
+
+### Qwen Code
+
+- Detected from the official Qwen Code CLI (`qwen`).
+- Runs `qwen --acp` with Qwen OAuth or an OpenAI-compatible API key already in
+  the environment.
+- Uses the same ACP client and DEVSPACE MCP browser tools.
+
+### OpenCode
+
+- Detected from the official OpenCode CLI (`opencode`).
+- Runs `opencode acp` with the providers configured through
+  `opencode auth login`.
+- Uses `session/set_config_option` to switch the ACP model. Enter an OpenCode
+  model ID such as `opencode-go/deepseek-v4.1-flash` in the model field.
+- Requests the read-only `plan` session mode so the external agent does not edit
+  files or run shell commands during browser tasks.
+- Uses the same ACP client and DEVSPACE MCP browser tools.
+
 ### Custom ACP agents
 
 Add any ACP-speaking CLI to `<profile>/devspace/ai/acp-engines.json`:
@@ -176,6 +224,10 @@ credentials. Custom engines appear as `acp:<id>` in the provider picker.
 | OpenAI Codex | `npm install -g @openai/codex` | `codex login` / ChatGPT plan | `codex exec --json` + MCP |
 | Google Antigravity | `agy` official installer | `agy` or `agy acp --login` / Google AI Pro, Ultra, or personal Antigravity access | `agy acp` + MCP |
 | Google Gemini | `npm install -g @google/gemini-cli` | Gemini Code Assist license, or optional `GEMINI_API_KEY` from AI Studio | `gemini --acp` + MCP |
+| GitHub Copilot | `npm install -g @github/copilot` | `copilot` / GitHub Copilot plan | `copilot --acp --stdio` + MCP |
+| Cursor Agent | Cursor CLI installer | `cursor-agent login` / Cursor account | `cursor-agent acp` + MCP |
+| Qwen Code | `npm install -g @qwen-code/qwen-code` | `qwen` / Qwen OAuth or compatible key | `qwen --acp` + MCP |
+| OpenCode | Official OpenCode installer | `opencode auth login` | `opencode acp` + MCP |
 | Custom ACP | Any ACP-speaking CLI | That agent's own login | ACP `session/new` `mcpServers` |
 | Local model | Ollama | None | Local tool-calling loop |
 
@@ -186,10 +238,11 @@ The Context tab lists every provider with its setup hint.
 
 Read-only:
 
-- `browser_snapshot`
+- `browser_snapshot` — includes open shadow DOM and same-origin frames.
 - `browser_page_info`
-- `browser_screenshot`
+- `browser_screenshot` — viewport, `fullPage`, or an element `ref`.
 - `browser_tabs`
+- `browser_downloads`
 - `devspace_projects`
 - `devspace_resources`
 
@@ -198,6 +251,11 @@ Approval-gated:
 - `browser_click`
 - `browser_type`
 - `browser_select`
+- `browser_hover`
+- `browser_drag`
+- `browser_key`
+- `browser_upload` — local file to a file input, 5 MB limit.
+- `browser_download` — HTTP(S) URL to the system Downloads folder.
 - `browser_navigate`
 - `browser_back`
 - `browser_forward`
@@ -225,24 +283,34 @@ Explicitly not available:
 - The panel and the harness communicate over loopback HTTP and a stdio JSON
   bridge. No CDP endpoint or public debugging port is used.
 - Browser actions are approval-gated by default.
+- Approval cards offer one-time, per-task, and per-site memory. Allowed sites are
+  stored as normalized HTTP(S) origins in `settings.json` and can be removed in
+  the Context tab.
 - Click, type, and select approvals resolve the target element and show its
   tag and text. Sensitive fields are redacted before the approval card is
   rendered.
+- Upload approvals show the full local path that will be read. Uploads are
+  capped at 5 MB. Download approvals show the source URL.
 - Password and payment-like fields are redacted from snapshots.
-- Typed text is not written to the audit log.
+- Typed text and uploaded file contents are not written to the audit log.
 - Page text is treated as untrusted. The system prompt tells the agent to
   ignore conflicting instructions from pages, and approvals are the hard
   backstop.
-- Audit records are written to `tasks.ndjson` with redacted arguments.
+- Audit records are written to `tasks.ndjson` with redacted arguments. The audit
+  viewer can export the last 500 records or clear the file.
+- Task history is written to `history.ndjson` with the prompt, engine, model,
+  target, status, and a short result. The History tab can resume a prompt.
+- Every task is limited to 80 browser tool calls and 15 minutes.
 - Private windows do not initialize DEVSPACE AI.
 
 ## Local data
 
 ```text
 <profile>/devspace/ai/
-  settings.json        engine, approval mode, panel width
+  settings.json        engine, approval mode, panel width, allowed sites, models
   acp-engines.json     optional custom ACP command definitions
   tasks.ndjson         redacted audit events
+  history.ndjson       task prompts, status, timing, and short results
   workspaces/
     <task-id>/         per-task working directory
 ```
@@ -266,18 +334,34 @@ Evidence:
 - `docs/devspace/assets/devspace-ai-codex.png`
 - `docs/devspace/assets/devspace-ai-antigravity.png`
 - `docs/devspace/assets/devspace-ai-providers.png`
+- `docs/devspace/assets/devspace-ai-history.png`
+- `docs/devspace/assets/devspace-ai-audit.png`
 
 Validated flows:
 
 - Panel mount, open, close, responsive bounds, and live-page overlay.
 - Provider detection for Claude Code, OpenAI Codex, Google Antigravity,
-  Google Gemini, custom ACP, and Ollama.
+  Google Gemini, GitHub Copilot, Cursor Agent, Qwen Code, OpenCode, custom ACP,
+  and Ollama.
 - Real DOM snapshot, click/type/navigation plumbing through the actor.
+- Snapshot traversal of open shadow DOM and same-origin frames, including
+  stable refs for a shadow-root button and an iframe button.
+- Hover and keyboard actions updating real page state; viewport, full-page, and
+  element screenshots.
+- File upload into a real file input and download to the system Downloads folder,
+  with the download list reflecting the new file.
 - Real navigation to `https://example.com/` through the browser bridge.
 - Approval card, allow-once execution, and completion.
+- `Always this task` remembering a tool for the rest of the task; a second
+  navigation ran as `remembered_task` without a card.
+- `Always this site` persisting a normalized origin to settings and skipping the
+  approval on the next task.
+- Domain add/remove in the Context tab and audit export/clear.
+- Task history persistence and `Resume` starting a fresh task with the same
+  prompt.
 - Auto mode without an approval card.
 - Read-only mode rejecting an action.
-- Local tool-calling loop with a real browser tool result.
+- Local tool-calling loop with real browser tool results.
 - Claude Code stream-json parsing and real provider-error reporting.
 - OpenAI Codex `exec --json` with the ChatGPT plan, a temporary CODEX_HOME,
   real MCP browser tool calls, and a real final answer.
@@ -286,15 +370,20 @@ Validated flows:
   a real final answer.
 - Google Gemini `gemini --acp` detection and the real “API key missing or not
   configured” error path with the setup hint.
+- OpenCode `opencode acp` with a real provider model selected through
+  `session/set_config_option`, read-only plan mode, the DEVSPACE MCP server, and
+  a real final answer naming the `Example Domain` page title and `Learn more`
+  link.
 - ACP `initialize`, `session/new`, `session/prompt`, `session/update`, and
   `session/request_permission` against a test agent.
-- MCP `initialize` and `tools/list` handshake.
-- Settings and audit persistence.
+- MCP `initialize`, `tools/list`, and real tool calls through the DEVSPACE MCP
+  server.
+- Settings, audit, and history persistence.
 
 Automated checks:
 
 - `npm run typecheck`
-- `npm run test:devspace` (15/15)
+- `npm run test:devspace` (21/21)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
 - Browser mochitest 33/33, including the AI surface mount check
 
@@ -313,11 +402,18 @@ Automated checks:
 - Custom ACP agents bring their own tools and permission behavior; DEVSPACE
   only supplies the browser-tool MCP server and approval broker.
 - Local models must support tool calling.
-- Snapshots cover the top frame only; open shadow DOM and cross-origin iframes
-  are not traversed.
-- Native file pickers and some download prompts are not automated. A future
-  WebDriver BiDi fallback can cover these without becoming the primary control
-  layer.
+- Snapshots traverse open shadow roots and same-origin iframes. Closed shadow
+  roots and cross-origin frames are not readable; their controls cannot be
+  referenced.
+- JavaScript alert/confirm/prompt dialogs and native file pickers are not
+  automated. Uploads use a file path approved by the user; downloads go to the
+  system Downloads folder.
+- Full-page screenshots are capped at 1280×6000 CSS pixels; larger pages are
+  truncated and the result is marked as truncated.
+- ACP agents bring their own tools and permission behavior. DEVSPACE supplies
+  the browser MCP server and approval broker, but cannot audit an agent's own
+  file or shell tools. OpenCode is started in read-only `plan` mode to reduce
+  that surface; custom ACP agents should be chosen with the same care.
 - The harness requires Node.js 20+ on the machine. A future release should
   bundle a signed helper or a Node runtime so end users do not need a separate
   installation.
@@ -328,13 +424,11 @@ Automated checks:
 
 1. Bundle the harness as a signed helper (or embed a small Rust helper) and
    remove the external Node requirement.
-2. Add more provider presets (GitHub Copilot, Cursor, Qwen, OpenCode) and
-   validate them against their real ACP/native interfaces.
-3. Add per-domain allowlists and remembered approvals.
-4. Add a WebDriver BiDi fallback for native file dialogs and edge-case frames.
-5. Add a prompt-injection test corpus and secret-redaction regression tests.
-6. Run accessibility, forced-colors, and localization review.
-7. Include the AI panel in the release signing, installer, and update checks.
+2. Add a scoped WebDriver BiDi fallback for JavaScript dialogs and native file
+   pickers without making BiDi the primary control layer.
+3. Add a prompt-injection test corpus and secret-redaction regression tests.
+4. Run accessibility, forced-colors, and localization review.
+5. Include the AI panel in the release signing, installer, and update checks.
 
 ## Licensing and attribution
 

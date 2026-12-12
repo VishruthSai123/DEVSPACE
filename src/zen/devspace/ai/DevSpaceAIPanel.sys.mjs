@@ -14,6 +14,11 @@ const ICONS = {
   link: "chrome://browser/skin/zen-icons/link.svg",
 };
 
+const MODEL_SUGGESTIONS = {
+  "claude-code": ["default", "sonnet", "opus", "haiku"],
+  codex: ["default", "gpt-5.2-codex", "gpt-5.1-codex", "gpt-5-codex", "gpt-5"],
+};
+
 const PANEL_MARKUP = `
   <aside class="devspace-ai-panel" role="complementary" aria-label="DEVSPACE AI">
     <div class="devspace-ai-resize" data-ai-resize="true" role="separator" aria-orientation="vertical" aria-label="Resize AI panel"></div>
@@ -40,6 +45,8 @@ const PANEL_MARKUP = `
       <span class="devspace-ai-dot" id="devspace-ai-dot"></span>
       <span id="devspace-ai-status">Ready</span>
       <span class="devspace-ai-status-spacer"></span>
+      <input id="devspace-ai-model" class="devspace-ai-model" list="devspace-ai-model-options" placeholder="Auto model" aria-label="Model" />
+      <datalist id="devspace-ai-model-options"></datalist>
       <select id="devspace-ai-engine-select" class="devspace-ai-engine-select" aria-label="AI engine"></select>
     </div>
     <div class="devspace-ai-context">
@@ -60,6 +67,8 @@ const PANEL_MARKUP = `
         Activity <span class="devspace-ai-count" id="devspace-ai-activity-count">0</span>
       </button>
       <button class="devspace-ai-tab" data-ai-tab="context" role="tab" aria-selected="false">Context</button>
+      <button class="devspace-ai-tab" data-ai-tab="history" role="tab" aria-selected="false">History</button>
+      <button class="devspace-ai-tab" data-ai-tab="audit" role="tab" aria-selected="false">Audit</button>
     </nav>
     <div class="devspace-ai-body">
       <section class="devspace-ai-view" data-ai-view="chat">
@@ -91,6 +100,8 @@ const PANEL_MARKUP = `
           <code id="devspace-ai-approval-target"></code>
           <div class="devspace-ai-approval-actions">
             <button class="devspace-ai-button devspace-ai-button-primary" data-ai-approval="allow">Allow once</button>
+            <button class="devspace-ai-button" data-ai-approval="allow_task">Always this task</button>
+            <button class="devspace-ai-button" data-ai-approval="allow_domain">Always this site</button>
             <button class="devspace-ai-button" data-ai-approval="deny">Deny</button>
           </div>
         </div>
@@ -113,11 +124,38 @@ const PANEL_MARKUP = `
         </div>
       </section>
       <section class="devspace-ai-view" data-ai-view="activity" hidden>
+        <div class="devspace-ai-plan-heading">Plan</div>
+        <div class="devspace-ai-plan" id="devspace-ai-plan"></div>
+        <div class="devspace-ai-plan-empty" id="devspace-ai-plan-empty">No plan shared by this engine.</div>
+        <div class="devspace-ai-activity-heading">Actions</div>
         <div class="devspace-ai-activity" id="devspace-ai-activity"></div>
         <div class="devspace-ai-activity-empty" id="devspace-ai-activity-empty">No actions yet.</div>
       </section>
       <section class="devspace-ai-view" data-ai-view="context" hidden>
+        <div class="devspace-ai-domain-editor">
+          <div class="devspace-ai-domain-heading">Allowed sites</div>
+          <div class="devspace-ai-domain-add">
+            <input id="devspace-ai-domain-input" type="text" placeholder="https://example.com" aria-label="Allowed site" />
+            <button class="devspace-ai-button" data-ai-action="add-domain">Add</button>
+          </div>
+          <div class="devspace-ai-domain-list" id="devspace-ai-domain-list"></div>
+        </div>
         <div class="devspace-ai-context-list" id="devspace-ai-context-list"></div>
+      </section>
+      <section class="devspace-ai-view" data-ai-view="history" hidden>
+        <div class="devspace-ai-history" id="devspace-ai-history"></div>
+        <div class="devspace-ai-history-empty" id="devspace-ai-history-empty">No tasks yet.</div>
+      </section>
+      <section class="devspace-ai-view" data-ai-view="audit" hidden>
+        <div class="devspace-ai-audit-toolbar">
+          <span id="devspace-ai-audit-count">0 actions</span>
+          <span class="devspace-ai-audit-toolbar-actions">
+            <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="export-audit">Export</button>
+            <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="clear-audit">Clear</button>
+          </span>
+        </div>
+        <div class="devspace-ai-audit" id="devspace-ai-audit"></div>
+        <div class="devspace-ai-audit-empty" id="devspace-ai-audit-empty">No audit records yet.</div>
       </section>
     </div>
     <footer class="devspace-ai-footer">
@@ -178,6 +216,12 @@ function toolLabel(name) {
     browser_type: "Type",
     browser_select: "Select",
     browser_scroll: "Scroll",
+    browser_hover: "Hover",
+    browser_drag: "Drag",
+    browser_key: "Key",
+    browser_upload: "Upload",
+    browser_download: "Download",
+    browser_downloads: "Downloads",
     browser_navigate: "Navigate",
     browser_back: "Back",
     browser_forward: "Forward",
@@ -256,6 +300,11 @@ export class DevSpaceAIPanel {
     engine: "claude-code",
     mode: "ask",
     error: null,
+    allowedDomains: [],
+    audit: [],
+    plan: [],
+    history: [],
+    model: "",
   };
   #autoScroll = true;
   #resizeState = null;
@@ -350,6 +399,42 @@ export class DevSpaceAIPanel {
     this.#renderSetup();
     this.#renderStatus();
     this.#renderContextList();
+  }
+
+  setAllowedDomains(domains) {
+    this.#state.allowedDomains = Array.isArray(domains) ? domains : [];
+    this.#renderAllowedDomains();
+  }
+
+  get model() {
+    return this.#root?.querySelector("#devspace-ai-model")?.value.trim() || "";
+  }
+
+  setModel(value) {
+    this.#state.model = String(value || "");
+    const input = this.#root?.querySelector("#devspace-ai-model");
+    if (input && input.value !== this.#state.model) {
+      input.value = this.#state.model;
+    }
+  }
+
+  setHistory(entries) {
+    this.#state.history = Array.isArray(entries) ? entries : [];
+    this.#renderHistory();
+  }
+
+  sendPrompt(prompt) {
+    this.#sendPrompt(prompt);
+  }
+
+  setAudit(entries) {
+    this.#state.audit = Array.isArray(entries) ? entries : [];
+    this.#renderAudit();
+  }
+
+  setPlan(entries) {
+    this.#state.plan = Array.isArray(entries) ? entries : [];
+    this.#renderPlan();
   }
 
   setHarness(status) {
@@ -479,12 +564,14 @@ export class DevSpaceAIPanel {
     this.#state.messages = [];
     this.#state.tools = [];
     this.#state.approvals = [];
+    this.#state.plan = [];
     this.#state.taskId = null;
     this.#state.error = null;
     this.#state.busy = false;
     this.#state.status = "idle";
     this.#state.statusText = "Ready";
     this.#renderTranscript();
+    this.#renderPlan();
     this.#renderActivity();
     this.#renderApproval();
     this.#renderEmpty();
@@ -509,9 +596,17 @@ export class DevSpaceAIPanel {
       section.hidden = section.dataset.aiView !== view;
     }
     if (view === "activity") {
+      this.#renderPlan();
       this.#renderActivity();
     } else if (view === "context") {
       this.#renderContextList();
+      this.#renderAllowedDomains();
+    } else if (view === "history") {
+      this.#callbacks.onRefreshHistory?.();
+      this.#renderHistory();
+    } else if (view === "audit") {
+      this.#callbacks.onRefreshAudit?.();
+      this.#renderAudit();
     }
   }
 
@@ -530,6 +625,16 @@ export class DevSpaceAIPanel {
       const suggestion = event.target.closest("[data-ai-suggestion]");
       if (suggestion) {
         this.#sendPrompt(suggestion.dataset.aiSuggestion);
+        return;
+      }
+      const removeDomain = event.target.closest("[data-ai-domain-remove]");
+      if (removeDomain) {
+        this.#callbacks.onRemoveDomain?.(removeDomain.dataset.aiDomainRemove);
+        return;
+      }
+      const resume = event.target.closest("[data-ai-resume]");
+      if (resume) {
+        this.#callbacks.onResumeTask?.(resume.dataset.aiResume);
         return;
       }
       const approval = event.target.closest("[data-ai-approval]");
@@ -565,6 +670,11 @@ export class DevSpaceAIPanel {
       .querySelector("#devspace-ai-mode")
       ?.addEventListener("change", event => {
         this.#callbacks.onModeChange?.(event.currentTarget.value);
+      });
+    this.#root
+      .querySelector("#devspace-ai-model")
+      ?.addEventListener("change", event => {
+        this.#callbacks.onModelChange?.(event.currentTarget.value.trim());
       });
     this.#root
       .querySelector("#devspace-ai-transcript")
@@ -622,11 +732,13 @@ export class DevSpaceAIPanel {
         this.#state.messages = [];
         this.#state.tools = [];
         this.#state.approvals = [];
+        this.#state.plan = [];
         this.#state.error = null;
         this.#state.busy = false;
         this.#state.status = "idle";
         this.#state.statusText = "Ready";
         this.#renderTranscript();
+        this.#renderPlan();
         this.#renderActivity();
         this.#renderApproval();
         this.#renderEmpty();
@@ -653,6 +765,21 @@ export class DevSpaceAIPanel {
         break;
       case "open-data-folder":
         this.#callbacks.onOpenDataFolder?.();
+        break;
+      case "add-domain": {
+        const input = this.#root?.querySelector("#devspace-ai-domain-input");
+        const value = input?.value.trim();
+        if (value) {
+          this.#callbacks.onAddDomain?.(value);
+          input.value = "";
+        }
+        break;
+      }
+      case "export-audit":
+        this.#callbacks.onExportAudit?.();
+        break;
+      case "clear-audit":
+        this.#callbacks.onClearAudit?.();
         break;
       case "clear-task":
         this.clearTask();
@@ -695,6 +822,10 @@ export class DevSpaceAIPanel {
     this.#renderContextList();
     this.#renderActivityCount();
     this.#renderSetup();
+    this.#renderPlan();
+    this.#renderAudit();
+    this.#renderAllowedDomains();
+    this.#renderHistory();
   }
 
   #renderEngines() {
@@ -785,6 +916,31 @@ export class DevSpaceAIPanel {
       label.textContent = engine?.version
         ? `${engine.label} · ${engine.version}`
         : engine?.label || "No engine";
+    }
+    this.#renderModelOptions(list);
+  }
+
+  #renderModelOptions(list) {
+    const datalist = this.#root?.querySelector("#devspace-ai-model-options");
+    const input = this.#root?.querySelector("#devspace-ai-model");
+    if (!datalist || !input) {
+      return;
+    }
+    const provider = list.find(item => item.id === this.#state.engine);
+    const suggestions = provider?.models?.length
+      ? provider.models
+      : MODEL_SUGGESTIONS[this.#state.engine] || [];
+    datalist.replaceChildren();
+    for (const model of suggestions) {
+      datalist.append(
+        createElement(this.#document, "option", {
+          attributes: { value: model },
+        })
+      );
+    }
+    input.placeholder = suggestions.length ? "Auto model" : "Model";
+    if (!input.value && this.#state.model) {
+      input.value = this.#state.model;
     }
   }
 
@@ -1063,6 +1219,15 @@ export class DevSpaceAIPanel {
       : "";
     card.querySelector("#devspace-ai-approval-reason").textContent =
       `${reason}${elementText}`;
+    const domainButton = card.querySelector(
+      '[data-ai-approval="allow_domain"]'
+    );
+    if (domainButton) {
+      domainButton.disabled = !approval.domain;
+      domainButton.title = approval.domain
+        ? `Always allow ${approval.domain}`
+        : "Always allow this site";
+    }
     const target = approval.target;
     const navigation =
       approval.tool === "browser_navigate" ||
@@ -1078,6 +1243,178 @@ export class DevSpaceAIPanel {
     this.#state.busy = true;
     this.#renderStatus();
     this.#renderComposer();
+  }
+
+  #renderHistory() {
+    const list = this.#root?.querySelector("#devspace-ai-history");
+    const empty = this.#root?.querySelector("#devspace-ai-history-empty");
+    if (!list || !empty) {
+      return;
+    }
+    list.replaceChildren();
+    empty.hidden = !!this.#state.history.length;
+    for (const entry of this.#state.history) {
+      const time = entry.startedAt
+        ? new Date(entry.startedAt).toLocaleString([], {
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : "";
+      const status = entry.status || "running";
+      const row = createElement(this.#document, "div", {
+        className: `devspace-ai-history-row is-${status}`,
+        children: [
+          createElement(this.#document, "div", {
+            className: "devspace-ai-history-head",
+            children: [
+              createElement(this.#document, "strong", {
+                text: entry.engineLabel || entry.engine || "Engine",
+              }),
+              createElement(this.#document, "small", {
+                text: `${time} · ${status}`,
+              }),
+            ],
+          }),
+          createElement(this.#document, "p", {
+            text: String(entry.prompt || "").slice(0, 240),
+          }),
+          createElement(this.#document, "div", {
+            className: "devspace-ai-history-actions",
+            children: [
+              createElement(this.#document, "button", {
+                className:
+                  "devspace-ai-button devspace-ai-button-small devspace-ai-button-primary",
+                text: "Resume",
+                attributes: { "data-ai-resume": entry.id },
+              }),
+            ],
+          }),
+        ],
+      });
+      list.append(row);
+    }
+  }
+
+  #renderAllowedDomains() {
+    const list = this.#root?.querySelector("#devspace-ai-domain-list");
+    if (!list) {
+      return;
+    }
+    list.replaceChildren();
+    if (!this.#state.allowedDomains.length) {
+      list.append(
+        createElement(this.#document, "p", {
+          className: "devspace-ai-domain-empty",
+          text: "No allowed sites yet.",
+        })
+      );
+      return;
+    }
+    for (const domain of this.#state.allowedDomains) {
+      const row = createElement(this.#document, "div", {
+        className: "devspace-ai-domain-row",
+        children: [
+          createElement(this.#document, "span", { text: domain }),
+          createElement(this.#document, "button", {
+            className: "devspace-ai-button devspace-ai-button-small",
+            text: "Remove",
+            attributes: {
+              "data-ai-domain-remove": domain,
+              "aria-label": `Remove ${domain}`,
+            },
+          }),
+        ],
+      });
+      list.append(row);
+    }
+  }
+
+  #renderPlan() {
+    const list = this.#root?.querySelector("#devspace-ai-plan");
+    const empty = this.#root?.querySelector("#devspace-ai-plan-empty");
+    if (!list || !empty) {
+      return;
+    }
+    list.replaceChildren();
+    empty.hidden = !!this.#state.plan.length;
+    for (const entry of this.#state.plan) {
+      const status = entry.status || entry.state || "pending";
+      const text =
+        entry.content || entry.title || entry.text || entry.step || "Plan step";
+      const row = createElement(this.#document, "div", {
+        className: `devspace-ai-plan-row is-${status}`,
+        children: [
+          createElement(this.#document, "span", {
+            className: "devspace-ai-plan-dot",
+          }),
+          createElement(this.#document, "span", {
+            className: "devspace-ai-plan-text",
+            text,
+          }),
+          createElement(this.#document, "small", {
+            text: status,
+          }),
+        ],
+      });
+      list.append(row);
+    }
+  }
+
+  #renderAudit() {
+    const list = this.#root?.querySelector("#devspace-ai-audit");
+    const empty = this.#root?.querySelector("#devspace-ai-audit-empty");
+    if (!list || !empty) {
+      return;
+    }
+    list.replaceChildren();
+    const entries = [...this.#state.audit].reverse();
+    const count = this.#root?.querySelector("#devspace-ai-audit-count");
+    if (count) {
+      count.textContent = `${this.#state.audit.length} action${
+        this.#state.audit.length === 1 ? "" : "s"
+      }`;
+    }
+    empty.hidden = !!entries.length;
+    for (const entry of entries) {
+      const time = entry.ts
+        ? new Date(entry.ts).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          })
+        : "";
+      let duration = "";
+      if (entry.durationMs !== undefined) {
+        duration = `${entry.durationMs} ms`;
+      } else if (entry.ok === false) {
+        duration = "Failed";
+      }
+      const row = createElement(this.#document, "div", {
+        className: `devspace-ai-audit-row ${
+          entry.ok === false ? "is-failed" : ""
+        }`,
+        children: [
+          createElement(this.#document, "small", {
+            className: "devspace-ai-audit-time",
+            text: time,
+          }),
+          createElement(this.#document, "strong", {
+            text: toolLabel(entry.tool || "action"),
+          }),
+          createElement(this.#document, "span", {
+            className: "devspace-ai-audit-decision",
+            text: entry.decision || "auto",
+          }),
+          createElement(this.#document, "small", {
+            className: "devspace-ai-audit-duration",
+            text: duration,
+          }),
+        ],
+      });
+      list.append(row);
+    }
   }
 
   #renderActivity() {
