@@ -1,0 +1,231 @@
+#!/usr/bin/env node
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+import process from "node:process";
+
+const HARNESS_URL = process.env.DEVSPACE_HARNESS_URL || "";
+const HARNESS_TOKEN = process.env.DEVSPACE_HARNESS_TOKEN || "";
+
+function log(...args) {
+  console.error("[devspace-mcp]", ...args);
+}
+
+function tool(toolName, description, properties = {}, required = []) {
+  return {
+    name: toolName,
+    description,
+    inputSchema: {
+      type: "object",
+      properties,
+      required,
+      additionalProperties: false,
+    },
+  };
+}
+
+const TOOLS = [
+  tool(
+    "browser_snapshot",
+    "Read the current DEVSPACE tab as a DOM snapshot with stable element refs. Always call this before clicking or typing, and again after the page changes.",
+    {
+      maxElements: { type: "number", description: "Maximum elements (1-200)." },
+    }
+  ),
+  tool(
+    "browser_page_info",
+    "Read the current tab URL, title, and selected text."
+  ),
+  tool("browser_screenshot", "Capture a PNG screenshot of the current tab."),
+  tool("browser_tabs", "List open browser tabs and the agent's task tab."),
+  tool(
+    "browser_click",
+    "Click an element by its snapshot ref. Requires user approval unless the task is in auto mode.",
+    { ref: { type: "string", description: "Snapshot ref such as e12." } },
+    ["ref"]
+  ),
+  tool(
+    "browser_type",
+    "Type into an input, textarea, or contenteditable element by snapshot ref. Optionally submit its form.",
+    {
+      ref: { type: "string" },
+      text: { type: "string" },
+      submit: { type: "boolean" },
+    },
+    ["ref", "text"]
+  ),
+  tool(
+    "browser_select",
+    "Choose a value in a select control by snapshot ref.",
+    { ref: { type: "string" }, value: { type: "string" } },
+    ["ref", "value"]
+  ),
+  tool("browser_scroll", "Scroll the page or bring an element into view.", {
+    direction: { type: "string", enum: ["up", "down"] },
+    ref: { type: "string" },
+  }),
+  tool(
+    "browser_navigate",
+    "Navigate the task tab to an HTTP or HTTPS URL. Requires user approval unless the task is in auto mode.",
+    { url: { type: "string" } },
+    ["url"]
+  ),
+  tool("browser_back", "Go back in the task tab."),
+  tool("browser_forward", "Go forward in the task tab."),
+  tool("browser_reload", "Reload the task tab."),
+  tool(
+    "browser_tab_open",
+    "Open a new browser tab and make it the agent target.",
+    { url: { type: "string" } }
+  ),
+  tool(
+    "browser_tab_switch",
+    "Switch the agent target to an existing tab.",
+    { tabId: { type: "string" } },
+    ["tabId"]
+  ),
+  tool(
+    "browser_tab_close",
+    "Close a browser tab.",
+    { tabId: { type: "string" } },
+    ["tabId"]
+  ),
+  tool("devspace_projects", "List DEVSPACE projects."),
+  tool(
+    "devspace_resources",
+    "List saved resources in a DEVSPACE project. Defaults to the active project.",
+    { projectId: { type: "string" } }
+  ),
+  tool(
+    "devspace_open_resource",
+    "Open a saved DEVSPACE resource in a new tab using its project identity. Requires user approval.",
+    {
+      projectId: { type: "string" },
+      resourceId: { type: "string" },
+      identityId: { type: "string" },
+    },
+    ["projectId", "resourceId"]
+  ),
+  tool(
+    "devspace_save_snapshot",
+    "Save a snapshot of a DEVSPACE project's tabs. Requires user approval.",
+    { projectId: { type: "string" } }
+  ),
+];
+
+async function callHarness(toolName, args) {
+  if (!HARNESS_URL || !HARNESS_TOKEN) {
+    throw new Error("The DEVSPACE harness environment is missing.");
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 180000);
+  try {
+    const response = await fetch(`${HARNESS_URL}/tool`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${HARNESS_TOKEN}`,
+      },
+      body: JSON.stringify({ name: toolName, arguments: args ?? {} }),
+      signal: controller.signal,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) {
+      throw new Error(
+        data.error || `The harness returned HTTP ${response.status}.`
+      );
+    }
+    return data.result;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function formatResult(result) {
+  if (result?.kind === "image") {
+    return {
+      content: [
+        {
+          type: "image",
+          data: result.data,
+          mimeType: result.mimeType || "image/png",
+        },
+      ],
+    };
+  }
+  return {
+    content: [{ type: "text", text: String(result?.text ?? "") }],
+  };
+}
+
+async function handle(message) {
+  switch (message.method) {
+    case "initialize":
+      return {
+        protocolVersion: "2024-11-05",
+        capabilities: { tools: {} },
+        serverInfo: { name: "devspace-browser", version: "1.0.0" },
+      };
+    case "tools/list":
+      return { tools: TOOLS };
+    case "tools/call": {
+      const toolName = message.params?.name;
+      if (!TOOLS.some(item => item.name === toolName)) {
+        throw new Error(`Unknown DEVSPACE tool: ${toolName}`);
+      }
+      const result = await callHarness(
+        toolName,
+        message.params?.arguments ?? {}
+      );
+      return formatResult(result);
+    }
+    case "ping":
+      return {};
+    default:
+      throw new Error(`Unsupported MCP method: ${message.method}`);
+  }
+}
+
+let buffer = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", chunk => {
+  buffer += chunk;
+  let newline;
+  while ((newline = buffer.indexOf("\n")) >= 0) {
+    const line = buffer.slice(0, newline).trim();
+    buffer = buffer.slice(newline + 1);
+    if (!line) {
+      continue;
+    }
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch (error) {
+      log("invalid JSON", error.message);
+      continue;
+    }
+    if (message.id === undefined) {
+      continue;
+    }
+    handle(message)
+      .then(result => {
+        process.stdout.write(
+          JSON.stringify({ jsonrpc: "2.0", id: message.id, result }) + "\n"
+        );
+      })
+      .catch(error => {
+        process.stdout.write(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: message.id,
+            error: { code: -32000, message: error.message || String(error) },
+          }) + "\n"
+        );
+      });
+  }
+});
+
+process.stdin.on("end", () => process.exit(0));
+
+log("started", { harness: HARNESS_URL });

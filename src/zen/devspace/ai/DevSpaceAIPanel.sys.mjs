@@ -1,0 +1,1081 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+const ICONS = {
+  sparkles: "chrome://browser/skin/zen-icons/sparkles.svg",
+  close: "chrome://browser/skin/zen-icons/close.svg",
+  plus: "chrome://browser/skin/zen-icons/plus.svg",
+  send: "chrome://browser/skin/zen-icons/arrow-up.svg",
+  stop: "chrome://browser/skin/zen-icons/media-pause.svg",
+  reload: "chrome://browser/skin/zen-icons/reload.svg",
+  settings: "chrome://browser/skin/zen-icons/settings.svg",
+  folder: "chrome://browser/skin/zen-icons/folder.svg",
+  link: "chrome://browser/skin/zen-icons/link.svg",
+};
+
+const PANEL_MARKUP = `
+  <aside class="devspace-ai-panel" role="complementary" aria-label="DEVSPACE AI">
+    <div class="devspace-ai-resize" data-ai-resize="true" role="separator" aria-orientation="vertical" aria-label="Resize AI panel"></div>
+    <header class="devspace-ai-header">
+      <div class="devspace-ai-identity">
+        <span class="devspace-ai-mark" aria-hidden="true">
+          <img class="devspace-ai-mark-icon" src="${ICONS.sparkles}" alt="" />
+        </span>
+        <span class="devspace-ai-identity-text">
+          <strong>DEVSPACE AI</strong>
+          <small id="devspace-ai-engine-label">Claude Code</small>
+        </span>
+      </div>
+      <div class="devspace-ai-header-actions">
+        <button class="devspace-ai-icon-button" data-ai-action="new-task" title="New task" aria-label="New task">
+          <img class="devspace-ai-icon" src="${ICONS.plus}" alt="" />
+        </button>
+        <button class="devspace-ai-icon-button" data-ai-action="close" title="Close AI panel" aria-label="Close AI panel">
+          <img class="devspace-ai-icon" src="${ICONS.close}" alt="" />
+        </button>
+      </div>
+    </header>
+    <div class="devspace-ai-statusbar">
+      <span class="devspace-ai-dot" id="devspace-ai-dot"></span>
+      <span id="devspace-ai-status">Ready</span>
+      <span class="devspace-ai-status-spacer"></span>
+      <select id="devspace-ai-engine-select" class="devspace-ai-engine-select" aria-label="AI engine"></select>
+    </div>
+    <div class="devspace-ai-context">
+      <span class="devspace-ai-context-icon" aria-hidden="true">
+        <img class="devspace-ai-icon" src="${ICONS.link}" alt="" />
+      </span>
+      <span class="devspace-ai-context-text">
+        <strong id="devspace-ai-project">No project</strong>
+        <small id="devspace-ai-tab">No active tab</small>
+      </span>
+      <button class="devspace-ai-icon-button" data-ai-action="refresh-context" title="Refresh context" aria-label="Refresh context">
+        <img class="devspace-ai-icon" src="${ICONS.reload}" alt="" />
+      </button>
+    </div>
+    <nav class="devspace-ai-tabs" role="tablist" aria-label="AI panel views">
+      <button class="devspace-ai-tab is-active" data-ai-tab="chat" role="tab" aria-selected="true">Chat</button>
+      <button class="devspace-ai-tab" data-ai-tab="activity" role="tab" aria-selected="false">
+        Activity <span class="devspace-ai-count" id="devspace-ai-activity-count">0</span>
+      </button>
+      <button class="devspace-ai-tab" data-ai-tab="context" role="tab" aria-selected="false">Context</button>
+    </nav>
+    <div class="devspace-ai-body">
+      <section class="devspace-ai-view" data-ai-view="chat">
+        <div class="devspace-ai-transcript" id="devspace-ai-transcript" aria-live="polite"></div>
+        <div class="devspace-ai-empty" id="devspace-ai-empty">
+          <span class="devspace-ai-empty-mark" aria-hidden="true">
+            <img class="devspace-ai-empty-icon" src="${ICONS.sparkles}" alt="" />
+          </span>
+          <strong>Work with the page, not around it.</strong>
+          <p>DEVSPACE can read this tab, use your saved project resources, and act in the browser with your approval.</p>
+          <div class="devspace-ai-suggestions">
+            <button data-ai-suggestion="Summarize this page">Summarize this page</button>
+            <button data-ai-suggestion="List the links and controls on this page">List links and controls</button>
+            <button data-ai-suggestion="What can I do in this project?">What can I do here?</button>
+            <button data-ai-suggestion="Open a saved resource from this project">Open a saved resource</button>
+          </div>
+          <div class="devspace-ai-setup" id="devspace-ai-setup" hidden>
+            <strong>Set up an engine</strong>
+            <p id="devspace-ai-setup-text"></p>
+            <button class="devspace-ai-button" data-ai-action="refresh-engines">Check again</button>
+          </div>
+        </div>
+        <div class="devspace-ai-approval" id="devspace-ai-approval" hidden>
+          <div class="devspace-ai-approval-head">
+            <span class="devspace-ai-approval-dot" aria-hidden="true"></span>
+            <strong>Approval needed</strong>
+          </div>
+          <p id="devspace-ai-approval-reason"></p>
+          <code id="devspace-ai-approval-target"></code>
+          <div class="devspace-ai-approval-actions">
+            <button class="devspace-ai-button devspace-ai-button-primary" data-ai-approval="allow">Allow once</button>
+            <button class="devspace-ai-button" data-ai-approval="deny">Deny</button>
+          </div>
+        </div>
+        <div class="devspace-ai-composer">
+          <textarea id="devspace-ai-input" rows="1" placeholder="Ask about this page or tell the agent what to do…"></textarea>
+          <div class="devspace-ai-composer-row">
+            <select id="devspace-ai-mode" class="devspace-ai-mode" aria-label="Action approval mode">
+              <option value="ask">Ask before actions</option>
+              <option value="auto">Auto-allow actions</option>
+              <option value="readonly">Read-only</option>
+            </select>
+            <span class="devspace-ai-scope" id="devspace-ai-scope">Current tab</span>
+            <button class="devspace-ai-send" data-ai-action="send" title="Send" aria-label="Send">
+              <img class="devspace-ai-icon" src="${ICONS.send}" alt="" />
+            </button>
+            <button class="devspace-ai-stop" data-ai-action="stop" title="Stop" aria-label="Stop" hidden>
+              <img class="devspace-ai-icon" src="${ICONS.stop}" alt="" />
+            </button>
+          </div>
+        </div>
+      </section>
+      <section class="devspace-ai-view" data-ai-view="activity" hidden>
+        <div class="devspace-ai-activity" id="devspace-ai-activity"></div>
+        <div class="devspace-ai-activity-empty" id="devspace-ai-activity-empty">No actions yet.</div>
+      </section>
+      <section class="devspace-ai-view" data-ai-view="context" hidden>
+        <div class="devspace-ai-context-list" id="devspace-ai-context-list"></div>
+      </section>
+    </div>
+    <footer class="devspace-ai-footer">
+      <button class="devspace-ai-footer-button" data-ai-action="open-settings">
+        <img class="devspace-ai-icon" src="${ICONS.settings}" alt="" />
+        Engine details
+      </button>
+      <span id="devspace-ai-harness-status">Local harness stopped</span>
+    </footer>
+  </aside>
+`;
+
+function createElement(document, tag, options = {}) {
+  const element = document.createElement(tag);
+  if (options.className) {
+    element.className = options.className;
+  }
+  if (options.text !== undefined) {
+    element.textContent = options.text;
+  }
+  if (options.attributes) {
+    for (const [name, value] of Object.entries(options.attributes)) {
+      if (value !== null && value !== undefined && value !== false) {
+        element.setAttribute(name, String(value));
+      }
+    }
+  }
+  if (options.dataset) {
+    for (const [name, value] of Object.entries(options.dataset)) {
+      element.dataset[name] = String(value);
+    }
+  }
+  if (options.children) {
+    for (const child of options.children) {
+      if (child) {
+        element.append(child);
+      }
+    }
+  }
+  return element;
+}
+
+function toolLabel(name) {
+  const labels = {
+    browser_snapshot: "Read page",
+    browser_page_info: "Page info",
+    browser_screenshot: "Screenshot",
+    browser_tabs: "Tabs",
+    browser_click: "Click",
+    browser_type: "Type",
+    browser_select: "Select",
+    browser_scroll: "Scroll",
+    browser_navigate: "Navigate",
+    browser_back: "Back",
+    browser_forward: "Forward",
+    browser_reload: "Reload",
+    browser_tab_open: "Open tab",
+    browser_tab_switch: "Switch tab",
+    browser_tab_close: "Close tab",
+    devspace_projects: "Projects",
+    devspace_resources: "Resources",
+    devspace_open_resource: "Open resource",
+    devspace_save_snapshot: "Save snapshot",
+  };
+  return labels[name] || name;
+}
+
+function toolSummary(name, input) {
+  if (!input) {
+    return "";
+  }
+  if (name === "browser_navigate" || name === "browser_tab_open") {
+    return input.url || "";
+  }
+  if (
+    name === "browser_click" ||
+    name === "browser_type" ||
+    name === "browser_select"
+  ) {
+    return input.ref ? `ref ${input.ref}` : "";
+  }
+  if (name === "browser_tab_switch" || name === "browser_tab_close") {
+    return input.tabId ? `tab ${input.tabId}` : "";
+  }
+  if (name === "devspace_open_resource") {
+    return input.resourceId || "";
+  }
+  return "";
+}
+
+export class DevSpaceAIPanel {
+  #document;
+  #root;
+  #panel;
+  #callbacks;
+  #state = {
+    status: "idle",
+    statusText: "Ready",
+    health: null,
+    harness: "stopped",
+    context: null,
+    messages: [],
+    tools: [],
+    approvals: [],
+    taskId: null,
+    busy: false,
+    engine: "claude-code",
+    mode: "ask",
+    error: null,
+  };
+  #autoScroll = true;
+  #resizeState = null;
+  #engineChosen = false;
+
+  constructor(document, callbacks = {}) {
+    this.#document = document;
+    this.#callbacks = callbacks;
+  }
+
+  mount(container) {
+    const parsed = new DOMParser().parseFromString(
+      `<body>${PANEL_MARKUP}</body>`,
+      "text/html"
+    );
+    this.#root = createElement(this.#document, "div", {
+      className: "devspace-ai-root",
+      attributes: { id: "devspace-ai-root", hidden: true },
+    });
+    for (const child of [...parsed.body.childNodes]) {
+      this.#root.append(this.#document.importNode(child, true));
+    }
+    container.append(this.#root);
+    this.#panel = this.#root.querySelector(".devspace-ai-panel");
+    this.#bind();
+    this.#render();
+  }
+
+  get root() {
+    return this.#root;
+  }
+
+  get isOpen() {
+    return !!this.#root && !this.#root.hidden;
+  }
+
+  open() {
+    if (!this.#root) {
+      return;
+    }
+    this.#root.hidden = false;
+    this.#callbacks.onOpen?.();
+    this.focusComposer();
+  }
+
+  close() {
+    if (!this.#root) {
+      return;
+    }
+    this.#root.hidden = true;
+    this.#callbacks.onClose?.();
+  }
+
+  toggle() {
+    if (this.isOpen) {
+      this.close();
+    } else {
+      this.open();
+    }
+  }
+
+  focusComposer() {
+    this.#root?.querySelector("#devspace-ai-input")?.focus();
+  }
+
+  setWidth(width) {
+    const value = Math.max(320, Math.min(560, Number(width) || 380));
+    this.#panel?.style.setProperty("--devspace-ai-width", `${value}px`);
+  }
+
+  setBounds(bounds = {}) {
+    for (const key of ["top", "right", "bottom", "left"]) {
+      if (bounds[key] === undefined) {
+        continue;
+      }
+      this.#panel?.style.setProperty(
+        `--devspace-ai-${key}`,
+        `${Math.max(0, Number(bounds[key]) || 0)}px`
+      );
+    }
+  }
+
+  setContext(context) {
+    this.#state.context = context;
+    this.#renderContext();
+    this.#renderScope();
+  }
+
+  setHealth(health) {
+    this.#state.health = health;
+    this.#renderEngines();
+    this.#renderSetup();
+    this.#renderStatus();
+    this.#renderContextList();
+  }
+
+  setHarness(status) {
+    this.#state.harness = status;
+    const footer = this.#root?.querySelector("#devspace-ai-harness-status");
+    if (footer) {
+      if (status === "running") {
+        footer.textContent = "Local harness running";
+      } else if (status === "starting") {
+        footer.textContent = "Starting local harness…";
+      } else {
+        footer.textContent = "Local harness stopped";
+      }
+    }
+  }
+
+  setEngine(engine) {
+    this.#state.engine = engine;
+    this.#renderEngines();
+  }
+
+  setMode(mode) {
+    this.#state.mode = mode;
+    const select = this.#root?.querySelector("#devspace-ai-mode");
+    if (select) {
+      select.value = mode;
+    }
+  }
+
+  setStatus(status, text) {
+    this.#state.status = status;
+    this.#state.statusText = text || status;
+    this.#state.busy = status === "working" || status === "waiting";
+    this.#renderStatus();
+    this.#renderComposer();
+  }
+
+  addMessage(message) {
+    this.#state.messages.push(message);
+    this.#renderTranscript();
+    this.#renderEmpty();
+  }
+
+  addError(message, hint = null) {
+    this.#state.messages.push({ role: "error", text: message, hint });
+    this.#state.error = message;
+    this.#renderTranscript();
+    this.#renderEmpty();
+  }
+
+  addDone(result) {
+    this.#state.messages.push({
+      role: "done",
+      text: "Task complete",
+      result,
+    });
+    this.#renderTranscript();
+  }
+
+  get engine() {
+    return this.#state.engine;
+  }
+
+  addTool(tool) {
+    const record = {
+      ...tool,
+      status: tool.status || "running",
+      startedAt: Date.now(),
+    };
+    this.#state.tools.push(record);
+    this.#state.messages.push({ role: "tool", tool: record });
+    this.#renderActivity();
+    this.#renderTranscript();
+    this.#renderEmpty();
+    this.#renderActivityCount();
+  }
+
+  updateTool(id, patch) {
+    const tool = this.#state.tools.find(item => item.id === id);
+    if (!tool) {
+      return;
+    }
+    Object.assign(tool, patch, { finishedAt: Date.now() });
+    this.#renderActivity();
+    this.#renderTranscript();
+    this.#renderActivityCount();
+  }
+
+  addApproval(approval) {
+    this.#state.approvals.push(approval);
+    this.#renderApproval();
+    this.#renderActivityCount();
+  }
+
+  resolveApproval(id) {
+    this.#state.approvals = this.#state.approvals.filter(
+      item => item.id !== id
+    );
+    this.#renderApproval();
+    this.#renderActivityCount();
+  }
+
+  clearTask() {
+    this.#state.messages = [];
+    this.#state.tools = [];
+    this.#state.approvals = [];
+    this.#state.taskId = null;
+    this.#state.error = null;
+    this.#state.busy = false;
+    this.#state.status = "idle";
+    this.#state.statusText = "Ready";
+    this.#renderTranscript();
+    this.#renderActivity();
+    this.#renderApproval();
+    this.#renderEmpty();
+    this.#renderStatus();
+    this.#renderComposer();
+    this.#renderActivityCount();
+  }
+
+  setBusy(busy) {
+    this.#state.busy = busy;
+    this.#renderComposer();
+    this.#renderStatus();
+  }
+
+  setView(view) {
+    for (const button of this.#root.querySelectorAll("[data-ai-tab]")) {
+      const active = button.dataset.aiTab === view;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-selected", String(active));
+    }
+    for (const section of this.#root.querySelectorAll("[data-ai-view]")) {
+      section.hidden = section.dataset.aiView !== view;
+    }
+    if (view === "activity") {
+      this.#renderActivity();
+    } else if (view === "context") {
+      this.#renderContextList();
+    }
+  }
+
+  #bind() {
+    this.#root.addEventListener("click", event => {
+      const tab = event.target.closest("[data-ai-tab]");
+      if (tab) {
+        this.setView(tab.dataset.aiTab);
+        return;
+      }
+      const action = event.target.closest("[data-ai-action]");
+      if (action) {
+        this.#handleAction(action.dataset.aiAction);
+        return;
+      }
+      const suggestion = event.target.closest("[data-ai-suggestion]");
+      if (suggestion) {
+        this.#sendPrompt(suggestion.dataset.aiSuggestion);
+        return;
+      }
+      const approval = event.target.closest("[data-ai-approval]");
+      if (approval) {
+        const current = this.#state.approvals[0];
+        if (current) {
+          this.#callbacks.onApproval?.(current.id, approval.dataset.aiApproval);
+        }
+      }
+    });
+    this.#root
+      .querySelector("#devspace-ai-input")
+      ?.addEventListener("keydown", event => {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          this.#sendFromComposer();
+        }
+      });
+    this.#root
+      .querySelector("#devspace-ai-input")
+      ?.addEventListener("input", event => {
+        const input = event.currentTarget;
+        input.style.height = "auto";
+        input.style.height = `${Math.min(input.scrollHeight, 140)}px`;
+      });
+    this.#root
+      .querySelector("#devspace-ai-engine-select")
+      ?.addEventListener("change", event => {
+        this.#engineChosen = true;
+        this.#callbacks.onEngineChange?.(event.currentTarget.value);
+      });
+    this.#root
+      .querySelector("#devspace-ai-mode")
+      ?.addEventListener("change", event => {
+        this.#callbacks.onModeChange?.(event.currentTarget.value);
+      });
+    this.#root
+      .querySelector("#devspace-ai-transcript")
+      ?.addEventListener("scroll", event => {
+        const element = event.currentTarget;
+        this.#autoScroll =
+          element.scrollHeight - element.scrollTop - element.clientHeight < 40;
+      });
+    this.#root
+      .querySelector("[data-ai-resize]")
+      ?.addEventListener("pointerdown", event => {
+        event.preventDefault();
+        this.#resizeState = {
+          startX: event.screenX,
+          startWidth: this.#panel.getBoundingClientRect().width,
+        };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      });
+    this.#root
+      .querySelector("[data-ai-resize]")
+      ?.addEventListener("pointermove", event => {
+        if (!this.#resizeState) {
+          return;
+        }
+        const width = Math.max(
+          320,
+          Math.min(
+            560,
+            this.#resizeState.startWidth +
+              this.#resizeState.startX -
+              event.screenX
+          )
+        );
+        this.setWidth(width);
+      });
+    this.#root
+      .querySelector("[data-ai-resize]")
+      ?.addEventListener("pointerup", event => {
+        if (!this.#resizeState) {
+          return;
+        }
+        const width = this.#panel.getBoundingClientRect().width;
+        this.#resizeState = null;
+        event.currentTarget.releasePointerCapture(event.pointerId);
+        this.#callbacks.onResize?.(Math.round(width));
+      });
+  }
+
+  #handleAction(action) {
+    switch (action) {
+      case "close":
+        this.close();
+        break;
+      case "new-task":
+        this.#state.messages = [];
+        this.#state.tools = [];
+        this.#state.approvals = [];
+        this.#state.error = null;
+        this.#state.busy = false;
+        this.#state.status = "idle";
+        this.#state.statusText = "Ready";
+        this.#renderTranscript();
+        this.#renderActivity();
+        this.#renderApproval();
+        this.#renderEmpty();
+        this.#renderStatus();
+        this.#renderComposer();
+        this.#renderActivityCount();
+        this.#callbacks.onNewTask?.();
+        this.focusComposer();
+        break;
+      case "refresh-context":
+        this.#callbacks.onRefreshContext?.();
+        break;
+      case "refresh-engines":
+        this.#callbacks.onRefreshEngines?.();
+        break;
+      case "send":
+        this.#sendFromComposer();
+        break;
+      case "stop":
+        this.#callbacks.onStop?.();
+        break;
+      case "open-settings":
+        this.setView("context");
+        break;
+      case "open-data-folder":
+        this.#callbacks.onOpenDataFolder?.();
+        break;
+      case "clear-task":
+        this.clearTask();
+        this.#callbacks.onNewTask?.();
+        break;
+      default:
+        break;
+    }
+  }
+
+  #sendFromComposer() {
+    const input = this.#root.querySelector("#devspace-ai-input");
+    const prompt = input?.value.trim();
+    if (!prompt || this.#state.busy) {
+      return;
+    }
+    input.value = "";
+    input.style.height = "auto";
+    this.#sendPrompt(prompt);
+  }
+
+  #sendPrompt(prompt) {
+    if (this.#state.busy) {
+      return;
+    }
+    this.addMessage({ role: "user", text: prompt });
+    this.setView("chat");
+    this.#callbacks.onSend?.(prompt);
+  }
+
+  #render() {
+    this.#renderEngines();
+    this.#renderStatus();
+    this.#renderContext();
+    this.#renderTranscript();
+    this.#renderEmpty();
+    this.#renderComposer();
+    this.#renderApproval();
+    this.#renderActivity();
+    this.#renderContextList();
+    this.#renderActivityCount();
+    this.#renderSetup();
+  }
+
+  #renderEngines() {
+    const select = this.#root?.querySelector("#devspace-ai-engine-select");
+    if (!select) {
+      return;
+    }
+    if (!this.#state.health) {
+      select.replaceChildren(
+        createElement(this.#document, "option", {
+          text:
+            this.#state.harness === "starting"
+              ? "Starting harness…"
+              : "Checking engines…",
+          attributes: { value: "" },
+        })
+      );
+      select.disabled = true;
+      const loadingLabel = this.#root.querySelector(
+        "#devspace-ai-engine-label"
+      );
+      if (loadingLabel) {
+        loadingLabel.textContent = "Checking engine…";
+      }
+      return;
+    }
+    const engines = this.#state.health.engines ?? {};
+    const list = [engines.claude, engines.codex, engines.local].filter(Boolean);
+    select.replaceChildren();
+    if (!list.length) {
+      select.append(
+        createElement(this.#document, "option", {
+          text: "No engines found",
+          attributes: { value: "" },
+        })
+      );
+      select.disabled = true;
+      return;
+    }
+    select.disabled = false;
+    for (const engine of list) {
+      const option = createElement(this.#document, "option", {
+        text: engine.label,
+        attributes: { value: engine.id },
+      });
+      const ready =
+        engine.installed &&
+        (engine.signedIn || engine.id === "local") &&
+        engine.browserTools !== false;
+      if (!ready) {
+        option.disabled = true;
+        option.textContent = `${engine.label} — not ready`;
+      }
+      select.append(option);
+    }
+    const selected = list.find(
+      engine =>
+        engine.id === this.#state.engine &&
+        engine.installed &&
+        (engine.signedIn || engine.id === "local") &&
+        engine.browserTools !== false
+    );
+    const fallback = list.find(
+      engine =>
+        engine.installed &&
+        (engine.signedIn || engine.id === "local") &&
+        engine.browserTools !== false
+    );
+    const value =
+      selected?.id ||
+      (this.#engineChosen ? this.#state.engine : fallback?.id) ||
+      "";
+    if (value) {
+      select.value = value;
+      this.#state.engine = value;
+    }
+    const label = this.#root.querySelector("#devspace-ai-engine-label");
+    if (label) {
+      const engine = list.find(item => item.id === this.#state.engine);
+      label.textContent = engine?.version
+        ? `${engine.label} · ${engine.version}`
+        : engine?.label || "No engine";
+    }
+  }
+
+  #renderStatus() {
+    const dot = this.#root?.querySelector("#devspace-ai-dot");
+    const text = this.#root?.querySelector("#devspace-ai-status");
+    if (!dot || !text) {
+      return;
+    }
+    dot.className = "devspace-ai-dot";
+    if (this.#state.status === "working") {
+      dot.classList.add("is-working");
+      text.textContent = "Working";
+    } else if (this.#state.status === "waiting") {
+      dot.classList.add("is-waiting");
+      text.textContent = "Waiting for approval";
+    } else if (this.#state.error) {
+      dot.classList.add("is-error");
+      text.textContent = "Needs attention";
+    } else {
+      text.textContent = this.#state.statusText || "Ready";
+    }
+  }
+
+  #renderContext() {
+    const context = this.#state.context;
+    const project = this.#root?.querySelector("#devspace-ai-project");
+    const tab = this.#root?.querySelector("#devspace-ai-tab");
+    if (project) {
+      project.textContent = context?.projectName || "No project";
+    }
+    if (tab) {
+      const title = context?.tabTitle || "No active tab";
+      const host = context?.tabHost ? ` · ${context.tabHost}` : "";
+      tab.textContent = `${title}${host}`;
+    }
+  }
+
+  #renderScope() {
+    const scope = this.#root?.querySelector("#devspace-ai-scope");
+    if (scope) {
+      scope.textContent = this.#state.context?.tabId ? "Current tab" : "No tab";
+    }
+  }
+
+  #renderTranscript() {
+    const transcript = this.#root?.querySelector("#devspace-ai-transcript");
+    if (!transcript) {
+      return;
+    }
+    transcript.replaceChildren();
+    for (const message of this.#state.messages) {
+      if (message.role === "tool") {
+        transcript.append(this.#toolChip(message.tool));
+        continue;
+      }
+      if (message.role === "done") {
+        const done = createElement(this.#document, "div", {
+          className: "devspace-ai-done",
+          children: [
+            createElement(this.#document, "span", {
+              className: "devspace-ai-done-dot",
+            }),
+            createElement(this.#document, "span", {
+              text: message.result?.costUsd
+                ? `Task complete · $${Number(message.result.costUsd).toFixed(4)}`
+                : "Task complete",
+            }),
+          ],
+        });
+        transcript.append(done);
+        continue;
+      }
+      const bubble = createElement(this.#document, "div", {
+        className: `devspace-ai-message devspace-ai-message-${message.role}`,
+      });
+      if (message.role === "assistant") {
+        bubble.append(
+          createElement(this.#document, "span", {
+            className: "devspace-ai-message-mark",
+            text: "AI",
+          })
+        );
+      }
+      bubble.append(
+        createElement(this.#document, "span", {
+          className: "devspace-ai-message-text",
+          text: message.text,
+        })
+      );
+      if (message.hint) {
+        bubble.append(
+          createElement(this.#document, "span", {
+            className: "devspace-ai-message-hint",
+            text: message.hint,
+          })
+        );
+      }
+      transcript.append(bubble);
+    }
+    if (this.#autoScroll) {
+      transcript.scrollTop = transcript.scrollHeight;
+    }
+  }
+
+  #toolChip(tool) {
+    const status = tool.status || "running";
+    const chip = createElement(this.#document, "div", {
+      className: `devspace-ai-tool-chip is-${status}`,
+      children: [
+        createElement(this.#document, "span", {
+          className: "devspace-ai-tool-dot",
+        }),
+        createElement(this.#document, "strong", {
+          text: toolLabel(tool.name),
+        }),
+      ],
+    });
+    const summary = toolSummary(tool.name, tool.input);
+    if (summary) {
+      chip.append(
+        createElement(this.#document, "span", {
+          className: "devspace-ai-tool-summary",
+          text: summary,
+        })
+      );
+    }
+    if (status === "failed" || status === "denied") {
+      chip.append(
+        createElement(this.#document, "span", {
+          className: "devspace-ai-tool-state",
+          text: status === "denied" ? "Denied" : "Failed",
+        })
+      );
+    } else if (status === "done") {
+      chip.append(
+        createElement(this.#document, "span", {
+          className: "devspace-ai-tool-state",
+          text: "Done",
+        })
+      );
+    }
+    return chip;
+  }
+
+  #renderEmpty() {
+    const empty = this.#root?.querySelector("#devspace-ai-empty");
+    if (!empty) {
+      return;
+    }
+    empty.hidden = !!this.#state.messages.length || this.#state.busy;
+    this.#renderSetup();
+  }
+
+  #renderSetup() {
+    const setup = this.#root?.querySelector("#devspace-ai-setup");
+    const text = this.#root?.querySelector("#devspace-ai-setup-text");
+    if (!setup || !text) {
+      return;
+    }
+    const engines = this.#state.health?.engines;
+    if (!engines) {
+      setup.hidden = true;
+      return;
+    }
+    const ready = Object.values(engines).some(
+      engine =>
+        engine.installed &&
+        (engine.signedIn || engine.id === "local") &&
+        engine.browserTools !== false
+    );
+    setup.hidden = ready;
+    if (!ready) {
+      const claude = engines.claude;
+      const local = engines.local;
+      if (claude?.installed && !claude.signedIn) {
+        text.textContent =
+          claude.hint ||
+          "Sign in to Claude Code in a terminal, then check again.";
+      } else if (local?.installed) {
+        text.textContent =
+          "Local model is installed but no tool-capable model is ready.";
+      } else {
+        text.textContent =
+          "Install Claude Code or Ollama, sign in outside DEVSPACE, then check again. No API key is required.";
+      }
+    }
+  }
+
+  #renderComposer() {
+    const send = this.#root?.querySelector('[data-ai-action="send"]');
+    const stop = this.#root?.querySelector('[data-ai-action="stop"]');
+    const input = this.#root?.querySelector("#devspace-ai-input");
+    if (send) {
+      send.hidden = this.#state.busy;
+      send.disabled = this.#state.busy;
+    }
+    if (stop) {
+      stop.hidden = !this.#state.busy;
+    }
+    if (input) {
+      input.disabled = this.#state.busy;
+      input.placeholder = this.#state.busy
+        ? "The agent is working…"
+        : "Ask about this page or tell the agent what to do…";
+    }
+  }
+
+  #renderApproval() {
+    const card = this.#root?.querySelector("#devspace-ai-approval");
+    if (!card) {
+      return;
+    }
+    const approval = this.#state.approvals[0];
+    card.hidden = !approval;
+    if (!approval) {
+      return;
+    }
+    card.querySelector("#devspace-ai-approval-reason").textContent =
+      approval.reason || "The agent wants to perform a browser action.";
+    const target = approval.target;
+    const navigation =
+      approval.tool === "browser_navigate" ||
+      approval.tool === "browser_tab_open";
+    const destination = navigation
+      ? approval.args?.url || ""
+      : target?.url || "";
+    card.querySelector("#devspace-ai-approval-target").textContent =
+      navigation && destination
+        ? `${target?.title || "Current tab"} → ${destination}`
+        : destination;
+    this.#state.status = "waiting";
+    this.#state.busy = true;
+    this.#renderStatus();
+    this.#renderComposer();
+  }
+
+  #renderActivity() {
+    const list = this.#root?.querySelector("#devspace-ai-activity");
+    const empty = this.#root?.querySelector("#devspace-ai-activity-empty");
+    if (!list || !empty) {
+      return;
+    }
+    list.replaceChildren();
+    empty.hidden = !!this.#state.tools.length;
+    for (const tool of [...this.#state.tools].reverse()) {
+      const row = createElement(this.#document, "div", {
+        className: `devspace-ai-activity-row is-${tool.status || "running"}`,
+      });
+      row.append(
+        createElement(this.#document, "span", {
+          className: "devspace-ai-activity-dot",
+        }),
+        createElement(this.#document, "strong", {
+          text: toolLabel(tool.name),
+        })
+      );
+      const summary = toolSummary(tool.name, tool.input);
+      if (summary) {
+        row.append(
+          createElement(this.#document, "span", {
+            className: "devspace-ai-activity-summary",
+            text: summary,
+          })
+        );
+      }
+      let duration = "";
+      if (tool.finishedAt && tool.startedAt) {
+        duration = `${Math.max(0, tool.finishedAt - tool.startedAt)} ms`;
+      } else if (tool.status === "running") {
+        duration = "Running";
+      }
+      row.append(
+        createElement(this.#document, "span", {
+          className: "devspace-ai-activity-time",
+          text: duration,
+        })
+      );
+      list.append(row);
+    }
+  }
+
+  #renderActivityCount() {
+    const count = this.#root?.querySelector("#devspace-ai-activity-count");
+    if (count) {
+      const pending =
+        this.#state.tools.filter(tool => tool.status === "running").length +
+        this.#state.approvals.length;
+      count.textContent = String(this.#state.tools.length);
+      count.classList.toggle("is-pending", pending > 0);
+    }
+  }
+
+  #renderContextList() {
+    const list = this.#root?.querySelector("#devspace-ai-context-list");
+    if (!list) {
+      return;
+    }
+    const context = this.#state.context;
+    const health = this.#state.health;
+    const engines = health?.engines ?? {};
+    const engine = engines[this.#state.engine];
+    const rows = [
+      ["Project", context?.projectName || "No project"],
+      ["Active tab", context?.tabTitle || "No active tab"],
+      ["URL", context?.tabUrl || "No URL"],
+      ["Identity", context?.identityName || "Browser default"],
+      ["Agent scope", context?.tabId ? "Current tab only" : "No tab"],
+      ["Engine", engine?.label || this.#state.engine],
+      [
+        "Engine status",
+        engine?.error || (engine?.signedIn ? "Signed in" : "Not ready"),
+      ],
+      ["Approval mode", this.#state.mode],
+      ["Harness", this.#state.harness],
+      ["Data folder", health?.dataDir || "Profile/devspace/ai"],
+    ];
+    list.replaceChildren();
+    for (const [label, value] of rows) {
+      const row = createElement(this.#document, "div", {
+        className: "devspace-ai-context-row",
+        children: [
+          createElement(this.#document, "strong", { text: label }),
+          createElement(this.#document, "span", { text: value }),
+        ],
+      });
+      list.append(row);
+    }
+    const actions = createElement(this.#document, "div", {
+      className: "devspace-ai-context-actions",
+    });
+    actions.append(
+      createElement(this.#document, "button", {
+        className: "devspace-ai-button",
+        text: "Open data folder",
+        attributes: { "data-ai-action": "open-data-folder" },
+      }),
+      createElement(this.#document, "button", {
+        className: "devspace-ai-button",
+        text: "Clear task",
+        attributes: { "data-ai-action": "clear-task" },
+      })
+    );
+    list.append(actions);
+    if (engine?.hint) {
+      list.append(
+        createElement(this.#document, "p", {
+          className: "devspace-ai-context-hint",
+          text: engine.hint,
+        })
+      );
+    }
+  }
+}

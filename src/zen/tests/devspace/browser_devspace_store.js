@@ -239,3 +239,19 @@ add_task(async function test_missing_container_reference_is_repaired() {
   store.removeResource(project.id, resource.id);
   await store.flush();
 });
+
+add_task(async function test_ai_surface_is_mounted() {
+  await waitForDevSpace();
+  const root = document.getElementById("devspace-ai-root");
+  ok(root, "AI panel root is mounted in browser chrome");
+  ok(root.hidden, "AI panel starts closed");
+  ok(gDevSpace.ai, "AI controller is available on the window");
+  ok(
+    document.querySelector('[data-action="toggle-ai"]'),
+    "AI action is present in the dashboard top bar"
+  );
+  ok(
+    document.getElementById("devspace-ai-sidebar-button"),
+    "AI action is present in the Zen sidebar"
+  );
+});

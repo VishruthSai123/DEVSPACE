@@ -181,7 +181,7 @@ Updated: 2026-12-12
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 28/28 subtests, 0 failures (headless) |
+| Browser mochitests | Passed: `zen/tests/devspace` 33/33 subtests, 0 failures (headless), including the AI surface mount check |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -243,3 +243,27 @@ packaging. The hardening implementation is recorded in
    support surface.
 
 No external action is claimed as completed in this document.
+
+## AI browser
+
+- [x] Firefox-native browser bridge (JSWindowActor snapshot/click/type/select/
+      scroll, tabs, navigation, screenshots, project/resource tools).
+- [x] Right-side AI panel with Chat, Activity, Context, approvals, stop, engine
+      picker, approval-mode picker, and resizable width.
+- [x] Local harness process with loopback HTTP + SSE and a per-launch token.
+- [x] Claude Code engine using the existing local CLI login and strict MCP tool
+      allowlist; provider errors surfaced with a billing/plan hint.
+- [x] Ollama engine with a local tool-calling loop.
+- [x] Approval broker, read-only mode, auto mode, typed-text redaction, audit
+      log, and close-stops-task behavior.
+- [x] Stdio MCP server for external MCP-capable agents.
+- [x] Settings and task data under `<profile>/devspace/ai/`.
+- [x] Manual validation of real navigation, tool results, approval allow/deny,
+      auto mode, read-only mode, and provider-error reporting.
+- [x] Documentation: `DEVSPACE_AI.md`; evidence screenshots
+      `devspace-ai-empty.png`, `devspace-ai-task.png`,
+      `devspace-ai-approval.png`, `devspace-ai-approved.png`.
+- [ ] Codex browser tools, ACP engines, and per-domain remembered approvals.
+- [ ] Bundled/signed harness helper (Node is currently required).
+- [ ] Native file-dialog automation via a scoped BiDi fallback.
+- [ ] Accessibility, forced-colors, and prompt-injection regression coverage.

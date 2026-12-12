@@ -28,6 +28,11 @@ const { DEVSPACE_STATE_CHANGED, getDevSpaceStore } = ChromeUtils.importESModule(
   "resource:///modules/zen/devspace/DevSpaceStore.sys.mjs"
 );
 
+const { DevSpaceAIController } = ChromeUtils.importESModule(
+  "resource:///modules/zen/devspace/ai/DevSpaceAIController.sys.mjs",
+  { global: "current" }
+);
+
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -85,6 +90,10 @@ const DASHBOARD_MARKUP = `
             <span class="devspace-search-icon" aria-hidden="true"></span>
             <span>Search</span>
             <kbd>Ctrl K</kbd>
+          </button>
+          <button class="devspace-button" data-action="toggle-ai" title="DEVSPACE AI (Ctrl+Shift+A)">
+            <img class="devspace-icon" src="chrome://browser/skin/zen-icons/sparkles.svg" alt="" />
+            AI
           </button>
           <button class="devspace-button devspace-button-primary" data-action="new-project">
             <img class="devspace-icon" src="chrome://browser/skin/zen-icons/plus.svg" alt="" />
@@ -381,6 +390,7 @@ export class DevSpaceWindow {
   #layoutAttributeObserver = null;
   #dashboardBoundsFrame = 0;
   #bound = false;
+  #ai = null;
 
   constructor(browserWindow) {
     this.window = browserWindow;
@@ -389,6 +399,10 @@ export class DevSpaceWindow {
 
   get store() {
     return this.#store;
+  }
+
+  get ai() {
+    return this.#ai;
   }
 
   get initialized() {
@@ -415,6 +429,13 @@ export class DevSpaceWindow {
     }
     this.#buildChrome();
     this.#bindEvents();
+    try {
+      this.#ai = new DevSpaceAIController(this.window, this);
+      await this.#ai.init();
+    } catch (error) {
+      console.error("DEVSPACE AI: initialization failed", error);
+      this.#ai = null;
+    }
     await this.#syncBrowserState();
     this.#initialized = true;
     this.#updateDashboard();
@@ -439,6 +460,8 @@ export class DevSpaceWindow {
     this.#layoutAttributeObserver = null;
     this.window.removeEventListener("resize", this.#onWindowResize);
     this.#closeProjectPanel();
+    this.#ai?.destroy();
+    this.#ai = null;
     this.#store.flush().catch(() => {});
     if (this.#onTabsProgress) {
       this.window.gBrowser.removeTabsProgressListener(this.#onTabsProgress);
@@ -513,6 +536,28 @@ export class DevSpaceWindow {
       const createNew = doc.getElementById("zen-create-new-button");
       footButtons.insertBefore(button, createNew ?? null);
       this.#sidebarButton = button;
+
+      const aiButton = doc.createXULElement("toolbarbutton");
+      aiButton.id = "devspace-ai-sidebar-button";
+      aiButton.className =
+        "toolbarbutton-1 chromeclass-toolbar-additional zen-sidebar-action-button";
+      aiButton.setAttribute("removable", "false");
+      aiButton.setAttribute("aria-label", "DEVSPACE AI");
+      aiButton.setAttribute("tooltiptext", "DEVSPACE AI");
+      aiButton.append(
+        createElement(doc, "img", {
+          className: "devspace-sidebar-mark",
+          attributes: {
+            src: "chrome://browser/skin/zen-icons/sparkles.svg",
+            alt: "",
+          },
+        })
+      );
+      aiButton.addEventListener("click", event => {
+        event.preventDefault();
+        this.toggleAI();
+      });
+      footButtons.insertBefore(aiButton, createNew ?? null);
     }
 
     const tabbox = doc.getElementById("tabbrowser-tabbox");
@@ -581,6 +626,20 @@ export class DevSpaceWindow {
     dashboard.style.left = `${start}px`;
     dashboard.style.right = "auto";
     dashboard.style.width = `${width}px`;
+    const visibleRight = tabRect.right - end;
+    let aiTop = tabRect.top + 12;
+    if (!dashboard.hidden) {
+      const topbar = dashboard.querySelector(".devspace-topbar");
+      if (topbar) {
+        aiTop = topbar.getBoundingClientRect().bottom + 12;
+      }
+    }
+    this.#ai?.setBounds({
+      top: Math.max(0, aiTop),
+      right: Math.max(0, this.window.innerWidth - visibleRight + 12),
+      bottom: Math.max(0, this.window.innerHeight - tabRect.bottom + 12),
+      left: Math.max(0, start),
+    });
   }
 
   #syncCompactSidebar() {
@@ -663,8 +722,12 @@ export class DevSpaceWindow {
     this.window.gBrowser.tabContainer.addEventListener("TabClose", () =>
       this.#queueTabManagerRefresh()
     );
-    this.window.gBrowser.tabContainer.addEventListener("TabAttrModified", () =>
-      this.#queueTabManagerRefresh()
+    this.window.gBrowser.tabContainer.addEventListener(
+      "TabAttrModified",
+      () => {
+        this.#queueTabManagerRefresh();
+        this.#ai?.setContext(this.getAIContext());
+      }
     );
     this.window.addEventListener("ZenWorkspaceDataChanged", () =>
       this.#onWorkspacesChanged()
@@ -740,6 +803,11 @@ export class DevSpaceWindow {
     }
     const accel =
       Services.appinfo.OS === "Darwin" ? event.metaKey : event.ctrlKey;
+    if (accel && event.shiftKey && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      this.toggleAI();
+      return;
+    }
     if (accel && event.key.toLowerCase() === "k" && !event.shiftKey) {
       const target = event.target;
       const editing = !!target?.closest?.(
@@ -766,6 +834,11 @@ export class DevSpaceWindow {
       if (this.#projectPanel && !this.#projectPanel.hidden) {
         event.preventDefault();
         this.#closeProjectPanel();
+        return;
+      }
+      if (this.#ai?.panel?.isOpen) {
+        event.preventDefault();
+        this.#ai.close();
       }
     }
   }
@@ -785,6 +858,9 @@ export class DevSpaceWindow {
         break;
       case "new-project":
         this.#showProjectDialog();
+        break;
+      case "toggle-ai":
+        this.toggleAI();
         break;
       case "edit-project":
         if (project) {
@@ -1578,13 +1654,14 @@ export class DevSpaceWindow {
       !this.#private &&
       !!tab &&
       !tab.closing &&
-      (tab.hasAttribute("zen-empty-tab") || DASHBOARD_BLANK_URLS.has(uri));
+      (!uri || DASHBOARD_BLANK_URLS.has(uri));
     dashboard.hidden = !show;
     if (show) {
       this.#syncCompactSidebar();
       this.#queueDashboardBounds();
       this.#renderDashboard();
     }
+    this.#ai?.setContext(this.getAIContext());
   }
 
   #focusDashboardSearch() {
@@ -1604,6 +1681,40 @@ export class DevSpaceWindow {
 
   openCommandCenter() {
     this.#focusDashboardSearch();
+  }
+
+  getAIContext() {
+    const tab = this.window.gBrowser.selectedTab;
+    const project = this.#currentProject();
+    const containerId = tabContainerId(tab);
+    const identity = this.#store
+      .getIdentities()
+      .find(item => item.containerId === containerId);
+    let tabHost = "";
+    try {
+      tabHost = new URL(tabURI(tab)).host;
+    } catch {
+      tabHost = "";
+    }
+    return {
+      projectId: project?.id ?? null,
+      projectName: project?.name ?? null,
+      projectColor: project ? projectColorValue(project.color) : null,
+      tabId: tab?.linkedBrowser?.browsingContext?.id ?? null,
+      tabTitle: tabLabel(tab),
+      tabUrl: tabURI(tab),
+      tabHost,
+      containerId,
+      identityName: identity?.name || "Browser default",
+    };
+  }
+
+  toggleAI() {
+    this.#ai?.toggle();
+  }
+
+  openAI() {
+    this.#ai?.open();
   }
 
   openNewProject() {

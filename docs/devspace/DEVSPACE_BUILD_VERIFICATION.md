@@ -44,10 +44,10 @@ LTO configuration.
 
 ```text
 mach mochitest --headless zen/tests/devspace
-Passed: 17
+Passed: 33
 Failed: 0
 Todo: 0
-Ran 29 checks (28 subtests, 1 tests) — OK
+Ran 34 checks (33 subtests, 1 tests) — OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
@@ -135,6 +135,42 @@ color radio controls and the tab-manager project filter now have accessible
 labels. Refreshing the en-US locale pack restored the browser URL bar
 `Search...` placeholder and removed the missing Fluent-message errors. The
 locale refresh is now part of `npm run import`.
+
+## AI browser verification
+
+The AI panel and local harness were exercised in the built preview:
+
+- The panel mounted closed, opened from the dashboard top bar and Zen sidebar,
+  and `Ctrl+Shift+A` toggled it.
+- The panel measured 380 px wide at 1440 px and stayed inside the visible
+  content area. When the dashboard was visible it started below the 78 px top
+  bar; on a live page it overlaid the page from the content top.
+- The local harness started from the browser, reported `Local harness running`,
+  and exposed Claude Code plus a local tool-calling model through `/health`.
+- A local tool-calling loop executed a real `browser_snapshot` through the
+  Firefox actor and rendered the tool result and completion in the panel.
+- A local `browser_navigate` action produced an approval card. `Allow once`
+  executed the navigation to `https://example.com/`; the dashboard hid, the
+  live page appeared behind the panel, and the task completed.
+- Auto mode executed the same navigation without an approval card.
+- Read-only mode rejected the navigation before the browser bridge.
+- Claude Code stream-json events were parsed; the account's real
+  `Credit balance is too low` response was shown once with a provider-plan
+  hint. No provider balance is claimed or fabricated.
+- The MCP server completed `initialize` and `tools/list`.
+- Audit records and settings were written under
+  `<profile>/devspace/ai/`.
+
+Evidence:
+
+- `docs/devspace/assets/devspace-ai-empty.png`
+- `docs/devspace/assets/devspace-ai-task.png`
+- `docs/devspace/assets/devspace-ai-approval.png`
+- `docs/devspace/assets/devspace-ai-approved.png`
+
+The AI build remains a local verification build. It requires Node.js 20+ for
+the harness, is not a signed installer, and does not include Codex browser
+tools or native file-dialog automation.
 
 ## Not verified
 

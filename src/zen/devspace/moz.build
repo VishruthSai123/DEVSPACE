@@ -7,3 +7,17 @@ EXTRA_JS_MODULES.zen.devspace += [
   "DevSpaceUtils.sys.mjs",
   "DevSpaceWindow.sys.mjs",
 ]
+
+EXTRA_JS_MODULES.zen.devspace.ai += [
+  "ai/DevSpaceAgentChild.sys.mjs",
+  "ai/DevSpaceAgentParent.sys.mjs",
+  "ai/DevSpaceAIBridge.sys.mjs",
+  "ai/DevSpaceAIController.sys.mjs",
+  "ai/DevSpaceAIHarness.sys.mjs",
+  "ai/DevSpaceAIPanel.sys.mjs",
+]
+
+FINAL_TARGET_FILES.devspace_ai += [
+  "ai/harness/mcp-server.mjs",
+  "ai/harness/server.mjs",
+]
