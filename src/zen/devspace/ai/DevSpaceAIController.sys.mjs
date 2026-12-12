@@ -465,13 +465,7 @@ export class DevSpaceAIController {
     const wrapper = this.#window.document.getElementById(
       "zen-appcontent-wrapper"
     );
-    const wrapperWidth = wrapper?.getBoundingClientRect().width || 0;
-    const fullscreen = this.#box?.classList.contains("is-fullscreen");
-    const boxWidth =
-      !fullscreen && this.#box && !this.#box.collapsed
-        ? this.#box.getBoundingClientRect().width
-        : 0;
-    return wrapperWidth + boxWidth || this.#window.innerWidth;
+    return wrapper?.getBoundingClientRect().width || this.#window.innerWidth;
   }
 
   #bindSplitter() {
@@ -610,6 +604,15 @@ export class DevSpaceAIController {
       viewport <= 900 || available - this.#sidebarWidthForViewport() < 320;
     this.#box.classList.toggle("is-fullscreen", fullscreen);
     this.#applyWidth(fullscreen);
+    const browser = doc.getElementById("browser");
+    const wrapper = doc.getElementById("zen-tabbox-wrapper");
+    if (fullscreen) {
+      if (browser && this.#box.parentElement !== browser) {
+        browser.append(this.#box);
+      }
+    } else if (wrapper && this.#box.parentElement !== wrapper) {
+      wrapper.insertBefore(this.#box, doc.getElementById("ai-window-splitter"));
+    }
     this.#splitter.collapsed = !(this.#open && !fullscreen && viewport > 1100);
     const tabbox = doc.getElementById("tabbrowser-tabbox");
     if (this.#open && !fullscreen) {

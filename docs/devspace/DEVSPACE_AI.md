@@ -93,6 +93,9 @@ source code from either project is vendored. See the licensing notes below.
   Zen sidebar, or `Ctrl+Shift+A`.
 - The assistant docks as a native right sidebar. Opening it shrinks the webpage
   and dashboard instead of covering them; closing it restores the viewport.
+- The docked sidebar starts below the browser top bar, so the window controls
+  remain above it. The AI header has a matching top inset and its own 14 px left
+  corners; the webpage view and dashboard use a 20 px outer radius.
 - On desktop, drag the splitter to resize the sidebar between 320 and 560 px.
   The splitter is keyboard-resizable with Left/Right and Home/End. The chosen
   width is persisted. Tablet widths use a fixed 300–340 px pane, and narrow
@@ -450,7 +453,7 @@ Automated checks:
 - `npm run typecheck`
 - `npm run test:devspace` (21/21)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 59/59, including the native AI sidebar and content-resize checks
+- Browser mochitest 64/64, including the native AI sidebar and content-resize checks
 
 ## Known limitations
 

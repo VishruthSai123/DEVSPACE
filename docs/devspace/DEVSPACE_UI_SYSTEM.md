@@ -134,7 +134,7 @@ presentation.
   with another identity, Move up, Move down, Edit, and Remove.
 - Project dialog, project switcher, tab manager, identity manager, resource
   cards, and tool cards were inspected after the revamp.
-- `zen/tests/devspace` is green: 59/59 subtests.
+- `zen/tests/devspace` is green: 64/64 subtests.
 - Screenshots: `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
   `devspace-dashboard-light.png` (light 1440),
   `devspace-dashboard-900.png`, `devspace-dashboard-680.png`,
@@ -177,6 +177,10 @@ high-contrast/forced-colors pass, and keyboard-only acceptance of every dialog.
   shrinks the webpage and dashboard instead of covering them. Desktop width is
   380 px by default (320–560 px, draggable); tablet uses a fixed 300–340 px
   pane; narrow windows switch to a full-screen AI surface.
+- The docked AI sidebar begins below the browser top bar. The window controls
+  and titlebar span above it, and the AI header uses a 22 px top inset so its
+  logo and actions clear the window controls. The docked panel has 14 px left
+  corners; the webpage view and dashboard use a 20 px outer radius.
 - Inter is first in the font stack with Segoe UI Variable/Segoe UI/system
   fallbacks; no webfont is downloaded and no global UI scaling is applied.
 - The final dashboard evidence is the 1440×900 dark capture in

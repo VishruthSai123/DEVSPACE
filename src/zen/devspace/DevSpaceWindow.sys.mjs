@@ -590,8 +590,10 @@ export class DevSpaceWindow {
   }
 
   #mountAISidebar(doc) {
+    const wrapper = doc.getElementById("zen-tabbox-wrapper");
     const browser = doc.getElementById("browser");
-    if (!browser || doc.getElementById("devspace-ai-box")) {
+    const parent = wrapper ?? browser;
+    if (!parent || doc.getElementById("devspace-ai-box")) {
       return;
     }
     const splitter = doc.createXULElement("splitter");
@@ -617,7 +619,13 @@ export class DevSpaceWindow {
     host.id = "devspace-ai-host";
     box.append(host);
 
-    browser.append(splitter, box);
+    if (wrapper) {
+      const anchor = doc.getElementById("ai-window-splitter");
+      wrapper.insertBefore(splitter, anchor);
+      wrapper.insertBefore(box, anchor);
+    } else {
+      parent.append(splitter, box);
+    }
   }
 
   #queueDashboardBounds() {

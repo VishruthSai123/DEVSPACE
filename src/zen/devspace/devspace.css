@@ -3999,6 +3999,7 @@
   color-scheme: light dark;
   color: var(--devspace-text);
   background: var(--devspace-bg);
+  border-radius: var(--zen-border-radius-20);
   container-name: devspace;
   container-type: inline-size;
   font-family:
@@ -4012,6 +4013,10 @@
   line-height: 1.4;
   overflow: hidden;
   contain: paint;
+}
+
+#tabbrowser-tabbox #tabbrowser-tabpanels .browserSidebarContainer {
+  --zen-native-inner-radius: calc(var(--zen-border-radius-20) * var(--zen-squircle-value));
 }
 
 .devspace-shell,
@@ -5931,12 +5936,19 @@
   overflow: hidden;
   background: light-dark(#ffffff, #11171d);
   border-inline-start: 1px solid light-dark(#d8e0e9, #2a3540);
+  border-radius: var(--zen-border-radius-14) 0 0 var(--zen-border-radius-14);
   color-scheme: light dark;
 }
 
 #devspace-ai-box[collapsed="true"],
 #devspace-ai-splitter[collapsed="true"] {
   display: none !important;
+}
+
+#devspace-ai-box:not(.is-fullscreen) .devspace-ai-header {
+  box-sizing: border-box;
+  min-height: var(--devspace-topbar-height, 64px);
+  padding-top: 22px;
 }
 
 #devspace-ai-host {
@@ -8448,6 +8460,7 @@
   min-width: 0;
   max-width: none;
   border: 0;
+  border-radius: 0;
 }
 
 #devspace-ai-box.is-fullscreen .devspace-ai-header {

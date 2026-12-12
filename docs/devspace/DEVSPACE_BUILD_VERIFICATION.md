@@ -24,7 +24,7 @@ LTO configuration.
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
 | Unit tests | `npm run test:devspace` - 21/21 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` — 59/59 passed |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` — 64/64 passed |
 
 ### Local environment overrides
 
@@ -48,7 +48,7 @@ mach mochitest --headless zen/tests/devspace
 Passed: 57
 Failed: 0
 Todo: 0
-Ran 60 checks (59 subtests, 1 tests) — OK
+Ran 65 checks (64 subtests, 1 tests) — OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
@@ -79,7 +79,7 @@ Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
 The DEVSPACE surfaces were subsequently rebuilt on Zen's tokens and icon set;
 the light and dark dashboard, project dialog, project switcher, tab manager, and
 identity manager were inspected in the built browser. The UI mapping is recorded
-in `DEVSPACE_UI_SYSTEM.md`, and the browser mochitest is 59/59 after the native
+in `DEVSPACE_UI_SYSTEM.md`, and the browser mochitest is 64/64 after the native
 sidebar and compact-radii refinement.
 
 The dashboard uses a 232 px sidebar, 64 px top bar, 32 px content padding, a
@@ -150,6 +150,9 @@ The AI panel and local harness were exercised in the built preview:
   the original width. The default desktop width was 380 px, the splitter resized
   between 320 and 560 px with the pointer and arrow keys, and the chosen width
   persisted across close/reopen.
+- The docked sidebar starts below the browser top bar. The window controls span
+  above it, the AI header uses a 22 px top inset to clear them, and the webpage
+  view and dashboard use a 20 px outer radius.
 - Tablet widths kept the sidebar docked at 300–340 px and reflowed the dashboard
   to its narrow layout. Narrow windows switched to a full-screen AI surface with
   safe-area padding.

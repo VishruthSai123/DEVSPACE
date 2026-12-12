@@ -280,6 +280,36 @@ add_task(async function test_ai_surface_is_mounted() {
   );
   ok(box.collapsed, "Native AI sidebar starts collapsed");
   ok(splitter.collapsed, "Native AI splitter starts collapsed");
+  const dashboard = document.getElementById("devspace-dashboard");
+  is(
+    getComputedStyle(dashboard).borderRadius,
+    "20px",
+    "The dashboard page view uses a 20 px radius"
+  );
+  const browserContainer = document.querySelector(
+    "#tabbrowser-tabpanels .browserSidebarContainer"
+  );
+  ok(browserContainer, "The webpage view container is mounted");
+  if (browserContainer) {
+    is(
+      getComputedStyle(browserContainer).borderRadius,
+      "20px",
+      "The webpage view uses a 20 px radius"
+    );
+  }
+  const aiHeader = root.querySelector(".devspace-ai-header");
+  is(
+    getComputedStyle(aiHeader).paddingTop,
+    "22px",
+    "The docked AI header clears the browser window controls"
+  );
+  if (!box.classList.contains("is-fullscreen")) {
+    is(
+      box.parentElement?.id,
+      "zen-tabbox-wrapper",
+      "The docked AI sidebar sits below the browser top bar"
+    );
+  }
 });
 
 add_task(async function test_ai_sidebar_resizes_browser_content() {
