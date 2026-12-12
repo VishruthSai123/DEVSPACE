@@ -9,8 +9,12 @@ hosted AI service and does not include DEVSPACE-paid inference.
 
 The working vertical slice covers:
 
-- A right-side AI panel with chat, activity/plan, context, history, audit,
-  approvals, and stop.
+- A right-side AI panel with a clean chat surface, inline execution trace,
+  context strip, history/audit sheets, approvals, and stop.
+- A compact composer with provider, model, and approval-mode dropdowns.
+- Ongoing-work UI: collapsible execution trace, low-contrast shimmer on the
+  active step, a pulsing/rotating active indicator, live elapsed time, token
+  streaming, and skeleton placeholders.
 - A local harness process managed by DEVSPACE.
 - A Firefox-native browser bridge for snapshots (including open shadow DOM and
   same-origin frames), clicks, typing, selection, scrolling, hover, drag,
@@ -78,27 +82,50 @@ source code from either project is vendored. See the licensing notes below.
 
 - Open with the `AI` button in the dashboard top bar, the sparkles button in the
   Zen sidebar, or `Ctrl+Shift+A`.
-- Choose an engine and optionally a model in the status bar. The model field
+- Choose an engine and optionally a model in the composer. The model field
   accepts aliases (`sonnet`, `haiku`), provider model IDs, or an ACP model ID;
   leave it on `Auto model` to use the provider default.
-- Ask a question or describe a task.
+- Ask a question or describe a task. The composer keeps provider, model, and
+  approval mode in compact dropdowns; secondary views live in the header menu.
 - The agent sees only the current tab unless it switches tabs with approval.
 - Read-only actions run automatically. Navigation, clicks, typing, tab changes,
   resource opens, uploads, downloads, and snapshots follow the selected approval
   mode:
-  - `Ask before actions` (default)
-  - `Auto-allow actions`
+  - `Ask` (default)
+  - `Auto`
   - `Read-only`
 - Approval cards offer `Allow once`, `Always this task`, `Always this site`, and
   `Deny`. `Always this site` stores the origin in the allowed-sites list.
-- The `Context` tab edits allowed sites and shows the project, tab, identity,
-  engine, harness, data folder, and approval mode.
-- The `History` tab lists recent tasks with engine, time, status, and a
+- The header menu opens `Plan & activity`, `Context & sites`, `History`, and
+  `Audit log` sheets. Each sheet has a back button; `Escape` also returns to
+  chat. The context strip under the header opens the Context sheet directly.
+- The `Context` sheet edits allowed sites, refreshes the page context, checks
+  engines, and opens the data folder.
+- The `History` sheet lists recent tasks with engine, time, status, and a
   `Resume` action that starts a fresh task with the same prompt.
-- The `Audit` tab shows recent browser actions and decisions, with `Export`
+- The `Audit` sheet shows recent browser actions and decisions, with `Export`
   (NDJSON to Downloads) and `Clear`.
 - Closing the panel stops an active task. This prevents background browser
   actions.
+
+## Ongoing-work UI
+
+The chat surface follows the same patterns as a compact agent side panel:
+
+- The user prompt is a right-aligned surface bubble. Assistant responses are
+  plain text, not nested cards.
+- Tool calls and plan steps are grouped into one collapsible execution trace
+  per turn. The header reads `Working · 12s` while active and `Worked for 24s`
+  when finished; `Waiting for approval` and `Stopped after 12s` are used for
+  those states.
+- Only the current step animates. It uses a thin rotating ring and a slow
+  left-to-right shimmer on its label. Completed steps switch to a static
+  checkmark; failed or denied steps use a static error icon.
+- A ticking timer updates the active trace header every second.
+- Assistant text streams word-by-word. A skeleton placeholder is shown while
+  the agent is working and no response text has arrived yet.
+- Animations use opacity, a slow sweep, and a thin ring; they are disabled when
+  the user requests reduced motion.
 
 ## Engines
 
@@ -232,7 +259,7 @@ credentials. Custom engines appear as `acp:<id>` in the provider picker.
 | Local model | Ollama | None | Local tool-calling loop |
 
 The provider picker shows installed/not-installed and signed-in/sign-in states.
-The Context tab lists every provider with its setup hint.
+The Context sheet lists every provider with its setup hint.
 
 ## Browser tools
 
@@ -285,7 +312,7 @@ Explicitly not available:
 - Browser actions are approval-gated by default.
 - Approval cards offer one-time, per-task, and per-site memory. Allowed sites are
   stored as normalized HTTP(S) origins in `settings.json` and can be removed in
-  the Context tab.
+  the Context sheet.
 - Click, type, and select approvals resolve the target element and show its
   tag and text. Sensitive fields are redacted before the approval card is
   rendered.
@@ -299,7 +326,7 @@ Explicitly not available:
 - Audit records are written to `tasks.ndjson` with redacted arguments. The audit
   viewer can export the last 500 records or clear the file.
 - Task history is written to `history.ndjson` with the prompt, engine, model,
-  target, status, and a short result. The History tab can resume a prompt.
+  target, status, and a short result. The History sheet can resume a prompt.
 - Every task is limited to 80 browser tool calls and 15 minutes.
 - Private windows do not initialize DEVSPACE AI.
 
@@ -329,17 +356,37 @@ Evidence:
 
 - `docs/devspace/assets/devspace-ai-empty.png`
 - `docs/devspace/assets/devspace-ai-task.png`
+- `docs/devspace/assets/devspace-ai-working.png`
 - `docs/devspace/assets/devspace-ai-approval.png`
 - `docs/devspace/assets/devspace-ai-approved.png`
-- `docs/devspace/assets/devspace-ai-codex.png`
-- `docs/devspace/assets/devspace-ai-antigravity.png`
+- `docs/devspace/assets/devspace-ai-menu.png`
+- `docs/devspace/assets/devspace-ai-context.png`
+- `docs/devspace/assets/devspace-ai-light.png`
 - `docs/devspace/assets/devspace-ai-providers.png`
 - `docs/devspace/assets/devspace-ai-history.png`
 - `docs/devspace/assets/devspace-ai-audit.png`
 
+Earlier provider-validation screenshots (`devspace-ai-codex.png`,
+`devspace-ai-antigravity.png`) remain in the assets folder for reference; they
+predate the latest panel layout revamp.
+
 Validated flows:
 
 - Panel mount, open, close, responsive bounds, and live-page overlay.
+- New chat surface: right-aligned user bubble, inline execution trace, plain
+  assistant text, compact composer, and header menu.
+- Provider, model, and approval-mode dropdowns in the composer; provider/model
+  selections persist and remain disabled during a task.
+- Collapsible execution trace; completed steps use static checks and the active
+  step uses a ring and shimmer.
+- Live timer verified at `Working · 2s` and `Working · 4s`; skeleton placeholders
+  were present until response text arrived.
+- Waiting-for-approval trace state with an active step, skeleton, status pill,
+  and approval card.
+- Menu opens and closes with Escape; context strip opens the Context sheet; the
+  sheet back button restores chat.
+- Light color scheme inspected with computed colors and a captured light-theme
+  panel.
 - Provider detection for Claude Code, OpenAI Codex, Google Antigravity,
   Google Gemini, GitHub Copilot, Cursor Agent, Qwen Code, OpenCode, custom ACP,
   and Ollama.
@@ -356,7 +403,7 @@ Validated flows:
   navigation ran as `remembered_task` without a card.
 - `Always this site` persisting a normalized origin to settings and skipping the
   approval on the next task.
-- Domain add/remove in the Context tab and audit export/clear.
+- Domain add/remove in the Context sheet and audit export/clear.
 - Task history persistence and `Resume` starting a fresh task with the same
   prompt.
 - Auto mode without an approval card.
@@ -385,7 +432,7 @@ Automated checks:
 - `npm run typecheck`
 - `npm run test:devspace` (21/21)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 33/33, including the AI surface mount check
+- Browser mochitest 40/40, including the expanded AI surface checks
 
 ## Known limitations
 

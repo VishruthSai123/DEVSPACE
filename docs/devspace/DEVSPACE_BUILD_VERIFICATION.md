@@ -44,10 +44,10 @@ LTO configuration.
 
 ```text
 mach mochitest --headless zen/tests/devspace
-Passed: 33
+Passed: 40
 Failed: 0
 Todo: 0
-Ran 34 checks (33 subtests, 1 tests) — OK
+Ran 41 checks (40 subtests, 1 tests) — OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
@@ -149,6 +149,19 @@ The AI panel and local harness were exercised in the built preview:
   and exposed Claude Code, OpenAI Codex, Google Antigravity, Google Gemini,
   GitHub Copilot, Cursor Agent, Qwen Code, OpenCode, custom ACP, and a local
   tool-calling model through `/health`.
+- The AI panel was revamped to a compact chat surface: right-aligned user
+  bubbles, an inline collapsible execution trace, plain assistant text, a
+  header menu, and a composer with provider/model/approval dropdowns.
+- The active trace step used a thin rotating ring and shimmer; completed steps
+  switched to static checkmarks. The live timer was observed at
+  `Working · 2s` and `Working · 4s`; skeleton placeholders were visible until
+  response text arrived.
+- The waiting-for-approval state showed `Waiting for approval`, an active step,
+  skeleton placeholders, an `Approval needed` status pill, and the approval card.
+- The header menu opened and closed with Escape; the context strip opened the
+  Context sheet; the back button restored chat.
+- The light color scheme was inspected with computed colors
+  (`#0f1720` text on `#ffffff`) and captured in `devspace-ai-light.png`.
 - A local tool-calling loop executed a real `browser_snapshot` through the
   Firefox actor and rendered the tool result and completion in the panel.
 - A snapshot of a fixture page included a button inside an open shadow root
@@ -201,13 +214,19 @@ Evidence:
 
 - `docs/devspace/assets/devspace-ai-empty.png`
 - `docs/devspace/assets/devspace-ai-task.png`
+- `docs/devspace/assets/devspace-ai-working.png`
 - `docs/devspace/assets/devspace-ai-approval.png`
 - `docs/devspace/assets/devspace-ai-approved.png`
-- `docs/devspace/assets/devspace-ai-codex.png`
-- `docs/devspace/assets/devspace-ai-antigravity.png`
+- `docs/devspace/assets/devspace-ai-menu.png`
+- `docs/devspace/assets/devspace-ai-context.png`
+- `docs/devspace/assets/devspace-ai-light.png`
 - `docs/devspace/assets/devspace-ai-providers.png`
 - `docs/devspace/assets/devspace-ai-history.png`
 - `docs/devspace/assets/devspace-ai-audit.png`
+
+Earlier provider-validation screenshots (`devspace-ai-codex.png`,
+`devspace-ai-antigravity.png`) remain in the assets folder for reference; they
+predate the latest panel layout revamp.
 
 The AI build remains a local verification build. It requires Node.js 20+ for
 the harness, is not a signed installer, and does not include native

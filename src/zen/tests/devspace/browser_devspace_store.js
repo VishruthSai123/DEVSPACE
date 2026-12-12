@@ -254,4 +254,17 @@ add_task(async function test_ai_surface_is_mounted() {
     document.getElementById("devspace-ai-sidebar-button"),
     "AI action is present in the Zen sidebar"
   );
+  ok(root.querySelector("#devspace-ai-input"), "AI composer input is mounted");
+  ok(
+    root.querySelector("#devspace-ai-engine-select"),
+    "AI provider picker is mounted"
+  );
+  ok(root.querySelector("#devspace-ai-model"), "AI model field is mounted");
+  ok(root.querySelector("#devspace-ai-mode"), "AI approval mode is mounted");
+  ok(root.querySelector("#devspace-ai-status"), "AI status pill is mounted");
+  ok(
+    root.querySelector('[data-ai-action="toggle-menu"]'),
+    "AI menu button is mounted"
+  );
+  ok(root.querySelector("#devspace-ai-menu")?.hidden, "AI menu starts closed");
 });

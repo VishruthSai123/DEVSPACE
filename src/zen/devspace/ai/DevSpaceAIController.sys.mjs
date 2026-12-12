@@ -156,7 +156,7 @@ export class DevSpaceAIController {
     this.#destroyed = true;
     this.#harness?.stop().catch(() => {});
     this.#harness = null;
-    this.#panel?.root?.remove();
+    this.#panel?.destroy?.();
     this.#panel = null;
     this.#bridge = null;
   }

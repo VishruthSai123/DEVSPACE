@@ -12,6 +12,16 @@ const ICONS = {
   settings: "chrome://browser/skin/zen-icons/settings.svg",
   folder: "chrome://browser/skin/zen-icons/folder.svg",
   link: "chrome://browser/skin/zen-icons/link.svg",
+  check: "chrome://browser/skin/zen-icons/check.svg",
+  chevron: "chrome://browser/skin/zen-icons/arrow-down.svg",
+  menu: "chrome://browser/skin/zen-icons/menu.svg",
+};
+
+const VIEW_TITLES = {
+  activity: "Plan & activity",
+  context: "Context",
+  history: "History",
+  audit: "Audit log",
 };
 
 const MODEL_SUGGESTIONS = {
@@ -29,47 +39,67 @@ const PANEL_MARKUP = `
         </span>
         <span class="devspace-ai-identity-text">
           <strong>DEVSPACE AI</strong>
-          <small id="devspace-ai-engine-label">Claude Code</small>
+          <small>Browser agent</small>
         </span>
       </div>
       <div class="devspace-ai-header-actions">
+        <span class="devspace-ai-status-pill" id="devspace-ai-status-pill">
+          <span class="devspace-ai-dot" id="devspace-ai-dot"></span>
+          <span id="devspace-ai-status">Ready</span>
+        </span>
         <button class="devspace-ai-icon-button" data-ai-action="new-task" title="New task" aria-label="New task">
           <img class="devspace-ai-icon" src="${ICONS.plus}" alt="" />
+        </button>
+        <button class="devspace-ai-icon-button" data-ai-action="toggle-menu" title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded="false">
+          <img class="devspace-ai-icon" src="${ICONS.menu}" alt="" />
         </button>
         <button class="devspace-ai-icon-button" data-ai-action="close" title="Close AI panel" aria-label="Close AI panel">
           <img class="devspace-ai-icon" src="${ICONS.close}" alt="" />
         </button>
       </div>
+      <div class="devspace-ai-menu" id="devspace-ai-menu" role="menu" hidden>
+        <button class="devspace-ai-menu-item" role="menuitem" data-ai-view-target="activity">
+          <span class="devspace-ai-menu-icon"><img class="devspace-ai-icon" src="${ICONS.sparkles}" alt="" /></span>
+          <span><strong>Plan &amp; activity</strong><small>Steps and tool calls</small></span>
+          <img class="devspace-ai-menu-chevron" src="${ICONS.chevron}" alt="" />
+        </button>
+        <button class="devspace-ai-menu-item" role="menuitem" data-ai-view-target="context">
+          <span class="devspace-ai-menu-icon"><img class="devspace-ai-icon" src="${ICONS.link}" alt="" /></span>
+          <span><strong>Context &amp; sites</strong><small>Page, project, allowed sites</small></span>
+          <img class="devspace-ai-menu-chevron" src="${ICONS.chevron}" alt="" />
+        </button>
+        <button class="devspace-ai-menu-item" role="menuitem" data-ai-view-target="history">
+          <span class="devspace-ai-menu-icon"><img class="devspace-ai-icon" src="${ICONS.reload}" alt="" /></span>
+          <span><strong>History</strong><small>Resume a recent task</small></span>
+          <img class="devspace-ai-menu-chevron" src="${ICONS.chevron}" alt="" />
+        </button>
+        <button class="devspace-ai-menu-item" role="menuitem" data-ai-view-target="audit">
+          <span class="devspace-ai-menu-icon"><img class="devspace-ai-icon" src="${ICONS.check}" alt="" /></span>
+          <span><strong>Audit log</strong><small>Export or clear actions</small></span>
+          <img class="devspace-ai-menu-chevron" src="${ICONS.chevron}" alt="" />
+        </button>
+        <div class="devspace-ai-menu-divider"></div>
+        <button class="devspace-ai-menu-item" role="menuitem" data-ai-action="open-data-folder">
+          <span class="devspace-ai-menu-icon"><img class="devspace-ai-icon" src="${ICONS.folder}" alt="" /></span>
+          <span><strong>Open data folder</strong><small>Settings, audit, and history</small></span>
+        </button>
+      </div>
     </header>
-    <div class="devspace-ai-statusbar">
-      <span class="devspace-ai-dot" id="devspace-ai-dot"></span>
-      <span id="devspace-ai-status">Ready</span>
-      <span class="devspace-ai-status-spacer"></span>
-      <input id="devspace-ai-model" class="devspace-ai-model" list="devspace-ai-model-options" placeholder="Auto model" aria-label="Model" />
-      <datalist id="devspace-ai-model-options"></datalist>
-      <select id="devspace-ai-engine-select" class="devspace-ai-engine-select" aria-label="AI engine"></select>
-    </div>
-    <div class="devspace-ai-context">
-      <span class="devspace-ai-context-icon" aria-hidden="true">
-        <img class="devspace-ai-icon" src="${ICONS.link}" alt="" />
-      </span>
+    <button class="devspace-ai-context-strip" data-ai-view-target="context" title="Open context" aria-label="Open context">
+      <img class="devspace-ai-context-link" src="${ICONS.link}" alt="" />
       <span class="devspace-ai-context-text">
         <strong id="devspace-ai-project">No project</strong>
         <small id="devspace-ai-tab">No active tab</small>
       </span>
-      <button class="devspace-ai-icon-button" data-ai-action="refresh-context" title="Refresh context" aria-label="Refresh context">
-        <img class="devspace-ai-icon" src="${ICONS.reload}" alt="" />
+      <img class="devspace-ai-context-chevron" src="${ICONS.chevron}" alt="" />
+    </button>
+    <div class="devspace-ai-sheet-header" id="devspace-ai-sheet-header" hidden>
+      <button class="devspace-ai-sheet-back" data-ai-action="back-to-chat" title="Back to chat" aria-label="Back to chat">
+        <img class="devspace-ai-icon devspace-ai-back-icon" src="${ICONS.chevron}" alt="" />
       </button>
+      <strong id="devspace-ai-sheet-title">Context</strong>
+      <span class="devspace-ai-sheet-spacer"></span>
     </div>
-    <nav class="devspace-ai-tabs" role="tablist" aria-label="AI panel views">
-      <button class="devspace-ai-tab is-active" data-ai-tab="chat" role="tab" aria-selected="true">Chat</button>
-      <button class="devspace-ai-tab" data-ai-tab="activity" role="tab" aria-selected="false">
-        Activity <span class="devspace-ai-count" id="devspace-ai-activity-count">0</span>
-      </button>
-      <button class="devspace-ai-tab" data-ai-tab="context" role="tab" aria-selected="false">Context</button>
-      <button class="devspace-ai-tab" data-ai-tab="history" role="tab" aria-selected="false">History</button>
-      <button class="devspace-ai-tab" data-ai-tab="audit" role="tab" aria-selected="false">Audit</button>
-    </nav>
     <div class="devspace-ai-body">
       <section class="devspace-ai-view" data-ai-view="chat">
         <div class="devspace-ai-transcript" id="devspace-ai-transcript" aria-live="polite"></div>
@@ -77,13 +107,24 @@ const PANEL_MARKUP = `
           <span class="devspace-ai-empty-mark" aria-hidden="true">
             <img class="devspace-ai-empty-icon" src="${ICONS.sparkles}" alt="" />
           </span>
-          <strong>Work with the page, not around it.</strong>
-          <p>DEVSPACE can read this tab, use your saved project resources, and act in the browser with your approval.</p>
-          <div class="devspace-ai-suggestions">
-            <button data-ai-suggestion="Summarize this page">Summarize this page</button>
-            <button data-ai-suggestion="List the links and controls on this page">List links and controls</button>
-            <button data-ai-suggestion="What can I do in this project?">What can I do here?</button>
-            <button data-ai-suggestion="Open a saved resource from this project">Open a saved resource</button>
+          <strong>What should I browse for you?</strong>
+          <p>Give me a task, a URL, or pick a quick start.</p>
+          <div class="devspace-ai-quickstarts">
+            <button data-ai-suggestion="Summarize this page in a few clear points.">
+              <span class="devspace-ai-quickstart-icon"><img class="devspace-ai-icon" src="${ICONS.link}" alt="" /></span>
+              <span class="devspace-ai-quickstart-copy"><strong>Research this page</strong><small>Summarize what is here.</small></span>
+              <img class="devspace-ai-quickstart-chevron" src="${ICONS.chevron}" alt="" />
+            </button>
+            <button data-ai-suggestion="List the main actions and controls on this page.">
+              <span class="devspace-ai-quickstart-icon"><img class="devspace-ai-icon" src="${ICONS.sparkles}" alt="" /></span>
+              <span class="devspace-ai-quickstart-copy"><strong>Find the main actions</strong><small>Buttons, links, and forms.</small></span>
+              <img class="devspace-ai-quickstart-chevron" src="${ICONS.chevron}" alt="" />
+            </button>
+            <button data-ai-suggestion="Extract the main structured data from this page as a table.">
+              <span class="devspace-ai-quickstart-icon"><img class="devspace-ai-icon" src="${ICONS.folder}" alt="" /></span>
+              <span class="devspace-ai-quickstart-copy"><strong>Extract structured data</strong><small>Turn the page into a table.</small></span>
+              <img class="devspace-ai-quickstart-chevron" src="${ICONS.chevron}" alt="" />
+            </button>
           </div>
           <div class="devspace-ai-setup" id="devspace-ai-setup" hidden>
             <strong>Set up an engine</strong>
@@ -106,14 +147,27 @@ const PANEL_MARKUP = `
           </div>
         </div>
         <div class="devspace-ai-composer">
-          <textarea id="devspace-ai-input" rows="1" placeholder="Ask about this page or tell the agent what to do…"></textarea>
+          <textarea id="devspace-ai-input" rows="1" placeholder="Message the agent…"></textarea>
           <div class="devspace-ai-composer-row">
-            <select id="devspace-ai-mode" class="devspace-ai-mode" aria-label="Action approval mode">
-              <option value="ask">Ask before actions</option>
-              <option value="auto">Auto-allow actions</option>
-              <option value="readonly">Read-only</option>
-            </select>
-            <span class="devspace-ai-scope" id="devspace-ai-scope">Current tab</span>
+            <div class="devspace-ai-composer-controls">
+              <label class="devspace-ai-control devspace-ai-control-engine" title="Provider">
+                <span class="devspace-ai-provider-dot" id="devspace-ai-provider-dot"></span>
+                <select id="devspace-ai-engine-select" aria-label="AI provider"></select>
+                <img class="devspace-ai-control-chevron" src="${ICONS.chevron}" alt="" />
+              </label>
+              <label class="devspace-ai-control devspace-ai-control-model" title="Model">
+                <input id="devspace-ai-model" list="devspace-ai-model-options" placeholder="Auto model" aria-label="Model" />
+                <datalist id="devspace-ai-model-options"></datalist>
+              </label>
+              <label class="devspace-ai-control devspace-ai-control-mode" title="Action approval">
+                <select id="devspace-ai-mode" aria-label="Action approval mode">
+                  <option value="ask">Ask</option>
+                  <option value="auto">Auto</option>
+                  <option value="readonly">Read-only</option>
+                </select>
+                <img class="devspace-ai-control-chevron" src="${ICONS.chevron}" alt="" />
+              </label>
+            </div>
             <button class="devspace-ai-send" data-ai-action="send" title="Send" aria-label="Send">
               <img class="devspace-ai-icon" src="${ICONS.send}" alt="" />
             </button>
@@ -123,48 +177,55 @@ const PANEL_MARKUP = `
           </div>
         </div>
       </section>
-      <section class="devspace-ai-view" data-ai-view="activity" hidden>
-        <div class="devspace-ai-plan-heading">Plan</div>
-        <div class="devspace-ai-plan" id="devspace-ai-plan"></div>
-        <div class="devspace-ai-plan-empty" id="devspace-ai-plan-empty">No plan shared by this engine.</div>
-        <div class="devspace-ai-activity-heading">Actions</div>
-        <div class="devspace-ai-activity" id="devspace-ai-activity"></div>
-        <div class="devspace-ai-activity-empty" id="devspace-ai-activity-empty">No actions yet.</div>
+      <section class="devspace-ai-view devspace-ai-sheet" data-ai-view="activity" hidden>
+        <div class="devspace-ai-sheet-scroll">
+          <div class="devspace-ai-plan-heading">Plan</div>
+          <div class="devspace-ai-plan" id="devspace-ai-plan"></div>
+          <div class="devspace-ai-plan-empty" id="devspace-ai-plan-empty">No plan shared by this engine.</div>
+          <div class="devspace-ai-activity-heading">Actions</div>
+          <div class="devspace-ai-activity" id="devspace-ai-activity"></div>
+          <div class="devspace-ai-activity-empty" id="devspace-ai-activity-empty">No actions yet.</div>
+        </div>
       </section>
-      <section class="devspace-ai-view" data-ai-view="context" hidden>
-        <div class="devspace-ai-domain-editor">
-          <div class="devspace-ai-domain-heading">Allowed sites</div>
-          <div class="devspace-ai-domain-add">
-            <input id="devspace-ai-domain-input" type="text" placeholder="https://example.com" aria-label="Allowed site" />
-            <button class="devspace-ai-button" data-ai-action="add-domain">Add</button>
+      <section class="devspace-ai-view devspace-ai-sheet" data-ai-view="context" hidden>
+        <div class="devspace-ai-sheet-scroll">
+          <div class="devspace-ai-sheet-actions">
+            <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="refresh-context">Refresh context</button>
+            <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="refresh-engines">Check engines</button>
+            <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="open-data-folder">Data folder</button>
+            <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="clear-task">Clear task</button>
           </div>
-          <div class="devspace-ai-domain-list" id="devspace-ai-domain-list"></div>
+          <div class="devspace-ai-domain-editor">
+            <div class="devspace-ai-domain-heading">Allowed sites</div>
+            <div class="devspace-ai-domain-add">
+              <input id="devspace-ai-domain-input" type="text" placeholder="https://example.com" aria-label="Allowed site" />
+              <button class="devspace-ai-button" data-ai-action="add-domain">Add</button>
+            </div>
+            <div class="devspace-ai-domain-list" id="devspace-ai-domain-list"></div>
+          </div>
+          <div class="devspace-ai-context-list" id="devspace-ai-context-list"></div>
         </div>
-        <div class="devspace-ai-context-list" id="devspace-ai-context-list"></div>
       </section>
-      <section class="devspace-ai-view" data-ai-view="history" hidden>
-        <div class="devspace-ai-history" id="devspace-ai-history"></div>
-        <div class="devspace-ai-history-empty" id="devspace-ai-history-empty">No tasks yet.</div>
-      </section>
-      <section class="devspace-ai-view" data-ai-view="audit" hidden>
-        <div class="devspace-ai-audit-toolbar">
-          <span id="devspace-ai-audit-count">0 actions</span>
-          <span class="devspace-ai-audit-toolbar-actions">
-            <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="export-audit">Export</button>
-            <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="clear-audit">Clear</button>
-          </span>
+      <section class="devspace-ai-view devspace-ai-sheet" data-ai-view="history" hidden>
+        <div class="devspace-ai-sheet-scroll">
+          <div class="devspace-ai-history" id="devspace-ai-history"></div>
+          <div class="devspace-ai-history-empty" id="devspace-ai-history-empty">No tasks yet.</div>
         </div>
-        <div class="devspace-ai-audit" id="devspace-ai-audit"></div>
-        <div class="devspace-ai-audit-empty" id="devspace-ai-audit-empty">No audit records yet.</div>
+      </section>
+      <section class="devspace-ai-view devspace-ai-sheet" data-ai-view="audit" hidden>
+        <div class="devspace-ai-sheet-scroll">
+          <div class="devspace-ai-audit-toolbar">
+            <span id="devspace-ai-audit-count">0 actions</span>
+            <span class="devspace-ai-audit-toolbar-actions">
+              <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="export-audit">Export</button>
+              <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="clear-audit">Clear</button>
+            </span>
+          </div>
+          <div class="devspace-ai-audit" id="devspace-ai-audit"></div>
+          <div class="devspace-ai-audit-empty" id="devspace-ai-audit-empty">No audit records yet.</div>
+        </div>
       </section>
     </div>
-    <footer class="devspace-ai-footer">
-      <button class="devspace-ai-footer-button" data-ai-action="open-settings">
-        <img class="devspace-ai-icon" src="${ICONS.settings}" alt="" />
-        Engine details
-      </button>
-      <span id="devspace-ai-harness-status">Local harness stopped</span>
-    </footer>
   </aside>
 `;
 
@@ -238,6 +299,37 @@ function toolLabel(name) {
   return labels[base] || base;
 }
 
+function capitalize(value) {
+  const text = String(value || "");
+  return text ? text[0].toUpperCase() + text.slice(1) : "";
+}
+
+function statusLabel(value) {
+  return capitalize(String(value || "").replace(/_/g, " "));
+}
+
+function decisionLabel(value) {
+  const labels = {
+    not_required: "Automatic",
+    auto: "Auto",
+    allowed: "Allowed",
+    remembered_task: "Task memory",
+    remembered_domain: "Site memory",
+    pending: "Pending",
+    denied: "Denied",
+  };
+  return labels[value] || capitalize(value || "auto");
+}
+
+function modeLabel(value) {
+  const labels = {
+    ask: "Ask before actions",
+    auto: "Auto-allow",
+    readonly: "Read-only",
+  };
+  return labels[value] || value;
+}
+
 function providerStatus(provider) {
   if (!provider.installed) {
     return "Not installed";
@@ -281,6 +373,97 @@ function toolSummary(name, input) {
   return "";
 }
 
+function hostFromUrl(value) {
+  try {
+    return new URL(String(value)).host || String(value);
+  } catch {
+    return String(value || "");
+  }
+}
+
+function fileNameFromPath(value) {
+  return (
+    String(value || "")
+      .split(/[\\/]/)
+      .pop() || "a file"
+  );
+}
+
+function normalizePlanStatus(status) {
+  const value = String(status || "").toLowerCase();
+  if (["completed", "complete", "done"].includes(value)) {
+    return "done";
+  }
+  if (["in_progress", "running", "active"].includes(value)) {
+    return "running";
+  }
+  if (["failed", "error"].includes(value)) {
+    return "failed";
+  }
+  return "pending";
+}
+
+const SIMPLE_TRACE_LABELS = {
+  browser_snapshot: "Read the page",
+  browser_page_info: "Checked the page",
+  browser_type: "Typed into a field",
+  browser_tab_switch: "Switched tabs",
+  browser_tab_close: "Closed a tab",
+  browser_back: "Went back",
+  browser_forward: "Went forward",
+  browser_reload: "Reloaded the page",
+  browser_downloads: "Checked downloads",
+  devspace_open_resource: "Opened a saved resource",
+  devspace_save_snapshot: "Saved a project snapshot",
+  devspace_projects: "Listed projects",
+  devspace_resources: "Listed project resources",
+};
+
+function traceLabel(tool) {
+  const name = normalizeToolName(tool.name);
+  const input = tool.input || {};
+  const simple = SIMPLE_TRACE_LABELS[name];
+  if (simple) {
+    return simple;
+  }
+  switch (name) {
+    case "browser_navigate":
+      return `Opened ${hostFromUrl(input.url)}`;
+    case "browser_tab_open":
+      return `Opened a tab at ${hostFromUrl(input.url)}`;
+    case "browser_click":
+      return input.ref ? `Clicked ${input.ref}` : "Clicked an element";
+    case "browser_select":
+      return input.value
+        ? `Selected ${input.value}`
+        : "Changed a select control";
+    case "browser_scroll":
+      return input.direction === "up" ? "Scrolled up" : "Scrolled down";
+    case "browser_hover":
+      return input.ref ? `Hovered ${input.ref}` : "Hovered an element";
+    case "browser_drag":
+      return `Dragged ${input.fromRef || "an element"} to ${
+        input.toRef || "a target"
+      }`;
+    case "browser_key":
+      return `Pressed ${input.key || "a key"}`;
+    case "browser_screenshot":
+      if (input.fullPage) {
+        return "Captured the full page";
+      }
+      if (input.ref) {
+        return `Captured ${input.ref}`;
+      }
+      return "Captured the viewport";
+    case "browser_upload":
+      return `Uploaded ${fileNameFromPath(input.path)}`;
+    case "browser_download":
+      return `Downloaded ${input.fileName || hostFromUrl(input.url)}`;
+    default:
+      return toolLabel(name);
+  }
+}
+
 export class DevSpaceAIPanel {
   #document;
   #root;
@@ -305,10 +488,17 @@ export class DevSpaceAIPanel {
     plan: [],
     history: [],
     model: "",
+    taskStartedAt: null,
+    taskFinishedAt: null,
+    view: "chat",
+    menuOpen: false,
   };
   #autoScroll = true;
   #resizeState = null;
   #engineChosen = false;
+  #traceCollapsed = new Set();
+  #timer = null;
+  #menuOutsideHandler = null;
 
   constructor(document, callbacks = {}) {
     this.#document = document;
@@ -331,6 +521,7 @@ export class DevSpaceAIPanel {
     this.#panel = this.#root.querySelector(".devspace-ai-panel");
     this.#bind();
     this.#render();
+    this.setView("chat");
   }
 
   get root() {
@@ -347,6 +538,9 @@ export class DevSpaceAIPanel {
     }
     this.#root.hidden = false;
     this.#callbacks.onOpen?.();
+    if (this.#state.busy) {
+      this.#ensureTimer();
+    }
     this.focusComposer();
   }
 
@@ -354,6 +548,8 @@ export class DevSpaceAIPanel {
     if (!this.#root) {
       return;
     }
+    this.#setMenuOpen(false);
+    this.#stopTimer();
     this.#root.hidden = true;
     this.#callbacks.onClose?.();
   }
@@ -364,6 +560,13 @@ export class DevSpaceAIPanel {
     } else {
       this.open();
     }
+  }
+
+  destroy() {
+    this.#stopTimer();
+    this.#setMenuOpen(false);
+    this.#root?.remove();
+    this.#root = null;
   }
 
   focusComposer() {
@@ -435,6 +638,7 @@ export class DevSpaceAIPanel {
   setPlan(entries) {
     this.#state.plan = Array.isArray(entries) ? entries : [];
     this.#renderPlan();
+    this.#renderTranscript();
   }
 
   setHarness(status) {
@@ -449,6 +653,7 @@ export class DevSpaceAIPanel {
         footer.textContent = "Local harness stopped";
       }
     }
+    this.#renderStatus();
   }
 
   setEngine(engine) {
@@ -465,9 +670,24 @@ export class DevSpaceAIPanel {
   }
 
   setStatus(status, text) {
+    if (status === "working" || status === "waiting") {
+      if (!this.#state.taskStartedAt || this.#state.taskFinishedAt) {
+        this.#state.taskStartedAt = Date.now();
+        this.#state.taskFinishedAt = null;
+      }
+      this.#ensureTimer();
+    } else if (status === "idle") {
+      if (this.#state.taskStartedAt && !this.#state.taskFinishedAt) {
+        this.#state.taskFinishedAt = Date.now();
+      }
+      this.#stopTimer();
+    }
     this.#state.status = status;
     this.#state.statusText = text || status;
     this.#state.busy = status === "working" || status === "waiting";
+    if (this.#state.messages.length) {
+      this.#renderTranscript();
+    }
     this.#renderStatus();
     this.#renderComposer();
   }
@@ -489,8 +709,40 @@ export class DevSpaceAIPanel {
         streaming: true,
       });
     }
-    this.#renderTranscript();
+    this.#updateAssistantStream();
     this.#renderEmpty();
+  }
+
+  #updateAssistantStream() {
+    const transcript = this.#root?.querySelector("#devspace-ai-transcript");
+    const last = this.#state.messages.at(-1);
+    if (!transcript || last?.role !== "assistant") {
+      return;
+    }
+    let bubble = transcript.querySelector('[data-ai-streaming-message="true"]');
+    if (!bubble) {
+      transcript.querySelector(".devspace-ai-skeleton")?.remove();
+      bubble = this.#messageBubble(last);
+      if (!bubble) {
+        return;
+      }
+      bubble.dataset.aiStreamingMessage = "true";
+      transcript.append(bubble);
+    } else {
+      const text = bubble.querySelector(".devspace-ai-message-text");
+      if (text) {
+        text.replaceChildren();
+        this.#renderRichText(text, last.text);
+        text.append(
+          createElement(this.#document, "span", {
+            className: "devspace-ai-stream-caret",
+          })
+        );
+      }
+    }
+    if (this.#autoScroll) {
+      transcript.scrollTop = transcript.scrollHeight;
+    }
   }
 
   finishAssistantStream() {
@@ -504,8 +756,13 @@ export class DevSpaceAIPanel {
   addError(message, hint = null) {
     this.#state.messages.push({ role: "error", text: message, hint });
     this.#state.error = message;
+    if (this.#state.taskStartedAt && !this.#state.taskFinishedAt) {
+      this.#state.taskFinishedAt = Date.now();
+    }
+    this.#stopTimer();
     this.#renderTranscript();
     this.#renderEmpty();
+    this.#renderStatus();
   }
 
   addDone(result) {
@@ -514,7 +771,12 @@ export class DevSpaceAIPanel {
       text: "Task complete",
       result,
     });
+    if (this.#state.taskStartedAt && !this.#state.taskFinishedAt) {
+      this.#state.taskFinishedAt = Date.now();
+    }
+    this.#stopTimer();
     this.#renderTranscript();
+    this.#renderStatus();
   }
 
   get engine() {
@@ -529,6 +791,9 @@ export class DevSpaceAIPanel {
     };
     this.#state.tools.push(record);
     this.#state.messages.push({ role: "tool", tool: record });
+    if (this.#state.busy) {
+      this.#ensureTimer();
+    }
     this.#renderActivity();
     this.#renderTranscript();
     this.#renderEmpty();
@@ -549,6 +814,7 @@ export class DevSpaceAIPanel {
   addApproval(approval) {
     this.#state.approvals.push(approval);
     this.#renderApproval();
+    this.#renderTranscript();
     this.#renderActivityCount();
   }
 
@@ -557,6 +823,7 @@ export class DevSpaceAIPanel {
       item => item.id !== id
     );
     this.#renderApproval();
+    this.#renderTranscript();
     this.#renderActivityCount();
   }
 
@@ -570,6 +837,12 @@ export class DevSpaceAIPanel {
     this.#state.busy = false;
     this.#state.status = "idle";
     this.#state.statusText = "Ready";
+    this.#state.taskStartedAt = null;
+    this.#state.taskFinishedAt = null;
+    this.#traceCollapsed.clear();
+    this.#stopTimer();
+    this.#setMenuOpen(false);
+    this.setView("chat");
     this.#renderTranscript();
     this.#renderPlan();
     this.#renderActivity();
@@ -581,44 +854,196 @@ export class DevSpaceAIPanel {
   }
 
   setBusy(busy) {
+    if (busy) {
+      if (!this.#state.taskStartedAt || this.#state.taskFinishedAt) {
+        this.#state.taskStartedAt = Date.now();
+        this.#state.taskFinishedAt = null;
+        this.#traceCollapsed.clear();
+      }
+      this.#ensureTimer();
+    } else {
+      if (this.#state.taskStartedAt && !this.#state.taskFinishedAt) {
+        this.#state.taskFinishedAt = Date.now();
+      }
+      this.#stopTimer();
+    }
     this.#state.busy = busy;
+    if (this.#state.messages.length) {
+      this.#renderTranscript();
+    }
     this.#renderComposer();
     this.#renderStatus();
   }
 
   setView(view) {
-    for (const button of this.#root.querySelectorAll("[data-ai-tab]")) {
-      const active = button.dataset.aiTab === view;
-      button.classList.toggle("is-active", active);
-      button.setAttribute("aria-selected", String(active));
-    }
+    const target = ["chat", "activity", "context", "history", "audit"].includes(
+      view
+    )
+      ? view
+      : "chat";
+    this.#state.view = target;
     for (const section of this.#root.querySelectorAll("[data-ai-view]")) {
-      section.hidden = section.dataset.aiView !== view;
+      section.hidden = section.dataset.aiView !== target;
     }
-    if (view === "activity") {
+    const sheetHeader = this.#root.querySelector("#devspace-ai-sheet-header");
+    const sheetTitle = this.#root.querySelector("#devspace-ai-sheet-title");
+    const contextStrip = this.#root.querySelector(".devspace-ai-context-strip");
+    if (sheetHeader) {
+      sheetHeader.hidden = target === "chat";
+    }
+    if (sheetTitle) {
+      sheetTitle.textContent = VIEW_TITLES[target] || "";
+    }
+    if (contextStrip) {
+      contextStrip.hidden = target !== "chat";
+    }
+    this.#setMenuOpen(false);
+    if (target === "activity") {
       this.#renderPlan();
       this.#renderActivity();
-    } else if (view === "context") {
+    } else if (target === "context") {
       this.#renderContextList();
       this.#renderAllowedDomains();
-    } else if (view === "history") {
+    } else if (target === "history") {
       this.#callbacks.onRefreshHistory?.();
       this.#renderHistory();
-    } else if (view === "audit") {
+    } else if (target === "audit") {
       this.#callbacks.onRefreshAudit?.();
       this.#renderAudit();
     }
   }
 
+  #setMenuOpen(open) {
+    const menu = this.#root?.querySelector("#devspace-ai-menu");
+    const button = this.#root?.querySelector('[data-ai-action="toggle-menu"]');
+    if (!menu || !button) {
+      return;
+    }
+    this.#state.menuOpen = !!open;
+    menu.hidden = !open;
+    button.setAttribute("aria-expanded", String(!!open));
+    if (open) {
+      if (this.#menuOutsideHandler) {
+        return;
+      }
+      this.#menuOutsideHandler = event => {
+        if (!menu.contains(event.target) && !button.contains(event.target)) {
+          this.#setMenuOpen(false);
+        }
+      };
+      this.#document.addEventListener(
+        "pointerdown",
+        this.#menuOutsideHandler,
+        true
+      );
+    } else if (this.#menuOutsideHandler) {
+      this.#document.removeEventListener(
+        "pointerdown",
+        this.#menuOutsideHandler,
+        true
+      );
+      this.#menuOutsideHandler = null;
+    }
+  }
+
+  #ensureTimer() {
+    if (this.#timer) {
+      return;
+    }
+    const view = this.#document.defaultView;
+    if (!view) {
+      return;
+    }
+    this.#timer = view.setInterval(() => this.#tickTimer(), 1000);
+  }
+
+  #stopTimer() {
+    if (!this.#timer) {
+      return;
+    }
+    this.#document.defaultView?.clearInterval(this.#timer);
+    this.#timer = null;
+  }
+
+  #tickTimer() {
+    this.#renderStatus();
+    const active = this.#root?.querySelector(
+      '.devspace-ai-trace[data-ai-trace-active="true"]'
+    );
+    if (!active) {
+      return;
+    }
+    const title = active.querySelector(".devspace-ai-trace-title");
+    if (!title) {
+      return;
+    }
+    const startedAt = Number(active.dataset.aiTraceStart) || 0;
+    if (this.#state.status === "waiting") {
+      title.textContent = "Waiting for approval";
+      return;
+    }
+    const elapsed = this.#formatElapsed(this.#elapsedSeconds(startedAt));
+    title.textContent = elapsed ? `Working · ${elapsed}` : "Working";
+  }
+
+  #elapsedSeconds(startedAt = this.#state.taskStartedAt) {
+    const start = Number(startedAt) || 0;
+    if (!start) {
+      return 0;
+    }
+    const end = this.#state.taskFinishedAt || Date.now();
+    return Math.max(0, Math.round((end - start) / 1000));
+  }
+
+  #formatElapsed(seconds) {
+    return seconds >= 1 ? `${seconds}s` : "";
+  }
+
+  #statusText() {
+    if (this.#state.harness === "starting") {
+      return "Starting harness";
+    }
+    if (this.#state.harness === "stopped") {
+      return "Harness stopped";
+    }
+    if (this.#state.status === "working") {
+      return "Working";
+    }
+    if (this.#state.status === "waiting") {
+      return "Approval needed";
+    }
+    if (this.#state.error) {
+      return "Needs attention";
+    }
+    return this.#state.statusText || "Ready";
+  }
+
   #bind() {
     this.#root.addEventListener("click", event => {
-      const tab = event.target.closest("[data-ai-tab]");
-      if (tab) {
-        this.setView(tab.dataset.aiTab);
+      const viewTarget = event.target.closest("[data-ai-view-target]");
+      if (viewTarget) {
+        this.setView(viewTarget.dataset.aiViewTarget);
+        return;
+      }
+      const traceToggle = event.target.closest("[data-ai-trace-toggle]");
+      if (traceToggle) {
+        const id = traceToggle.dataset.aiTraceToggle;
+        if (this.#traceCollapsed.has(id)) {
+          this.#traceCollapsed.delete(id);
+        } else {
+          this.#traceCollapsed.add(id);
+        }
+        const wasAutoScroll = this.#autoScroll;
+        this.#autoScroll = false;
+        this.#renderTranscript();
+        this.#autoScroll = wasAutoScroll;
         return;
       }
       const action = event.target.closest("[data-ai-action]");
       if (action) {
+        if (action.dataset.aiAction !== "toggle-menu") {
+          this.#setMenuOpen(false);
+        }
         this.#handleAction(action.dataset.aiAction);
         return;
       }
@@ -645,6 +1070,20 @@ export class DevSpaceAIPanel {
         }
       }
     });
+    this.#root.addEventListener("keydown", event => {
+      if (event.key !== "Escape") {
+        return;
+      }
+      if (this.#state.menuOpen) {
+        this.#setMenuOpen(false);
+        event.stopPropagation();
+        return;
+      }
+      if (this.#state.view !== "chat") {
+        this.setView("chat");
+        event.stopPropagation();
+      }
+    });
     this.#root
       .querySelector("#devspace-ai-input")
       ?.addEventListener("keydown", event => {
@@ -659,6 +1098,10 @@ export class DevSpaceAIPanel {
         const input = event.currentTarget;
         input.style.height = "auto";
         input.style.height = `${Math.min(input.scrollHeight, 140)}px`;
+        const send = this.#root.querySelector('[data-ai-action="send"]');
+        if (send) {
+          send.disabled = this.#state.busy || !input.value.trim();
+        }
       });
     this.#root
       .querySelector("#devspace-ai-engine-select")
@@ -674,6 +1117,7 @@ export class DevSpaceAIPanel {
     this.#root
       .querySelector("#devspace-ai-model")
       ?.addEventListener("change", event => {
+        event.currentTarget.title = event.currentTarget.value;
         this.#callbacks.onModelChange?.(event.currentTarget.value.trim());
       });
     this.#root
@@ -729,23 +1173,15 @@ export class DevSpaceAIPanel {
         this.close();
         break;
       case "new-task":
-        this.#state.messages = [];
-        this.#state.tools = [];
-        this.#state.approvals = [];
-        this.#state.plan = [];
-        this.#state.error = null;
-        this.#state.busy = false;
-        this.#state.status = "idle";
-        this.#state.statusText = "Ready";
-        this.#renderTranscript();
-        this.#renderPlan();
-        this.#renderActivity();
-        this.#renderApproval();
-        this.#renderEmpty();
-        this.#renderStatus();
-        this.#renderComposer();
-        this.#renderActivityCount();
+        this.clearTask();
         this.#callbacks.onNewTask?.();
+        this.focusComposer();
+        break;
+      case "toggle-menu":
+        this.#setMenuOpen(!this.#state.menuOpen);
+        break;
+      case "back-to-chat":
+        this.setView("chat");
         this.focusComposer();
         break;
       case "refresh-context":
@@ -805,6 +1241,8 @@ export class DevSpaceAIPanel {
     if (this.#state.busy) {
       return;
     }
+    this.#state.plan = [];
+    this.#state.error = null;
     this.addMessage({ role: "user", text: prompt });
     this.setView("chat");
     this.#callbacks.onSend?.(prompt);
@@ -917,7 +1355,14 @@ export class DevSpaceAIPanel {
         ? `${engine.label} · ${engine.version}`
         : engine?.label || "No engine";
     }
+    const providerDot = this.#root.querySelector("#devspace-ai-provider-dot");
+    if (providerDot) {
+      const engine = list.find(item => item.id === this.#state.engine);
+      providerDot.className = "devspace-ai-provider-dot";
+      providerDot.classList.toggle("is-ready", !!engine && isReady(engine));
+    }
     this.#renderModelOptions(list);
+    select.disabled = this.#state.busy;
   }
 
   #renderModelOptions(list) {
@@ -947,21 +1392,29 @@ export class DevSpaceAIPanel {
   #renderStatus() {
     const dot = this.#root?.querySelector("#devspace-ai-dot");
     const text = this.#root?.querySelector("#devspace-ai-status");
+    const pill = this.#root?.querySelector("#devspace-ai-status-pill");
     if (!dot || !text) {
       return;
     }
     dot.className = "devspace-ai-dot";
     if (this.#state.status === "working") {
       dot.classList.add("is-working");
-      text.textContent = "Working";
     } else if (this.#state.status === "waiting") {
       dot.classList.add("is-waiting");
-      text.textContent = "Waiting for approval";
     } else if (this.#state.error) {
       dot.classList.add("is-error");
-      text.textContent = "Needs attention";
-    } else {
-      text.textContent = this.#state.statusText || "Ready";
+    } else if (this.#state.harness === "running") {
+      dot.classList.add("is-ready");
+    } else if (this.#state.harness === "stopped") {
+      dot.classList.add("is-stopped");
+    }
+    text.textContent = this.#statusText();
+    if (pill) {
+      pill.classList.toggle(
+        "is-active",
+        this.#state.status === "working" || this.#state.status === "waiting"
+      );
+      pill.classList.toggle("is-error", !!this.#state.error);
     }
   }
 
@@ -992,61 +1445,355 @@ export class DevSpaceAIPanel {
       return;
     }
     transcript.replaceChildren();
-    for (const message of this.#state.messages) {
-      if (message.role === "tool") {
-        transcript.append(this.#toolChip(message.tool));
-        continue;
+    const turns = this.#buildTurns();
+    for (const [index, turn] of turns.entries()) {
+      if (turn.user) {
+        transcript.append(this.#messageBubble(turn.user));
       }
-      if (message.role === "done") {
-        const done = createElement(this.#document, "div", {
-          className: "devspace-ai-done",
-          children: [
-            createElement(this.#document, "span", {
-              className: "devspace-ai-done-dot",
-            }),
-            createElement(this.#document, "span", {
-              text: message.result?.costUsd
-                ? `Task complete · $${Number(message.result.costUsd).toFixed(4)}`
-                : "Task complete",
-            }),
-          ],
-        });
-        transcript.append(done);
-        continue;
+      const isLast = index === turns.length - 1;
+      if (
+        turn.tools.length ||
+        (isLast && (this.#state.busy || this.#state.plan.length))
+      ) {
+        const trace = this.#trace(turn, index, isLast);
+        if (trace) {
+          transcript.append(trace);
+        }
       }
-      const bubble = createElement(this.#document, "div", {
-        className: `devspace-ai-message devspace-ai-message-${message.role}`,
-      });
-      if (message.role === "assistant") {
-        bubble.append(
-          createElement(this.#document, "span", {
-            className: "devspace-ai-message-mark",
-            text: "AI",
-          })
-        );
+      for (const response of turn.responses) {
+        const bubble = this.#messageBubble(response);
+        if (bubble) {
+          transcript.append(bubble);
+        }
       }
-      const messageText = createElement(this.#document, "div", {
-        className: "devspace-ai-message-text",
-      });
-      if (message.role === "assistant") {
-        this.#renderRichText(messageText, message.text);
-      } else {
-        messageText.textContent = message.text;
+      for (const error of turn.errors) {
+        transcript.append(this.#messageBubble(error));
       }
-      bubble.append(messageText);
-      if (message.hint) {
-        bubble.append(
-          createElement(this.#document, "span", {
-            className: "devspace-ai-message-hint",
-            text: message.hint,
-          })
-        );
-      }
-      transcript.append(bubble);
+    }
+    if (this.#state.busy && !this.#hasResponse(turns)) {
+      transcript.append(this.#skeleton());
     }
     if (this.#autoScroll) {
       transcript.scrollTop = transcript.scrollHeight;
     }
+  }
+
+  #buildTurns() {
+    const turns = [];
+    let current = null;
+    for (const message of this.#state.messages) {
+      if (!current || message.role === "user") {
+        current = { user: null, tools: [], responses: [], errors: [] };
+        turns.push(current);
+      }
+      if (message.role === "user") {
+        current.user = message;
+      } else if (message.role === "tool") {
+        current.tools.push(message.tool);
+      } else if (message.role === "assistant") {
+        current.responses.push(message);
+      } else if (message.role === "error") {
+        current.errors.push(message);
+      }
+    }
+    return turns;
+  }
+
+  #hasResponse(turns) {
+    const last = turns.at(-1);
+    return !!last?.responses.some(message => String(message.text || "").trim());
+  }
+
+  #messageBubble(message) {
+    if (message.role === "assistant" && !String(message.text || "").trim()) {
+      return null;
+    }
+    const bubble = createElement(this.#document, "div", {
+      className: `devspace-ai-message devspace-ai-message-${message.role}`,
+    });
+    const text = createElement(this.#document, "div", {
+      className: "devspace-ai-message-text",
+    });
+    if (message.role === "assistant") {
+      this.#renderRichText(text, message.text);
+      if (message.streaming) {
+        text.append(
+          createElement(this.#document, "span", {
+            className: "devspace-ai-stream-caret",
+          })
+        );
+      }
+    } else {
+      text.textContent = message.text || "";
+    }
+    bubble.append(text);
+    if (message.role === "assistant" && message.streaming) {
+      bubble.dataset.aiStreamingMessage = "true";
+    }
+    if (message.hint) {
+      bubble.append(
+        createElement(this.#document, "span", {
+          className: "devspace-ai-message-hint",
+          text: message.hint,
+        })
+      );
+    }
+    return bubble;
+  }
+
+  #skeleton() {
+    const skeleton = createElement(this.#document, "div", {
+      className: "devspace-ai-skeleton",
+      attributes: { "aria-hidden": "true" },
+    });
+    for (const width of ["82%", "64%", "46%"]) {
+      skeleton.append(
+        createElement(this.#document, "span", {
+          attributes: { style: `width: ${width}` },
+        })
+      );
+    }
+    return skeleton;
+  }
+
+  #trace(turn, index, isLast) {
+    const active = this.#state.busy && isLast;
+    const plan = isLast ? this.#state.plan : [];
+    const traceId = turn.tools[0]?.id || `turn-${index}`;
+    const collapsed = this.#traceCollapsed.has(traceId);
+    const startedAt =
+      (isLast && this.#state.taskStartedAt) || turn.tools[0]?.startedAt || 0;
+    const finishedAt = active
+      ? 0
+      : (isLast ? this.#state.taskFinishedAt : 0) ||
+        turn.tools.at(-1)?.finishedAt ||
+        0;
+    const runningTool = [...turn.tools]
+      .reverse()
+      .find(tool => tool.status === "running");
+    const runningPlanIndex = active
+      ? plan.findLastIndex(
+          entry =>
+            normalizePlanStatus(entry.status || entry.state) === "running"
+        )
+      : -1;
+    let activeKey = runningTool?.id || "";
+    if (!activeKey && runningPlanIndex >= 0) {
+      activeKey = `plan-${runningPlanIndex}`;
+    }
+    if (!activeKey && active) {
+      activeKey = "compose";
+    }
+    const trace = createElement(this.#document, "div", {
+      className: `devspace-ai-trace${collapsed ? " is-collapsed" : ""}${
+        active ? " is-active" : ""
+      }`,
+      attributes: active
+        ? {
+            "data-ai-trace-active": "true",
+            "data-ai-trace-start": String(startedAt || ""),
+          }
+        : {},
+    });
+    const toggle = createElement(this.#document, "button", {
+      className: "devspace-ai-trace-toggle",
+      attributes: {
+        type: "button",
+        "data-ai-trace-toggle": traceId,
+        "aria-expanded": String(!collapsed),
+        "aria-controls": `devspace-ai-trace-${traceId}`,
+      },
+      children: [
+        createElement(this.#document, "span", {
+          className: "devspace-ai-trace-title",
+          text: this.#traceTitle(active, startedAt, finishedAt, isLast),
+        }),
+        createElement(this.#document, "img", {
+          className: "devspace-ai-trace-chevron",
+          attributes: { src: ICONS.chevron, alt: "" },
+        }),
+      ],
+    });
+    const steps = createElement(this.#document, "div", {
+      className: "devspace-ai-trace-steps",
+      attributes: { id: `devspace-ai-trace-${traceId}` },
+    });
+    steps.hidden = collapsed;
+    for (const [planIndex, entry] of plan.entries()) {
+      steps.append(this.#tracePlanStep(entry, planIndex, activeKey));
+    }
+    for (const tool of turn.tools) {
+      steps.append(this.#traceToolStep(tool, activeKey));
+    }
+    if (active && !runningTool && runningPlanIndex < 0) {
+      const waiting = this.#state.status === "waiting";
+      steps.append(
+        this.#traceStep({
+          label: waiting ? "Waiting for approval" : "Writing the answer",
+          meta: waiting ? "Approval" : "Response",
+          status: "running",
+        })
+      );
+    }
+    if (!steps.children.length) {
+      return null;
+    }
+    trace.append(toggle, steps);
+    return trace;
+  }
+
+  #traceTitle(active, startedAt, finishedAt, isLast) {
+    const seconds = startedAt
+      ? Math.max(
+          0,
+          Math.round(
+            ((active ? Date.now() : finishedAt || startedAt) - startedAt) / 1000
+          )
+        )
+      : 0;
+    const elapsed = this.#formatElapsed(seconds);
+    if (active) {
+      if (this.#state.status === "waiting") {
+        return "Waiting for approval";
+      }
+      return elapsed ? `Working · ${elapsed}` : "Working";
+    }
+    if (isLast && (this.#state.error || /stop/i.test(this.#state.statusText))) {
+      return elapsed ? `Stopped after ${elapsed}` : "Stopped";
+    }
+    return elapsed ? `Worked for ${elapsed}` : "Worked";
+  }
+
+  #tracePlanStep(entry, index, activeKey) {
+    const key = `plan-${index}`;
+    const item = entry || {};
+    const status = normalizePlanStatus(
+      typeof item === "string" ? "" : item.status || item.state
+    );
+    const isActive = activeKey === key;
+    let display = status;
+    if (isActive) {
+      display = "running";
+    } else if (status === "running") {
+      display = "pending";
+    }
+    const label =
+      typeof item === "string"
+        ? item
+        : item.content || item.title || item.text || item.step || "Plan step";
+    return this.#traceStep({
+      label,
+      meta: "Plan",
+      status: display,
+    });
+  }
+
+  #traceToolStep(tool, activeKey) {
+    const isActive = activeKey === tool.id;
+    let status = tool.status || "running";
+    if (status === "running" && !isActive) {
+      status = "pending";
+    }
+    let error = "";
+    if (status === "failed") {
+      error = tool.summary || "";
+    } else if (status === "denied") {
+      error = "Denied by you";
+    }
+    return this.#traceStep({
+      label: traceLabel(tool),
+      status,
+      duration: this.#toolDuration(tool),
+      error,
+    });
+  }
+
+  #traceStep({
+    label,
+    meta = "",
+    status = "pending",
+    duration = "",
+    error = "",
+  }) {
+    const row = createElement(this.#document, "div", {
+      className: `devspace-ai-trace-step is-${status}`,
+    });
+    const icon = createElement(this.#document, "span", {
+      className: "devspace-ai-trace-status",
+    });
+    if (status === "running") {
+      icon.append(
+        createElement(this.#document, "span", {
+          className: "devspace-ai-trace-spinner",
+        })
+      );
+    } else if (status === "done") {
+      icon.append(
+        createElement(this.#document, "img", {
+          className: "devspace-ai-trace-icon",
+          attributes: { src: ICONS.check, alt: "" },
+        })
+      );
+    } else if (status === "failed" || status === "denied") {
+      icon.append(
+        createElement(this.#document, "img", {
+          className: "devspace-ai-trace-icon",
+          attributes: { src: ICONS.close, alt: "" },
+        })
+      );
+    } else {
+      icon.append(
+        createElement(this.#document, "span", {
+          className: "devspace-ai-trace-dot",
+        })
+      );
+    }
+    const copy = createElement(this.#document, "div", {
+      className: "devspace-ai-trace-copy",
+    });
+    copy.append(
+      createElement(this.#document, "span", {
+        className: "devspace-ai-trace-label",
+        text: label,
+      })
+    );
+    if (meta) {
+      copy.append(
+        createElement(this.#document, "span", {
+          className: "devspace-ai-trace-meta",
+          text: meta,
+        })
+      );
+    }
+    if (error) {
+      copy.append(
+        createElement(this.#document, "span", {
+          className: "devspace-ai-trace-error",
+          text: error,
+        })
+      );
+    }
+    row.append(icon, copy);
+    if (duration) {
+      row.append(
+        createElement(this.#document, "span", {
+          className: "devspace-ai-trace-duration",
+          text: duration,
+        })
+      );
+    }
+    return row;
+  }
+
+  #toolDuration(tool) {
+    if (!tool.startedAt || !tool.finishedAt) {
+      return "";
+    }
+    const duration = Math.max(0, tool.finishedAt - tool.startedAt);
+    if (duration < 1000) {
+      return `${duration}ms`;
+    }
+    return `${(duration / 1000).toFixed(1)}s`;
   }
 
   #renderRichText(container, text) {
@@ -1085,46 +1832,6 @@ export class DevSpaceAIPanel {
     if (last < value.length) {
       container.append(this.#document.createTextNode(value.slice(last)));
     }
-  }
-
-  #toolChip(tool) {
-    const status = tool.status || "running";
-    const chip = createElement(this.#document, "div", {
-      className: `devspace-ai-tool-chip is-${status}`,
-      children: [
-        createElement(this.#document, "span", {
-          className: "devspace-ai-tool-dot",
-        }),
-        createElement(this.#document, "strong", {
-          text: toolLabel(tool.name),
-        }),
-      ],
-    });
-    const summary = toolSummary(tool.name, tool.input);
-    if (summary) {
-      chip.append(
-        createElement(this.#document, "span", {
-          className: "devspace-ai-tool-summary",
-          text: summary,
-        })
-      );
-    }
-    if (status === "failed" || status === "denied") {
-      chip.append(
-        createElement(this.#document, "span", {
-          className: "devspace-ai-tool-state",
-          text: status === "denied" ? "Denied" : "Failed",
-        })
-      );
-    } else if (status === "done") {
-      chip.append(
-        createElement(this.#document, "span", {
-          className: "devspace-ai-tool-state",
-          text: "Done",
-        })
-      );
-    }
-    return chip;
   }
 
   #renderEmpty() {
@@ -1187,9 +1894,11 @@ export class DevSpaceAIPanel {
     const send = this.#root?.querySelector('[data-ai-action="send"]');
     const stop = this.#root?.querySelector('[data-ai-action="stop"]');
     const input = this.#root?.querySelector("#devspace-ai-input");
+    const engine = this.#root?.querySelector("#devspace-ai-engine-select");
+    const model = this.#root?.querySelector("#devspace-ai-model");
     if (send) {
       send.hidden = this.#state.busy;
-      send.disabled = this.#state.busy;
+      send.disabled = this.#state.busy || !input?.value.trim();
     }
     if (stop) {
       stop.hidden = !this.#state.busy;
@@ -1198,7 +1907,15 @@ export class DevSpaceAIPanel {
       input.disabled = this.#state.busy;
       input.placeholder = this.#state.busy
         ? "The agent is working…"
-        : "Ask about this page or tell the agent what to do…";
+        : "Message the agent…";
+    }
+    if (engine) {
+      engine.disabled = this.#state.busy;
+      engine.title = engine.options[engine.selectedIndex]?.textContent || "";
+    }
+    if (model) {
+      model.disabled = this.#state.busy;
+      model.title = model.value;
     }
   }
 
@@ -1241,6 +1958,7 @@ export class DevSpaceAIPanel {
         : destination;
     this.#state.status = "waiting";
     this.#state.busy = true;
+    this.#ensureTimer();
     this.#renderStatus();
     this.#renderComposer();
   }
@@ -1273,7 +1991,7 @@ export class DevSpaceAIPanel {
                 text: entry.engineLabel || entry.engine || "Engine",
               }),
               createElement(this.#document, "small", {
-                text: `${time} · ${status}`,
+                text: `${time} · ${capitalize(status)}`,
               }),
             ],
           }),
@@ -1284,8 +2002,7 @@ export class DevSpaceAIPanel {
             className: "devspace-ai-history-actions",
             children: [
               createElement(this.#document, "button", {
-                className:
-                  "devspace-ai-button devspace-ai-button-small devspace-ai-button-primary",
+                className: "devspace-ai-button devspace-ai-button-small",
                 text: "Resume",
                 attributes: { "data-ai-resume": entry.id },
               }),
@@ -1340,9 +2057,12 @@ export class DevSpaceAIPanel {
     list.replaceChildren();
     empty.hidden = !!this.#state.plan.length;
     for (const entry of this.#state.plan) {
-      const status = entry.status || entry.state || "pending";
+      const item = entry || {};
+      const status = item.status || item.state || "pending";
       const text =
-        entry.content || entry.title || entry.text || entry.step || "Plan step";
+        typeof item === "string"
+          ? item
+          : item.content || item.title || item.text || item.step || "Plan step";
       const row = createElement(this.#document, "div", {
         className: `devspace-ai-plan-row is-${status}`,
         children: [
@@ -1354,7 +2074,7 @@ export class DevSpaceAIPanel {
             text,
           }),
           createElement(this.#document, "small", {
-            text: status,
+            text: statusLabel(status),
           }),
         ],
       });
@@ -1405,7 +2125,7 @@ export class DevSpaceAIPanel {
           }),
           createElement(this.#document, "span", {
             className: "devspace-ai-audit-decision",
-            text: entry.decision || "auto",
+            text: decisionLabel(entry.decision),
           }),
           createElement(this.#document, "small", {
             className: "devspace-ai-audit-duration",
@@ -1506,8 +2226,8 @@ export class DevSpaceAIPanel {
       ["Engine", engine?.label || this.#state.engine],
       ["Auth", engine?.authMethod || "—"],
       ["Engine status", engineStatus],
-      ["Approval mode", this.#state.mode],
-      ["Harness", this.#state.harness],
+      ["Approval mode", modeLabel(this.#state.mode)],
+      ["Harness", capitalize(this.#state.harness)],
       ["Data folder", health?.dataDir || "Profile/devspace/ai"],
     ];
     list.replaceChildren();
@@ -1521,22 +2241,6 @@ export class DevSpaceAIPanel {
       });
       list.append(row);
     }
-    const actions = createElement(this.#document, "div", {
-      className: "devspace-ai-context-actions",
-    });
-    actions.append(
-      createElement(this.#document, "button", {
-        className: "devspace-ai-button",
-        text: "Open data folder",
-        attributes: { "data-ai-action": "open-data-folder" },
-      }),
-      createElement(this.#document, "button", {
-        className: "devspace-ai-button",
-        text: "Clear task",
-        attributes: { "data-ai-action": "clear-task" },
-      })
-    );
-    list.append(actions);
     if (engine?.hint && providerStatus(engine) !== "Ready") {
       list.append(
         createElement(this.#document, "p", {

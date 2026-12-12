@@ -181,7 +181,7 @@ Updated: 2026-12-12
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 33/33 subtests, 0 failures (headless), including the AI surface mount check |
+| Browser mochitests | Passed: `zen/tests/devspace` 40/40 subtests, 0 failures (headless), including the expanded AI surface checks |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -252,9 +252,14 @@ No external action is claimed as completed in this document.
 - [x] Snapshot traversal of open shadow DOM and same-origin iframes, with stable
       refs across those trees.
 - [x] Viewport, full-page (tiled and capped), and element screenshots.
-- [x] Right-side AI panel with Chat, Activity/Plan, Context, History, Audit,
-      approvals, stop, engine picker, model picker, approval-mode picker, and
-      resizable width.
+- [x] Right-side AI panel with a clean chat surface, inline execution trace,
+      context strip, header menu, approvals, stop, compact provider/model/mode
+      dropdowns, and resizable width.
+- [x] Ongoing-work UI: collapsible trace, active-step ring and shimmer, live
+      elapsed timer, token streaming, skeleton placeholders, and reduced-motion
+      support.
+- [x] Secondary views (Plan & activity, Context, History, Audit) moved into a
+      header menu with sheet navigation and back/Escape handling.
 - [x] Local harness process with loopback HTTP + SSE and a per-launch token.
 - [x] Claude Code engine using the existing local CLI login and strict MCP tool
       allowlist; provider errors surfaced with a billing/plan hint.
@@ -286,7 +291,9 @@ No external action is claimed as completed in this document.
       the Gemini auth failure path and ACP permission handling.
 - [x] Documentation: `DEVSPACE_AI.md`; evidence screenshots
       `devspace-ai-empty.png`, `devspace-ai-task.png`,
-      `devspace-ai-approval.png`, `devspace-ai-approved.png`,
+      `devspace-ai-working.png`, `devspace-ai-approval.png`,
+      `devspace-ai-approved.png`, `devspace-ai-menu.png`,
+      `devspace-ai-context.png`, `devspace-ai-light.png`,
       `devspace-ai-codex.png`, `devspace-ai-antigravity.png`,
       `devspace-ai-providers.png`, `devspace-ai-history.png`, and
       `devspace-ai-audit.png`.
