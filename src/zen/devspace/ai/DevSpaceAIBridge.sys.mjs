@@ -180,6 +180,11 @@ export class DevSpaceAIBridge {
     return { ...result, tabId: this.#tabId(tab) };
   }
 
+  async describe({ ref }) {
+    const tab = this.#targetTab();
+    return this.#query(tab, "DevSpace:Describe", { ref });
+  }
+
   async click({ ref }) {
     const tab = this.#targetTab();
     const result = await this.#query(tab, "DevSpace:Click", { ref });
@@ -437,6 +442,8 @@ export class DevSpaceAIBridge {
         return this.snapshot(params);
       case "pageInfo":
         return this.pageInfo();
+      case "describe":
+        return this.describe(params);
       case "screenshot":
         return this.screenshot();
       case "tabs":

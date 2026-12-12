@@ -416,7 +416,7 @@ function actionReason(name, args) {
     case "browser_type":
       return "Type into a form field.";
     case "browser_select":
-      return "Change a select control.";
+      return `Change a select control to "${args.value}".`;
     case "devspace_open_resource":
       return "Open a saved DEVSPACE resource in a new tab.";
     case "devspace_save_snapshot":
@@ -426,13 +426,22 @@ function actionReason(name, args) {
   }
 }
 
-function requestApproval({ tool, args }) {
+async function requestApproval({ tool, args }) {
   if (!clients.size) {
-    return Promise.reject(
-      new Error(
-        "No DEVSPACE AI panel is open to approve this action. Open the AI panel and try again."
-      )
+    throw new Error(
+      "No DEVSPACE AI panel is open to approve this action. Open the AI panel and try again."
     );
+  }
+  let element = null;
+  if (
+    ["browser_click", "browser_type", "browser_select"].includes(tool) &&
+    args.ref
+  ) {
+    try {
+      element = await browserRequest("describe", { ref: args.ref }, 15000);
+    } catch {
+      element = null;
+    }
   }
   const id = randomUUID();
   return new Promise((resolve, reject) => {
@@ -446,6 +455,7 @@ function requestApproval({ tool, args }) {
       taskId: currentTask?.id,
       tool,
       args: redactArgs(tool, args),
+      element,
       reason: actionReason(tool, args),
       target: currentTask
         ? {

@@ -943,8 +943,13 @@ export class DevSpaceAIPanel {
     if (!approval) {
       return;
     }
-    card.querySelector("#devspace-ai-approval-reason").textContent =
+    const reason =
       approval.reason || "The agent wants to perform a browser action.";
+    const elementText = approval.element?.text
+      ? ` Element: <${approval.element.tag}> ${approval.element.text}`
+      : "";
+    card.querySelector("#devspace-ai-approval-reason").textContent =
+      `${reason}${elementText}`;
     const target = approval.target;
     const navigation =
       approval.tool === "browser_navigate" ||
@@ -1027,6 +1032,14 @@ export class DevSpaceAIPanel {
     const health = this.#state.health;
     const engines = health?.engines ?? {};
     const engine = engines[this.#state.engine];
+    let engineStatus = engine?.error || "Not ready";
+    if (!engine?.error) {
+      if (engine?.id === "local") {
+        engineStatus = "Ready";
+      } else if (engine?.signedIn) {
+        engineStatus = "Signed in";
+      }
+    }
     const rows = [
       ["Project", context?.projectName || "No project"],
       ["Active tab", context?.tabTitle || "No active tab"],
@@ -1034,10 +1047,7 @@ export class DevSpaceAIPanel {
       ["Identity", context?.identityName || "Browser default"],
       ["Agent scope", context?.tabId ? "Current tab only" : "No tab"],
       ["Engine", engine?.label || this.#state.engine],
-      [
-        "Engine status",
-        engine?.error || (engine?.signedIn ? "Signed in" : "Not ready"),
-      ],
+      ["Engine status", engineStatus],
       ["Approval mode", this.#state.mode],
       ["Harness", this.#state.harness],
       ["Data folder", health?.dataDir || "Profile/devspace/ai"],

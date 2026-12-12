@@ -45,6 +45,8 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
         return this.#scroll(message.data);
       case "DevSpace:PageInfo":
         return this.#pageInfo();
+      case "DevSpace:Describe":
+        return this.#describe(message.data);
       default:
         throw new Error(`Unknown DEVSPACE agent message: ${message.name}`);
     }
@@ -213,6 +215,20 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
       y: Math.round(rect.top),
       width: Math.round(rect.width),
       height: Math.round(rect.height),
+    };
+  }
+
+  #describe({ ref }) {
+    const element = this.#resolve(ref);
+    return {
+      tag: element.tagName.toLowerCase(),
+      text: this.#textOf(element, this.#isSensitive(element)),
+      label: collapse(
+        element.labels?.[0]?.innerText ||
+          element.getAttribute("aria-label") ||
+          ""
+      ).slice(0, 120),
+      href: element.tagName === "A" ? String(element.href || "") : "",
     };
   }
 

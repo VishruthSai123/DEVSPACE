@@ -143,6 +143,9 @@ Explicitly not available:
 - The panel and the harness communicate over loopback HTTP and a stdio JSON
   bridge. No CDP endpoint or public debugging port is used.
 - Browser actions are approval-gated by default.
+- Click, type, and select approvals resolve the target element and show its
+  tag and text. Sensitive fields are redacted before the approval card is
+  rendered.
 - Password and payment-like fields are redacted from snapshots.
 - Typed text is not written to the audit log.
 - Page text is treated as untrusted. The system prompt tells the agent to
