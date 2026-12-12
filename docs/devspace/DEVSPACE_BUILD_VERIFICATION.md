@@ -146,7 +146,8 @@ The AI panel and local harness were exercised in the built preview:
   content area. When the dashboard was visible it started below the 78 px top
   bar; on a live page it overlaid the page from the content top.
 - The local harness started from the browser, reported `Local harness running`,
-  and exposed Claude Code plus a local tool-calling model through `/health`.
+  and exposed Claude Code, OpenAI Codex, Google Antigravity, Google Gemini,
+  custom ACP, and a local tool-calling model through `/health`.
 - A local tool-calling loop executed a real `browser_snapshot` through the
   Firefox actor and rendered the tool result and completion in the panel.
 - A local `browser_navigate` action produced an approval card. `Allow once`
@@ -157,6 +158,17 @@ The AI panel and local harness were exercised in the built preview:
 - Claude Code stream-json events were parsed; the account's real
   `Credit balance is too low` response was shown once with a provider-plan
   hint. No provider balance is claimed or fabricated.
+- OpenAI Codex ran a real task with the account's ChatGPT login: `codex exec
+  --json`, a temporary `CODEX_HOME` auth hardlink, MCP browser tools, and a
+  final answer containing the page title and first link.
+- Google Antigravity ran a real `agy acp` task with the account's Google plan:
+  ACP `session/new` MCP server registration, streamed assistant updates,
+  permission handling, filtered internal file calls, real browser tool calls,
+  and a final answer.
+- Google Gemini `gemini --acp` was detected; its real missing-key/Code Assist
+  error path was shown with setup guidance. No key is stored by DEVSPACE.
+- ACP `initialize`, `session/new`, `session/prompt`, `session/update`, and
+  `session/request_permission` were exercised against a test ACP agent.
 - The MCP server completed `initialize` and `tools/list`.
 - Audit records and settings were written under
   `<profile>/devspace/ai/`.
@@ -167,10 +179,15 @@ Evidence:
 - `docs/devspace/assets/devspace-ai-task.png`
 - `docs/devspace/assets/devspace-ai-approval.png`
 - `docs/devspace/assets/devspace-ai-approved.png`
+- `docs/devspace/assets/devspace-ai-codex.png`
+- `docs/devspace/assets/devspace-ai-antigravity.png`
+- `docs/devspace/assets/devspace-ai-providers.png`
 
 The AI build remains a local verification build. It requires Node.js 20+ for
-the harness, is not a signed installer, and does not include Codex browser
-tools or native file-dialog automation.
+the harness, is not a signed installer, and does not include native
+file-dialog automation. Codex, Antigravity, and Gemini depend on their official
+CLIs and the user's own account sign-in; Gemini additionally needs a Code Assist
+license or an optional AI Studio key from the environment.
 
 ## Not verified
 

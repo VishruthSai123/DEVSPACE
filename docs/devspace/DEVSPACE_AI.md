@@ -15,14 +15,20 @@ The working vertical slice covers:
   scrolling, navigation, tabs, screenshots, project/resource access, and
   snapshots.
 - Claude Code through the user's existing CLI login.
+- OpenAI Codex through the user's ChatGPT plan and `codex login`.
+- Google Antigravity through the user's Google account and `agy acp`.
+- Google Gemini through Gemini Code Assist or an optional AI Studio
+  `GEMINI_API_KEY` already present in the user's environment.
+- Any additional ACP agent configured in `acp-engines.json`.
 - Local tool-calling models through Ollama.
 - Approval-gated actions, read-only mode, auto mode, audit logging, and
   provider-error reporting.
 - A stdio MCP server for external MCP-capable agents.
 
-The engine layer is deliberately limited to official local CLIs. DEVSPACE never
-asks for an API key, never reads provider cookies, and never stores provider
-credentials.
+The default engines use official local CLIs and existing logins. The optional
+Google Gemini provider can read `GEMINI_API_KEY` from the user's environment for
+AI Studio; DEVSPACE never stores it, never asks for it in the UI, and never
+reads provider cookies. No DEVSPACE AI account or paid inference is included.
 
 ## Architecture
 
@@ -35,8 +41,12 @@ DEVSPACE chrome
         local HTTP + SSE      loopback, per-launch bearer token
         stdio JSON bridge     browser requests and responses
         Claude Code CLI       existing login/subscription
+        Codex CLI             existing ChatGPT plan
+        Antigravity CLI       ACP over stdio, Google account
+        Gemini CLI            ACP over stdio, Code Assist/AI Studio
+        Custom ACP agent      configured command, ACP over stdio
         Ollama                local tool-calling model
-        MCP stdio server      external agents
+        MCP stdio server      browser tools for every engine
 ```
 
 ### Why not Browser Harness or Browser Use directly?
@@ -94,11 +104,83 @@ source code from either project is vendored. See the licensing notes below.
 - No network calls leave the computer.
 - Tool-calling quality depends on the installed model.
 
-### Codex
+### OpenAI Codex
 
-Codex is detected but not enabled for browser tools in this build. Its MCP and
-approval behavior has not been validated against the local CLI. The UI shows it
-as not ready rather than offering a broken engine.
+- Detected from the local `codex` CLI.
+- Uses the existing ChatGPT plan login (`codex login status`).
+- Runs `codex exec --json` with a temporary `CODEX_HOME` containing a hardlink
+  to the official CLI's `auth.json`. DEVSPACE does not read or copy the auth
+  file; Codex reads it as the official CLI.
+- A generated `config.toml` adds the DEVSPACE MCP server with
+  `default_tools_approval_mode = "approve"`. Browser actions still go through
+  the DEVSPACE approval broker.
+- Runs with `--sandbox read-only`, `--ephemeral`, and `--skip-git-repo-check`.
+- Parses `mcp_tool_call`, `command_execution`, `agent_message`, and
+  `turn.completed` JSONL events.
+
+### Google Antigravity
+
+- Detected from the official Antigravity CLI (`agy`).
+- Uses `agy acp`, the Agent Client Protocol stdio server.
+- Uses the Google account and Antigravity plan already cached by `agy`.
+- Passes the DEVSPACE MCP server in ACP `session/new` `mcpServers`.
+- Streams `agent_message_chunk` updates and handles
+  `session/request_permission`.
+- MCP tool permissions are auto-approved at the ACP layer; the actual browser
+  action approval remains enforced by the DEVSPACE harness.
+- Antigravity's internal MCP cache file reads are filtered out of the visible
+  transcript.
+- Personal Google AI Pro/Ultra accounts should use Antigravity rather than
+  Gemini CLI.
+
+### Google Gemini
+
+- Detected from the official Gemini CLI (`gemini`).
+- Uses `gemini --acp` with the same ACP client.
+- Works with a Gemini Code Assist license, or with an AI Studio
+  `GEMINI_API_KEY` already present in the environment. The key is passed only to
+  the Gemini CLI process and is never stored by DEVSPACE.
+- Personal Google AI Pro/Ultra accounts should use Antigravity; Gemini CLI is
+  for Code Assist licenses and paid/optional API-key access in 2026.
+- The provider shows “Sign in” until a key or Code Assist environment is
+  configured.
+
+### Custom ACP agents
+
+Add any ACP-speaking CLI to `<profile>/devspace/ai/acp-engines.json`:
+
+```json
+{
+  "engines": [
+    {
+      "id": "my-agent",
+      "label": "My Agent",
+      "command": "C:\\path\\to\\agent.exe",
+      "args": ["acp"],
+      "env": {},
+      "version": "1.0"
+    }
+  ]
+}
+```
+
+The harness passes the DEVSPACE browser tools through ACP `session/new`
+`mcpServers`. Sign in with the agent's own CLI; DEVSPACE does not provide
+credentials. Custom engines appear as `acp:<id>` in the provider picker.
+
+### Provider setup matrix
+
+| Provider | Install | Sign in / plan | Tool path |
+| --- | --- | --- | --- |
+| Claude Code | Existing `claude` CLI | `claude` / Claude plan or credits | Native + MCP |
+| OpenAI Codex | `npm install -g @openai/codex` | `codex login` / ChatGPT plan | `codex exec --json` + MCP |
+| Google Antigravity | `agy` official installer | `agy` or `agy acp --login` / Google AI Pro, Ultra, or personal Antigravity access | `agy acp` + MCP |
+| Google Gemini | `npm install -g @google/gemini-cli` | Gemini Code Assist license, or optional `GEMINI_API_KEY` from AI Studio | `gemini --acp` + MCP |
+| Custom ACP | Any ACP-speaking CLI | That agent's own login | ACP `session/new` `mcpServers` |
+| Local model | Ollama | None | Local tool-calling loop |
+
+The provider picker shows installed/not-installed and signed-in/sign-in states.
+The Context tab lists every provider with its setup hint.
 
 ## Browser tools
 
@@ -159,17 +241,21 @@ Explicitly not available:
 ```text
 <profile>/devspace/ai/
   settings.json        engine, approval mode, panel width
+  acp-engines.json     optional custom ACP command definitions
   tasks.ndjson         redacted audit events
   workspaces/
     <task-id>/         per-task working directory
 ```
 
-Provider credentials, cookies, and tokens are never stored here.
+Temporary Codex `CODEX_HOME` directories and their auth hardlinks are removed
+after each Codex task. Provider credentials, cookies, and tokens are never
+stored here.
 
 ## Validation
 
 The implementation was exercised in the built browser with the real browser
-bridge, a local tool-calling model loop, and the user's real Claude Code login.
+bridge, the user's real Claude Code login, the user's real ChatGPT/Codex plan,
+the user's real Google Antigravity account, and a local tool-calling model loop.
 
 Evidence:
 
@@ -177,11 +263,15 @@ Evidence:
 - `docs/devspace/assets/devspace-ai-task.png`
 - `docs/devspace/assets/devspace-ai-approval.png`
 - `docs/devspace/assets/devspace-ai-approved.png`
+- `docs/devspace/assets/devspace-ai-codex.png`
+- `docs/devspace/assets/devspace-ai-antigravity.png`
+- `docs/devspace/assets/devspace-ai-providers.png`
 
 Validated flows:
 
 - Panel mount, open, close, responsive bounds, and live-page overlay.
-- Engine detection for Claude Code and Ollama.
+- Provider detection for Claude Code, OpenAI Codex, Google Antigravity,
+  Google Gemini, custom ACP, and Ollama.
 - Real DOM snapshot, click/type/navigation plumbing through the actor.
 - Real navigation to `https://example.com/` through the browser bridge.
 - Approval card, allow-once execution, and completion.
@@ -189,6 +279,15 @@ Validated flows:
 - Read-only mode rejecting an action.
 - Local tool-calling loop with a real browser tool result.
 - Claude Code stream-json parsing and real provider-error reporting.
+- OpenAI Codex `exec --json` with the ChatGPT plan, a temporary CODEX_HOME,
+  real MCP browser tool calls, and a real final answer.
+- Google Antigravity `agy acp` with ACP `session/new` MCP servers, streamed
+  assistant updates, MCP permission handling, filtered internal file calls, and
+  a real final answer.
+- Google Gemini `gemini --acp` detection and the real “API key missing or not
+  configured” error path with the setup hint.
+- ACP `initialize`, `session/new`, `session/prompt`, `session/update`, and
+  `session/request_permission` against a test agent.
 - MCP `initialize` and `tools/list` handshake.
 - Settings and audit persistence.
 
@@ -197,14 +296,22 @@ Automated checks:
 - `npm run typecheck`
 - `npm run test:devspace` (15/15)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest includes the AI surface mount check
+- Browser mochitest 33/33, including the AI surface mount check
 
 ## Known limitations
 
 - Claude Code tasks require provider credits or a plan that covers the CLI.
   This account currently reports `Credit balance is too low`; the UI shows the
   provider message and a hint instead of hiding it.
-- Codex browser tools are not enabled.
+- OpenAI Codex runs in a read-only sandbox. Its built-in shell can read
+  workspace files; browser actions still require DEVSPACE approval.
+- Google Antigravity and Google Gemini require sign-in with their own CLIs
+  outside DEVSPACE. Personal Google AI Pro/Ultra plans should use Antigravity;
+  Gemini CLI requires Code Assist or an optional AI Studio key.
+- `GEMINI_API_KEY` is an explicit optional AI Studio path. DEVSPACE reads it
+  from the environment only, passes it to the Gemini CLI, and never stores it.
+- Custom ACP agents bring their own tools and permission behavior; DEVSPACE
+  only supplies the browser-tool MCP server and approval broker.
 - Local models must support tool calling.
 - Snapshots cover the top frame only; open shadow DOM and cross-origin iframes
   are not traversed.
@@ -221,7 +328,8 @@ Automated checks:
 
 1. Bundle the harness as a signed helper (or embed a small Rust helper) and
    remove the external Node requirement.
-2. Validate and enable Codex, ACP, and additional local engines.
+2. Add more provider presets (GitHub Copilot, Cursor, Qwen, OpenCode) and
+   validate them against their real ACP/native interfaces.
 3. Add per-domain allowlists and remembered approvals.
 4. Add a WebDriver BiDi fallback for native file dialogs and edge-case frames.
 5. Add a prompt-injection test corpus and secret-redaction regression tests.

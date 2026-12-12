@@ -23,6 +23,59 @@ export class DevSpaceAIController {
   #busy = false;
   #activeTaskId = null;
   #destroyed = false;
+  #eventHandlers = {
+    context: event => {
+      this.#activeTaskId = event.taskId ?? null;
+    },
+    status: event => this.#handleStatusEvent(event),
+    assistant: event =>
+      this.#panel?.addMessage({ role: "assistant", text: event.text }),
+    assistant_delta: event => this.#panel?.appendAssistantDelta(event.text),
+    tool: event =>
+      this.#panel?.addTool({
+        id: event.id,
+        name: event.name,
+        input: event.input,
+      }),
+    tool_result: event =>
+      this.#panel?.updateTool(event.id, {
+        status: event.ok ? "done" : "failed",
+        summary: event.summary,
+      }),
+    approval: event => {
+      if (!this.#busy) {
+        return;
+      }
+      this.#panel?.addApproval(event);
+      this.#panel?.open();
+      this.#panel?.setStatus("waiting", "Waiting for approval");
+    },
+    approval_resolved: event => this.#panel?.resolveApproval(event.id),
+    error: event => {
+      this.#busy = false;
+      this.#panel?.finishAssistantStream();
+      this.#panel?.setBusy(false);
+      this.#panel?.setStatus("idle", "Needs attention");
+      this.#panel?.addError(event.message, event.hint);
+    },
+    done: event => {
+      this.#busy = false;
+      this.#panel?.finishAssistantStream();
+      this.#panel?.setBusy(false);
+      this.#panel?.setStatus("idle", "Ready");
+      this.#panel?.addDone(event);
+      this.refreshHealth();
+    },
+    task_finished: () => {
+      this.#activeTaskId = null;
+      this.#busy = false;
+      this.#bridge?.setTaskTab(null);
+      this.#panel?.finishAssistantStream();
+      this.#panel?.setBusy(false);
+      this.#panel?.setStatus("idle", "Ready");
+      this.refreshHealth();
+    },
+  };
 
   constructor(window, host) {
     this.#window = window;
@@ -285,64 +338,7 @@ export class DevSpaceAIController {
     ) {
       return;
     }
-    switch (event.type) {
-      case "context":
-        this.#activeTaskId = event.taskId ?? null;
-        break;
-      case "status":
-        this.#handleStatusEvent(event);
-        break;
-      case "assistant":
-        this.#panel?.addMessage({ role: "assistant", text: event.text });
-        break;
-      case "tool":
-        this.#panel?.addTool({
-          id: event.id,
-          name: event.name,
-          input: event.input,
-        });
-        break;
-      case "tool_result":
-        this.#panel?.updateTool(event.id, {
-          status: event.ok ? "done" : "failed",
-          summary: event.summary,
-        });
-        break;
-      case "approval":
-        if (!this.#busy) {
-          break;
-        }
-        this.#panel?.addApproval(event);
-        this.#panel?.open();
-        this.#panel?.setStatus("waiting", "Waiting for approval");
-        break;
-      case "approval_resolved":
-        this.#panel?.resolveApproval(event.id);
-        break;
-      case "error":
-        this.#busy = false;
-        this.#panel?.setBusy(false);
-        this.#panel?.setStatus("idle", "Needs attention");
-        this.#panel?.addError(event.message, event.hint);
-        break;
-      case "done":
-        this.#busy = false;
-        this.#panel?.setBusy(false);
-        this.#panel?.setStatus("idle", "Ready");
-        this.#panel?.addDone(event);
-        this.refreshHealth();
-        break;
-      case "task_finished":
-        this.#activeTaskId = null;
-        this.#busy = false;
-        this.#bridge?.setTaskTab(null);
-        this.#panel?.setBusy(false);
-        this.#panel?.setStatus("idle", "Ready");
-        this.refreshHealth();
-        break;
-      default:
-        break;
-    }
+    this.#eventHandlers[event.type]?.(event);
   }
 
   #handleStatusEvent(event) {

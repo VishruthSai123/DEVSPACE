@@ -6,13 +6,15 @@
 /* eslint-disable no-shadow */
 /* global process, Buffer */
 
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import {
   appendFileSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -162,15 +164,29 @@ function handleBrowserResponse(message) {
   }
 }
 
+function preferExecutable(path) {
+  if (!path) {
+    return null;
+  }
+  if (process.platform === "win32" && !/\.(exe|cmd|bat|ps1)$/i.test(path)) {
+    for (const extension of [".exe", ".cmd", ".bat"]) {
+      if (existsSync(path + extension)) {
+        return path + extension;
+      }
+    }
+  }
+  return path;
+}
+
 function findExecutable(name, candidates = []) {
   const envName = `${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_PATH`;
   const fromEnv = process.env[envName];
   if (fromEnv && existsSync(fromEnv)) {
-    return fromEnv;
+    return preferExecutable(fromEnv);
   }
   for (const candidate of candidates) {
     if (candidate && existsSync(candidate)) {
-      return candidate;
+      return preferExecutable(candidate);
     }
   }
   try {
@@ -184,17 +200,55 @@ function findExecutable(name, candidates = []) {
       windowsHide: true,
       stdio: ["ignore", "pipe", "ignore"],
     });
-    const first = output
+    const found = output
       .split(/\r?\n/)
       .map(line => line.trim())
-      .find(Boolean);
-    if (first && existsSync(first)) {
-      return first;
-    }
+      .filter(path => path && existsSync(path));
+    const preferred =
+      found.find(path => /\.exe$/i.test(path)) ||
+      found.find(path => /\.(cmd|bat)$/i.test(path)) ||
+      found[0];
+    return preferExecutable(preferred);
   } catch {
     // Not on PATH.
   }
   return null;
+}
+
+function runCommand(path, args, options = {}) {
+  const { timeout = 10000, env = process.env } = options;
+  const shell = process.platform === "win32" && /\.(cmd|bat)$/i.test(path);
+  const result = spawnSync(path, args, {
+    encoding: "utf8",
+    timeout,
+    windowsHide: true,
+    env,
+    shell,
+  });
+  if (result.error) {
+    throw result.error;
+  }
+  const output = `${result.stdout || ""}${result.stderr || ""}`.trim();
+  if (result.status !== 0) {
+    const error = new Error(
+      output || `${path} exited with code ${result.status}.`
+    );
+    error.status = result.status;
+    error.output = output;
+    throw error;
+  }
+  return output;
+}
+
+function spawnCommand(path, args, options = {}) {
+  if (process.platform === "win32" && /\.(cmd|bat)$/i.test(path)) {
+    return spawn(path, args, { ...options, shell: true });
+  }
+  return spawn(path, args, options);
+}
+
+function tomlString(value) {
+  return JSON.stringify(String(value));
 }
 
 function detectClaude() {
@@ -236,12 +290,13 @@ function detectClaude() {
   }
   let auth = null;
   try {
+    const output = runCommand(path, ["auth", "status"], {
+      timeout: 15000,
+    });
+    const start = output.indexOf("{");
+    const end = output.lastIndexOf("}");
     auth = JSON.parse(
-      execFileSync(path, ["auth", "status"], {
-        encoding: "utf8",
-        timeout: 10000,
-        windowsHide: true,
-      })
+      start >= 0 && end > start ? output.slice(start, end + 1) : output
     );
   } catch (error) {
     auth = { loggedIn: false, error: error.message };
@@ -273,35 +328,242 @@ function detectCodex() {
   if (!path) {
     return {
       id: "codex",
-      label: "Codex",
+      label: "OpenAI Codex",
+      kind: "codex",
       installed: false,
       signedIn: false,
-      browserTools: false,
+      browserTools: true,
+      authMethod: "ChatGPT plan",
       error: "Codex CLI is not installed.",
-      hint: "Codex browser tools are not enabled in this build.",
+      hint: "Install Codex CLI, then run `codex login` and choose Sign in with ChatGPT.",
     };
   }
   let version = "";
   try {
-    version = execFileSync(path, ["--version"], {
-      encoding: "utf8",
-      timeout: 10000,
-      windowsHide: true,
+    const output = runCommand(path, ["--version"]);
+    version = (
+      output
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .find(line => /codex-cli/i.test(line)) || output
+    )
+      .trim()
+      .replace(/^codex-cli\s+/i, "");
+  } catch (error) {
+    return {
+      id: "codex",
+      label: "OpenAI Codex",
+      kind: "codex",
+      installed: true,
+      signedIn: false,
+      browserTools: true,
+      authMethod: "ChatGPT plan",
+      path,
+      error: `Codex CLI could not start: ${error.message}`,
+      hint: "Run `codex login` in a terminal and choose Sign in with ChatGPT.",
+    };
+  }
+  let authMethod = "ChatGPT plan";
+  let signedIn = false;
+  let authError = null;
+  try {
+    const status = runCommand(path, ["login", "status"], {
+      timeout: 15000,
     }).trim();
-  } catch {
-    version = "";
+    signedIn = /logged in/i.test(status);
+    if (signedIn) {
+      authMethod = status;
+    } else {
+      authError = status || "Codex CLI is not signed in.";
+    }
+  } catch (error) {
+    authError = error.message;
   }
   return {
     id: "codex",
-    label: "Codex",
+    label: "OpenAI Codex",
+    kind: "codex",
     installed: true,
-    signedIn: false,
-    browserTools: false,
+    signedIn,
+    browserTools: true,
     version,
     path,
-    error: "Codex browser tools are not enabled in this build.",
-    hint: "Use Claude Code for browser actions, or a local tool-calling model.",
+    authMethod,
+    error: signedIn
+      ? null
+      : authError || "Sign in to Codex CLI in a terminal first.",
+    hint: signedIn
+      ? null
+      : "Run `codex login` and choose Sign in with ChatGPT. No API key is required.",
   };
+}
+
+const ACP_PRESETS = [
+  {
+    id: "antigravity",
+    label: "Google Antigravity",
+    command: "agy",
+    args: ["acp"],
+    candidates: [
+      join(process.env.LOCALAPPDATA || "", "agy", "bin", "agy.exe"),
+      join(process.env.LOCALAPPDATA || "", "agy", "bin", "agy.cmd"),
+      join(homedir(), ".local", "bin", "agy"),
+      join(homedir(), ".local", "bin", "agy.exe"),
+    ],
+    authMethod: "Google account / Antigravity plan",
+    hint: "Install Antigravity CLI (`agy`) and sign in with `agy` or `agy acp --login`. Personal Google AI Pro/Ultra plans use Antigravity.",
+    envAllow: [],
+  },
+  {
+    id: "gemini",
+    label: "Google Gemini",
+    command: "gemini",
+    args: ["--acp"],
+    candidates: [
+      join(process.env.APPDATA || "", "npm", "gemini.cmd"),
+      join(process.env.LOCALAPPDATA || "", "Programs", "gemini", "gemini.exe"),
+    ],
+    authMethod: "Gemini Code Assist / AI Studio",
+    hint: "Sign in with Gemini CLI, or set GEMINI_API_KEY for Google AI Studio. DEVSPACE never stores the key. Personal Google AI Pro/Ultra plans should use Antigravity.",
+    envAllow: [
+      "GEMINI_API_KEY",
+      "GOOGLE_CLOUD_PROJECT",
+      "GOOGLE_CLOUD_PROJECT_ID",
+      "GOOGLE_CLOUD_LOCATION",
+      "GOOGLE_GENAI_USE_VERTEXAI",
+      "GOOGLE_APPLICATION_CREDENTIALS",
+    ],
+  },
+];
+
+function detectAcpPreset(preset) {
+  const path = findExecutable(preset.command, preset.candidates);
+  if (!path) {
+    return {
+      id: preset.id,
+      label: preset.label,
+      kind: "acp",
+      installed: false,
+      signedIn: false,
+      browserTools: true,
+      authMethod: preset.authMethod,
+      args: preset.args,
+      envAllow: preset.envAllow,
+      error: `${preset.label} CLI is not installed.`,
+      hint: preset.hint,
+    };
+  }
+  let version = "";
+  try {
+    version = runCommand(path, ["--version"]).trim();
+  } catch {
+    version = "";
+  }
+  let signedIn = true;
+  let error = null;
+  if (preset.id === "antigravity") {
+    try {
+      const usage = JSON.parse(
+        runCommand(path, ["usage", "--json"], { timeout: 12000 })
+      );
+      signedIn = usage?.status === "SUCCESS";
+      if (!signedIn) {
+        error = "Antigravity CLI is not signed in.";
+      }
+    } catch (authError) {
+      const message = authError?.message || String(authError);
+      if (/auth|sign.?in|login|credential/i.test(message)) {
+        signedIn = false;
+        error = "Antigravity CLI is not signed in.";
+      }
+    }
+  } else if (preset.id === "gemini") {
+    signedIn = !!(
+      process.env.GEMINI_API_KEY ||
+      process.env.GOOGLE_CLOUD_PROJECT ||
+      process.env.GOOGLE_CLOUD_PROJECT_ID ||
+      process.env.GOOGLE_APPLICATION_CREDENTIALS ||
+      process.env.GOOGLE_GENAI_USE_VERTEXAI
+    );
+    if (!signedIn) {
+      error = "Gemini API key or Code Assist login is not configured.";
+    }
+  }
+  return {
+    id: preset.id,
+    label: preset.label,
+    kind: "acp",
+    installed: true,
+    signedIn,
+    browserTools: true,
+    version,
+    path,
+    args: preset.args,
+    authMethod: preset.authMethod,
+    envAllow: preset.envAllow,
+    error,
+    hint: preset.hint,
+  };
+}
+
+function detectCustomAcpProviders() {
+  const configPath = join(DATA_DIR, "acp-engines.json");
+  if (!existsSync(configPath)) {
+    return [];
+  }
+  let entries = [];
+  try {
+    const data = JSON.parse(readFileSync(configPath, "utf8"));
+    entries = Array.isArray(data?.engines) ? data.engines : [];
+  } catch {
+    return [];
+  }
+  const providers = [];
+  for (const [index, entry] of entries.slice(0, 10).entries()) {
+    const id = String(entry?.id || `custom-${index + 1}`)
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, "-");
+    const label = String(entry?.label || `Custom ACP ${index + 1}`);
+    const command = String(entry?.command || "");
+    if (!command) {
+      continue;
+    }
+    const path = existsSync(command)
+      ? preferExecutable(command)
+      : findExecutable(command);
+    const args = Array.isArray(entry?.args)
+      ? entry.args.map(value => String(value))
+      : [];
+    const env =
+      entry?.env && typeof entry.env === "object" && !Array.isArray(entry.env)
+        ? Object.fromEntries(
+            Object.entries(entry.env).map(([key, value]) => [
+              String(key),
+              String(value),
+            ])
+          )
+        : {};
+    const version = entry?.version ? String(entry.version) : "";
+    providers.push({
+      id: `acp:${id}`,
+      label,
+      kind: "acp",
+      installed: !!path,
+      signedIn: !!path,
+      browserTools: true,
+      version,
+      path: path || command,
+      args,
+      env,
+      envAllow: Object.keys(env),
+      authMethod: "Custom ACP agent",
+      error: path ? null : `${label} command was not found.`,
+      hint:
+        entry?.hint ||
+        "Sign in with the agent's own CLI if it asks. Configure custom ACP engines in acp-engines.json.",
+    });
+  }
+  return providers;
 }
 
 async function detectLocal() {
@@ -319,6 +581,7 @@ async function detectLocal() {
     return {
       id: "local",
       label: "Local model",
+      kind: "local",
       installed: true,
       signedIn: true,
       browserTools: true,
@@ -330,6 +593,7 @@ async function detectLocal() {
     return {
       id: "local",
       label: "Local model",
+      kind: "local",
       installed: false,
       signedIn: false,
       browserTools: true,
@@ -344,10 +608,17 @@ async function detectEngines() {
   if (engineCache && Date.now() - engineCacheAt < 30000) {
     return engineCache;
   }
+  const claude = { ...detectClaude(), kind: "claude" };
+  const codex = detectCodex();
+  const acp = [
+    ...ACP_PRESETS.map(detectAcpPreset),
+    ...detectCustomAcpProviders(),
+  ];
+  const local = await detectLocal();
+  const providers = [claude, codex, ...acp, local];
   engineCache = {
-    claude: detectClaude(),
-    codex: detectCodex(),
-    local: await detectLocal(),
+    providers,
+    engines: { claude, codex, local, acp },
   };
   engineCacheAt = Date.now();
   return engineCache;
@@ -426,14 +697,21 @@ function actionReason(name, args) {
   }
 }
 
-async function requestApproval({ tool, args }) {
+async function requestApproval({
+  tool,
+  args = {},
+  reason: providedReason,
+  element: providedElement,
+  target: providedTarget,
+}) {
   if (!clients.size) {
     throw new Error(
       "No DEVSPACE AI panel is open to approve this action. Open the AI panel and try again."
     );
   }
-  let element = null;
+  let element = providedElement ?? null;
   if (
+    !providedElement &&
     ["browser_click", "browser_type", "browser_select"].includes(tool) &&
     args.ref
   ) {
@@ -456,14 +734,16 @@ async function requestApproval({ tool, args }) {
       tool,
       args: redactArgs(tool, args),
       element,
-      reason: actionReason(tool, args),
-      target: currentTask
-        ? {
-            tabId: currentTask.targetTabId,
-            url: currentTask.targetUrl,
-            title: currentTask.targetTitle,
-          }
-        : null,
+      reason: providedReason || actionReason(tool, args),
+      target:
+        providedTarget ??
+        (currentTask
+          ? {
+              tabId: currentTask.targetTabId,
+              url: currentTask.targetUrl,
+              title: currentTask.targetTitle,
+            }
+          : null),
     });
   });
 }
@@ -591,6 +871,7 @@ function childEnvironment() {
   for (const key of [
     "ANTHROPIC_API_KEY",
     "OPENAI_API_KEY",
+    "CODEX_API_KEY",
     "GOOGLE_API_KEY",
     "GEMINI_API_KEY",
     "OPENROUTER_API_KEY",
@@ -637,6 +918,13 @@ function finishTask(reason) {
   const task = currentTask;
   currentTask = null;
   rejectApprovals("The task stopped.");
+  if (reason === "stopped" || reason === "shutdown") {
+    try {
+      task.cancel?.();
+    } catch {
+      // The engine has already exited.
+    }
+  }
   if (task.child && !task.child.killed) {
     killProcessTree(task.child.pid);
   }
@@ -820,6 +1108,585 @@ function startClaudeTask(task, { prompt, model }) {
   });
 }
 
+function codexConfigToml() {
+  return [
+    'approval_policy = "never"',
+    "",
+    "[mcp_servers.devspace]",
+    `command = ${tomlString(NODE)}`,
+    `args = [${tomlString(MCP_SERVER)}]`,
+    'default_tools_approval_mode = "approve"',
+    "startup_timeout_sec = 20",
+    "tool_timeout_sec = 180",
+    "required = true",
+    "",
+    "[mcp_servers.devspace.env]",
+    `DEVSPACE_HARNESS_URL = ${tomlString(`http://127.0.0.1:${PORT}`)}`,
+    `DEVSPACE_HARNESS_TOKEN = ${tomlString(TOKEN)}`,
+    "",
+  ].join("\n");
+}
+
+function summarizeCodexMcpResult(item) {
+  if (item?.error) {
+    return String(item.error).slice(0, 600);
+  }
+  const content = item?.result?.content;
+  if (Array.isArray(content)) {
+    return content
+      .map(part => (part?.type === "text" ? part.text : ""))
+      .join("\n")
+      .slice(0, 600);
+  }
+  return JSON.stringify(item?.result ?? "").slice(0, 600);
+}
+
+function handleCodexLine(task, line) {
+  let event;
+  try {
+    event = JSON.parse(line);
+  } catch {
+    return;
+  }
+  if (event.type === "item.started" || event.type === "item.completed") {
+    const item = event.item;
+    if (!item) {
+      return;
+    }
+    if (item.type === "mcp_tool_call") {
+      if (event.type === "item.started") {
+        sendTaskEvent(task, "tool", {
+          id: item.id,
+          name: item.tool,
+          input: item.arguments ?? {},
+        });
+      } else {
+        sendTaskEvent(task, "tool_result", {
+          id: item.id,
+          name: item.tool,
+          ok: !item.error && item.status !== "failed",
+          summary: summarizeCodexMcpResult(item),
+        });
+      }
+      return;
+    }
+    if (item.type === "command_execution") {
+      if (event.type === "item.started") {
+        sendTaskEvent(task, "tool", {
+          id: item.id,
+          name: "shell",
+          input: { command: item.command ?? "" },
+        });
+      } else {
+        sendTaskEvent(task, "tool_result", {
+          id: item.id,
+          name: "shell",
+          ok: item.status !== "failed" && (item.exit_code ?? 0) === 0,
+          summary: String(
+            item.aggregated_output ?? `exit ${item.exit_code ?? "?"}`
+          ).slice(0, 600),
+        });
+      }
+      return;
+    }
+    if (item.type === "agent_message" && item.text) {
+      task.finalText = item.text;
+      sendTaskEvent(task, "assistant", { text: item.text });
+    }
+    return;
+  }
+  if (event.type === "turn.completed") {
+    task.resultSeen = true;
+    sendTaskEvent(task, "done", {
+      result: task.finalText || "",
+      usage: event.usage ?? null,
+      costUsd: null,
+    });
+    finishTask("done");
+    return;
+  }
+  if (event.type === "turn.failed") {
+    task.resultSeen = true;
+    sendTaskEvent(task, "error", {
+      message: event.error?.message || "Codex could not complete this task.",
+    });
+    finishTask("error");
+    return;
+  }
+  if (event.type === "error") {
+    sendTaskEvent(task, "error", {
+      message: event.message || "Codex reported an error.",
+    });
+  }
+}
+
+function startCodexTask(task, { prompt, provider }) {
+  const engine = provider || detectCodex();
+  if (!engine.installed) {
+    throw new Error(engine.error);
+  }
+  if (!engine.signedIn) {
+    throw new Error(engine.error || "Codex CLI is not signed in.");
+  }
+  const taskDir = join(DATA_DIR, "workspaces", task.id);
+  mkdirSync(taskDir, { recursive: true });
+  const authSource = join(homedir(), ".codex", "auth.json");
+  let codexHome = join(taskDir, ".codex-home");
+  let isolatedHome = false;
+  try {
+    if (existsSync(authSource)) {
+      mkdirSync(codexHome, { recursive: true });
+      linkSync(authSource, join(codexHome, "auth.json"));
+      isolatedHome = true;
+    }
+  } catch {
+    isolatedHome = false;
+  }
+  if (!isolatedHome) {
+    codexHome = join(taskDir, ".codex");
+    mkdirSync(codexHome, { recursive: true });
+  }
+  writeFileSync(join(codexHome, "config.toml"), codexConfigToml(), "utf8");
+  const args = [
+    "exec",
+    "--json",
+    "--skip-git-repo-check",
+    "--sandbox",
+    "read-only",
+    "--ephemeral",
+  ];
+  if (!isolatedHome) {
+    args.push("--trust");
+  }
+  args.push("-");
+  const env = childEnvironment();
+  if (isolatedHome) {
+    env.CODEX_HOME = codexHome;
+  }
+  const child = spawnCommand(engine.path, args, {
+    cwd: taskDir,
+    env,
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  task.child = child;
+  task.resultSeen = false;
+  task.stderr = "";
+  task.finalText = "";
+  const cleanup = () => {
+    try {
+      rmSync(join(taskDir, ".codex-home"), { recursive: true, force: true });
+    } catch {
+      // Best-effort cleanup.
+    }
+    try {
+      rmSync(join(taskDir, ".codex"), { recursive: true, force: true });
+    } catch {
+      // Best-effort cleanup.
+    }
+  };
+  sendEvent("status", {
+    state: "working",
+    engine: "codex",
+    taskId: task.id,
+  });
+  const context = [
+    SYSTEM_PROMPT,
+    "",
+    `Current project: ${task.projectName || "none"}`,
+    `Active tab: ${task.targetTitle || "untitled"} ${task.targetUrl || ""}`.trim(),
+    `Approval mode: ${task.approvalMode}`,
+    "Use the devspace MCP browser tools. The user can see the browser while you work.",
+    "Start with browser_page_info and browser_snapshot.",
+    "Do not edit files or run shell commands for browser tasks.",
+    "",
+    `User task: ${prompt}`,
+    "",
+  ].join("\n");
+  let buffer = "";
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", chunk => {
+    buffer += chunk;
+    let newline;
+    while ((newline = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (line) {
+        handleCodexLine(task, line);
+      }
+    }
+  });
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", chunk => {
+    task.stderr = (task.stderr + chunk).slice(-12000);
+  });
+  child.on("error", error => {
+    sendTaskEvent(task, "error", {
+      message: error.message || String(error),
+    });
+  });
+  child.on("close", code => {
+    cleanup();
+    if (currentTask?.id === task.id) {
+      if (!task.resultSeen && !task.stopped) {
+        sendTaskEvent(task, "error", {
+          message:
+            task.stderr.trim() ||
+            `Codex exited with code ${code} before completing the task.`,
+        });
+      }
+      finishTask(task.stopped ? "stopped" : "done");
+    }
+  });
+  child.stdin.write(context);
+  child.stdin.end();
+}
+
+function sendAcpPermissionResponse(client, id, options, allowed) {
+  const allow =
+    options.find(option => option.kind === "allow_once") ||
+    options.find(option => option.kind === "allow_always") ||
+    options.find(option => /allow/i.test(option.kind || ""));
+  const deny =
+    options.find(option => option.kind === "reject_once") ||
+    options.find(option => option.kind === "reject_always") ||
+    options.find(option => /reject/i.test(option.kind || ""));
+  if (allowed && allow) {
+    client.respond(id, {
+      outcome: { outcome: "selected", optionId: allow.optionId },
+    });
+    return;
+  }
+  if (!allowed && deny) {
+    client.respond(id, {
+      outcome: { outcome: "selected", optionId: deny.optionId },
+    });
+    return;
+  }
+  client.respond(id, { outcome: { outcome: "cancelled" } });
+}
+
+async function requestAcpPermission(task, params) {
+  const toolCall = params.toolCall || {};
+  const title = String(toolCall.title || toolCall.kind || "use an agent tool");
+  if (/^MCP Tool\s+(browser_|devspace_)/i.test(title)) {
+    return true;
+  }
+  return requestApproval({
+    tool: "agent_permission",
+    args: { title, kind: toolCall.kind || "" },
+    reason: `The agent requests permission for: ${title}.`,
+    element: { tag: toolCall.kind || "tool", text: title },
+  });
+}
+
+function isInternalAcpToolCall(toolCall) {
+  const title = String(toolCall.title || "");
+  return (
+    /^File\s+/i.test(title) &&
+    /antigravity-cli[\\/]mcp|\.gemini[\\/]antigravity-cli[\\/]mcp/i.test(title)
+  );
+}
+
+function createAcpClient(task, child) {
+  let nextId = 1;
+  const pending = new Map();
+  const write = message => {
+    if (!child.stdin.writable) {
+      return;
+    }
+    try {
+      child.stdin.write(JSON.stringify(message) + "\n");
+    } catch {
+      // The agent has already exited.
+    }
+  };
+  const request = (method, params, timeout = 60000) =>
+    new Promise((resolve, reject) => {
+      const id = nextId++;
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`${method} timed out.`));
+      }, timeout);
+      pending.set(id, { resolve, reject, timer });
+      write({ jsonrpc: "2.0", id, method, params });
+    });
+  const notify = (method, params) => write({ jsonrpc: "2.0", method, params });
+  const respond = (id, result) => write({ jsonrpc: "2.0", id, result });
+  const respondError = (id, code, message) =>
+    write({ jsonrpc: "2.0", id, error: { code, message } });
+  const close = () => {
+    for (const waiter of pending.values()) {
+      clearTimeout(waiter.timer);
+      waiter.reject(new Error("The ACP agent exited."));
+    }
+    pending.clear();
+  };
+  const handleRequest = async message => {
+    if (message.method === "session/request_permission") {
+      const params = message.params || {};
+      const options = Array.isArray(params.options) ? params.options : [];
+      try {
+        const allowed = await requestAcpPermission(task, params);
+        sendAcpPermissionResponse({ respond }, message.id, options, allowed);
+      } catch (error) {
+        respondError(message.id, -32000, error.message || String(error));
+      }
+      return;
+    }
+    if (
+      message.method?.startsWith("fs/") ||
+      message.method?.startsWith("terminal/")
+    ) {
+      respondError(
+        message.id,
+        -32601,
+        "This ACP client does not provide filesystem or terminal tools."
+      );
+      return;
+    }
+    respondError(
+      message.id,
+      -32601,
+      `Unsupported ACP method: ${message.method}`
+    );
+  };
+  const handleMessage = message => {
+    if (
+      message.id !== undefined &&
+      (message.result !== undefined || message.error !== undefined)
+    ) {
+      const waiter = pending.get(message.id);
+      if (!waiter) {
+        return;
+      }
+      pending.delete(message.id);
+      clearTimeout(waiter.timer);
+      if (message.error) {
+        waiter.reject(
+          new Error(message.error.message || JSON.stringify(message.error))
+        );
+      } else {
+        waiter.resolve(message.result);
+      }
+      return;
+    }
+    if (message.method === "session/update") {
+      handleAcpUpdate(task, message.params || {});
+      return;
+    }
+    if (message.method && message.id !== undefined) {
+      void handleRequest(message);
+    }
+  };
+  return { request, notify, handleMessage, close };
+}
+
+function handleAcpUpdate(task, params) {
+  const update = params.update || params;
+  if (update.sessionUpdate === "agent_message_chunk") {
+    const text = update.content?.type === "text" ? update.content.text : "";
+    if (text) {
+      task.finalText += text;
+      sendTaskEvent(task, "assistant_delta", { text });
+    }
+    return;
+  }
+  if (update.sessionUpdate === "tool_call") {
+    const toolCall = update.toolCall || update;
+    if (isInternalAcpToolCall(toolCall)) {
+      return;
+    }
+    sendTaskEvent(task, "tool", {
+      id: toolCall.toolCallId || toolCall.id || randomUUID(),
+      name: toolCall.title || toolCall.kind || "Agent tool",
+      input: toolCall.rawInput ?? {},
+    });
+    return;
+  }
+  if (update.sessionUpdate === "tool_call_update") {
+    const toolCall = update.toolCall || update;
+    if (isInternalAcpToolCall(toolCall)) {
+      return;
+    }
+    sendTaskEvent(task, "tool_result", {
+      id: toolCall.toolCallId || toolCall.id,
+      name: toolCall.title || toolCall.kind || "Agent tool",
+      ok: !["failed", "cancelled"].includes(toolCall.status),
+      summary: toolCall.status || "",
+    });
+  }
+}
+
+async function startAcpTask(task, { prompt, provider }) {
+  if (!provider.installed) {
+    throw new Error(provider.error);
+  }
+  const taskDir = join(DATA_DIR, "workspaces", task.id);
+  mkdirSync(taskDir, { recursive: true });
+  const env = childEnvironment();
+  for (const key of provider.envAllow || []) {
+    if (process.env[key]) {
+      env[key] = process.env[key];
+    }
+  }
+  if (provider.env) {
+    Object.assign(env, provider.env);
+  }
+  const child = spawnCommand(provider.path, provider.args || [], {
+    cwd: taskDir,
+    env,
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  task.child = child;
+  task.resultSeen = false;
+  task.stderr = "";
+  task.finalText = "";
+  task.acpSessionId = null;
+  const client = createAcpClient(task, child);
+  task.cancel = () => {
+    if (task.acpSessionId) {
+      try {
+        client.notify("session/cancel", {
+          sessionId: task.acpSessionId,
+        });
+      } catch {
+        // The agent has already exited.
+      }
+    }
+  };
+  sendEvent("status", {
+    state: "working",
+    engine: provider.id,
+    taskId: task.id,
+  });
+  let buffer = "";
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", chunk => {
+    buffer += chunk;
+    let newline;
+    while ((newline = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (!line) {
+        continue;
+      }
+      let message;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      client.handleMessage(message);
+    }
+  });
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", chunk => {
+    task.stderr = (task.stderr + chunk).slice(-12000);
+  });
+  child.on("error", error => {
+    sendTaskEvent(task, "error", {
+      message: error.message || String(error),
+    });
+  });
+  child.on("close", code => {
+    client.close();
+    if (currentTask?.id === task.id) {
+      if (!task.resultSeen && !task.stopped) {
+        sendTaskEvent(task, "error", {
+          message:
+            task.stderr.trim() ||
+            `${provider.label} exited with code ${code} before completing the task.`,
+        });
+      }
+      finishTask(task.stopped ? "stopped" : "done");
+    }
+  });
+  try {
+    await client.request(
+      "initialize",
+      {
+        protocolVersion: 1,
+        clientCapabilities: {
+          fs: { readTextFile: false, writeTextFile: false },
+          terminal: false,
+        },
+      },
+      60000
+    );
+    const session = await client.request(
+      "session/new",
+      {
+        cwd: taskDir,
+        mcpServers: [
+          {
+            name: "devspace",
+            command: NODE,
+            args: [MCP_SERVER],
+            env: [
+              {
+                name: "DEVSPACE_HARNESS_URL",
+                value: `http://127.0.0.1:${PORT}`,
+              },
+              {
+                name: "DEVSPACE_HARNESS_TOKEN",
+                value: TOKEN,
+              },
+            ],
+          },
+        ],
+      },
+      60000
+    );
+    if (!session?.sessionId) {
+      throw new Error(`${provider.label} did not create a session.`);
+    }
+    task.acpSessionId = session.sessionId;
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    const context = [
+      SYSTEM_PROMPT,
+      "",
+      `Current project: ${task.projectName || "none"}`,
+      `Active tab: ${task.targetTitle || "untitled"} ${task.targetUrl || ""}`.trim(),
+      `Approval mode: ${task.approvalMode}`,
+      "Use the devspace MCP browser tools. The user can see the browser while you work.",
+      "Start with browser_page_info and browser_snapshot.",
+      "Do not edit files or run shell commands for browser tasks.",
+      "",
+      `User task: ${prompt}`,
+      "",
+    ].join("\n");
+    const result = await client.request(
+      "session/prompt",
+      {
+        sessionId: task.acpSessionId,
+        prompt: [{ type: "text", text: context }],
+      },
+      600000
+    );
+    task.resultSeen = true;
+    sendTaskEvent(task, "done", {
+      result: task.finalText,
+      stopReason: result?.stopReason ?? null,
+      costUsd: null,
+    });
+    finishTask("done");
+  } catch (error) {
+    if (currentTask?.id === task.id) {
+      const message = error.message || String(error);
+      const authRequired = /auth|sign.?in|authentication/i.test(message);
+      sendTaskEvent(task, "error", {
+        message: authRequired
+          ? `${provider.label} needs authentication. ${provider.hint || ""}`
+          : message,
+        hint: provider.hint || null,
+      });
+      finishTask("error");
+    }
+  }
+}
+
 async function startLocalTask(task, { prompt, model }) {
   const local = await detectLocal();
   if (!local.installed) {
@@ -985,10 +1852,26 @@ async function startTask(body) {
   if (!prompt) {
     throw new Error("Enter a task.");
   }
-  const engine = body.engine === "local" ? "local" : "claude-code";
+  const engines = await detectEngines();
+  const provider =
+    engines.providers.find(item => item.id === body.engine) ||
+    engines.providers.find(
+      item =>
+        item.installed &&
+        item.signedIn &&
+        item.browserTools !== false &&
+        !item.error
+    ) ||
+    engines.providers.find(item => item.id === "claude-code") ||
+    engines.providers[0];
+  if (!provider) {
+    throw new Error("No AI providers are available.");
+  }
+  const engine = provider.id;
   const task = {
     id: `task-${Date.now()}`,
     engine,
+    engineLabel: provider.label,
     approvalMode: ["ask", "auto", "readonly"].includes(body.approvalMode)
       ? body.approvalMode
       : "ask",
@@ -1014,12 +1897,31 @@ async function startTask(body) {
     projectName: task.projectName,
     projectId: task.projectId,
     approvalMode: task.approvalMode,
+    engine,
+    engineLabel: provider.label,
   });
   try {
-    if (engine === "local") {
+    if (provider.kind === "local") {
       startLocalTask(task, {
         prompt,
         model: body.model,
+      }).catch(error => {
+        if (currentTask?.id === task.id) {
+          sendTaskEvent(task, "error", {
+            message: error.message || String(error),
+          });
+          finishTask("error");
+        }
+      });
+    } else if (provider.kind === "codex") {
+      startCodexTask(task, {
+        prompt,
+        provider,
+      });
+    } else if (provider.kind === "acp") {
+      startAcpTask(task, {
+        prompt,
+        provider,
       }).catch(error => {
         if (currentTask?.id === task.id) {
           sendTaskEvent(task, "error", {
@@ -1094,6 +1996,7 @@ const server = createServer(async (request, response) => {
   }
   try {
     if (url.pathname === "/health") {
+      const engineInfo = await detectEngines();
       json(response, 200, {
         ok: true,
         version: "1.0.0",
@@ -1104,6 +2007,7 @@ const server = createServer(async (request, response) => {
           ? {
               id: currentTask.id,
               engine: currentTask.engine,
+              engineLabel: currentTask.engineLabel,
               startedAt: currentTask.startedAt,
               approvalMode: currentTask.approvalMode,
               targetTabId: currentTask.targetTabId,
@@ -1111,7 +2015,8 @@ const server = createServer(async (request, response) => {
               targetTitle: currentTask.targetTitle,
             }
           : null,
-        engines: await detectEngines(),
+        engines: engineInfo.engines,
+        providers: engineInfo.providers,
         policy: {
           readOnly: [
             "snapshot",

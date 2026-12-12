@@ -160,7 +160,15 @@ function createElement(document, tag, options = {}) {
   return element;
 }
 
+function normalizeToolName(name) {
+  return String(name ?? "")
+    .replace(/^MCP Tool\s+/i, "")
+    .replace(/^mcp__[^_]+__/, "")
+    .trim();
+}
+
 function toolLabel(name) {
+  const base = normalizeToolName(name);
   const labels = {
     browser_snapshot: "Read page",
     browser_page_info: "Page info",
@@ -181,29 +189,50 @@ function toolLabel(name) {
     devspace_resources: "Resources",
     devspace_open_resource: "Open resource",
     devspace_save_snapshot: "Save snapshot",
+    shell: "Shell command",
   };
-  return labels[name] || name;
+  return labels[base] || base;
+}
+
+function providerStatus(provider) {
+  if (!provider.installed) {
+    return "Not installed";
+  }
+  if (provider.browserTools === false) {
+    return "Not enabled";
+  }
+  if (!provider.signedIn) {
+    return "Sign in";
+  }
+  if (provider.error) {
+    return "Not ready";
+  }
+  return "Ready";
 }
 
 function toolSummary(name, input) {
   if (!input) {
     return "";
   }
-  if (name === "browser_navigate" || name === "browser_tab_open") {
+  const base = normalizeToolName(name);
+  if (base === "browser_navigate" || base === "browser_tab_open") {
     return input.url || "";
   }
   if (
-    name === "browser_click" ||
-    name === "browser_type" ||
-    name === "browser_select"
+    base === "browser_click" ||
+    base === "browser_type" ||
+    base === "browser_select"
   ) {
     return input.ref ? `ref ${input.ref}` : "";
   }
-  if (name === "browser_tab_switch" || name === "browser_tab_close") {
+  if (base === "browser_tab_switch" || base === "browser_tab_close") {
     return input.tabId ? `tab ${input.tabId}` : "";
   }
-  if (name === "devspace_open_resource") {
+  if (base === "devspace_open_resource") {
     return input.resourceId || "";
+  }
+  if (base === "shell") {
+    return input.command || "";
   }
   return "";
 }
@@ -362,6 +391,29 @@ export class DevSpaceAIPanel {
     this.#state.messages.push(message);
     this.#renderTranscript();
     this.#renderEmpty();
+  }
+
+  appendAssistantDelta(text) {
+    const last = this.#state.messages.at(-1);
+    if (last?.role === "assistant" && last.streaming) {
+      last.text += text;
+    } else {
+      this.#state.messages.push({
+        role: "assistant",
+        text,
+        streaming: true,
+      });
+    }
+    this.#renderTranscript();
+    this.#renderEmpty();
+  }
+
+  finishAssistantStream() {
+    const last = this.#state.messages.at(-1);
+    if (last?.role === "assistant") {
+      last.streaming = false;
+      this.#renderTranscript();
+    }
   }
 
   addError(message, hint = null) {
@@ -669,8 +721,15 @@ export class DevSpaceAIPanel {
       }
       return;
     }
-    const engines = this.#state.health.engines ?? {};
-    const list = [engines.claude, engines.codex, engines.local].filter(Boolean);
+    const health = this.#state.health;
+    const list =
+      Array.isArray(health.providers) && health.providers.length
+        ? health.providers
+        : [
+            health.engines?.claude,
+            health.engines?.codex,
+            health.engines?.local,
+          ].filter(Boolean);
     select.replaceChildren();
     if (!list.length) {
       select.append(
@@ -683,38 +742,39 @@ export class DevSpaceAIPanel {
       return;
     }
     select.disabled = false;
+    const isReady = engine =>
+      engine.installed &&
+      engine.signedIn &&
+      engine.browserTools !== false &&
+      !engine.error;
     for (const engine of list) {
       const option = createElement(this.#document, "option", {
         text: engine.label,
         attributes: { value: engine.id },
       });
-      const ready =
-        engine.installed &&
-        (engine.signedIn || engine.id === "local") &&
-        engine.browserTools !== false;
-      if (!ready) {
+      if (!isReady(engine)) {
         option.disabled = true;
-        option.textContent = `${engine.label} — not ready`;
+        let suffix = "not ready";
+        if (!engine.installed) {
+          suffix = "not installed";
+        } else if (engine.browserTools === false) {
+          suffix = "not enabled";
+        } else if (!engine.signedIn) {
+          suffix = "sign in";
+        }
+        option.textContent = `${engine.label} — ${suffix}`;
       }
       select.append(option);
     }
     const selected = list.find(
-      engine =>
-        engine.id === this.#state.engine &&
-        engine.installed &&
-        (engine.signedIn || engine.id === "local") &&
-        engine.browserTools !== false
+      engine => engine.id === this.#state.engine && isReady(engine)
     );
-    const fallback = list.find(
-      engine =>
-        engine.installed &&
-        (engine.signedIn || engine.id === "local") &&
-        engine.browserTools !== false
-    );
+    const fallback = list.find(isReady);
+    const keepSelected =
+      this.#engineChosen &&
+      list.some(engine => engine.id === this.#state.engine);
     const value =
-      selected?.id ||
-      (this.#engineChosen ? this.#state.engine : fallback?.id) ||
-      "";
+      selected?.id || (keepSelected ? this.#state.engine : fallback?.id) || "";
     if (value) {
       select.value = value;
       this.#state.engine = value;
@@ -809,12 +869,15 @@ export class DevSpaceAIPanel {
           })
         );
       }
-      bubble.append(
-        createElement(this.#document, "span", {
-          className: "devspace-ai-message-text",
-          text: message.text,
-        })
-      );
+      const messageText = createElement(this.#document, "div", {
+        className: "devspace-ai-message-text",
+      });
+      if (message.role === "assistant") {
+        this.#renderRichText(messageText, message.text);
+      } else {
+        messageText.textContent = message.text;
+      }
+      bubble.append(messageText);
       if (message.hint) {
         bubble.append(
           createElement(this.#document, "span", {
@@ -827,6 +890,44 @@ export class DevSpaceAIPanel {
     }
     if (this.#autoScroll) {
       transcript.scrollTop = transcript.scrollHeight;
+    }
+  }
+
+  #renderRichText(container, text) {
+    const value = String(text ?? "");
+    const pattern = /```([\s\S]*?)```|`([^`\n]+)`|\*\*([^*]+)\*\*/g;
+    let last = 0;
+    let match;
+    while ((match = pattern.exec(value))) {
+      if (match.index > last) {
+        container.append(
+          this.#document.createTextNode(value.slice(last, match.index))
+        );
+      }
+      if (match[1] !== undefined) {
+        const pre = createElement(this.#document, "pre", {
+          className: "devspace-ai-code-block",
+        });
+        const code = createElement(this.#document, "code");
+        code.textContent = match[1].replace(/^\n/, "");
+        pre.append(code);
+        container.append(pre);
+      } else if (match[2] !== undefined) {
+        const code = createElement(this.#document, "code", {
+          className: "devspace-ai-inline-code",
+          text: match[2],
+        });
+        container.append(code);
+      } else if (match[3] !== undefined) {
+        const strong = createElement(this.#document, "strong", {
+          text: match[3],
+        });
+        container.append(strong);
+      }
+      last = pattern.lastIndex;
+    }
+    if (last < value.length) {
+      container.append(this.#document.createTextNode(value.slice(last)));
     }
   }
 
@@ -885,32 +986,44 @@ export class DevSpaceAIPanel {
     if (!setup || !text) {
       return;
     }
-    const engines = this.#state.health?.engines;
-    if (!engines) {
+    const health = this.#state.health;
+    if (!health) {
       setup.hidden = true;
       return;
     }
-    const ready = Object.values(engines).some(
+    const providers =
+      Array.isArray(health.providers) && health.providers.length
+        ? health.providers
+        : Object.values(health.engines ?? {}).filter(Boolean);
+    const ready = providers.some(
       engine =>
         engine.installed &&
-        (engine.signedIn || engine.id === "local") &&
-        engine.browserTools !== false
+        engine.signedIn &&
+        engine.browserTools !== false &&
+        !engine.error
     );
     setup.hidden = ready;
-    if (!ready) {
-      const claude = engines.claude;
-      const local = engines.local;
-      if (claude?.installed && !claude.signedIn) {
-        text.textContent =
-          claude.hint ||
-          "Sign in to Claude Code in a terminal, then check again.";
-      } else if (local?.installed) {
-        text.textContent =
-          "Local model is installed but no tool-capable model is ready.";
-      } else {
-        text.textContent =
-          "Install Claude Code or Ollama, sign in outside DEVSPACE, then check again. No API key is required.";
-      }
+    if (ready) {
+      return;
+    }
+    const notSignedIn = providers.find(
+      engine => engine.installed && !engine.signedIn && engine.hint
+    );
+    const notEnabled = providers.find(
+      engine => engine.installed && engine.browserTools === false
+    );
+    const missing = providers.find(engine => !engine.installed && engine.hint);
+    if (notSignedIn) {
+      text.textContent = `${notSignedIn.label}: ${notSignedIn.hint}`;
+    } else if (notEnabled) {
+      text.textContent = `${notEnabled.label}: ${
+        notEnabled.hint || notEnabled.error
+      }`;
+    } else if (missing) {
+      text.textContent = `${missing.label}: ${missing.hint}`;
+    } else {
+      text.textContent =
+        "Install Claude Code, OpenAI Codex, Google Antigravity, Gemini CLI, or Ollama, sign in outside DEVSPACE, then check again. No DEVSPACE account is required.";
     }
   }
 
@@ -1030,15 +1143,22 @@ export class DevSpaceAIPanel {
     }
     const context = this.#state.context;
     const health = this.#state.health;
-    const engines = health?.engines ?? {};
-    const engine = engines[this.#state.engine];
-    let engineStatus = engine?.error || "Not ready";
-    if (!engine?.error) {
-      if (engine?.id === "local") {
-        engineStatus = "Ready";
-      } else if (engine?.signedIn) {
-        engineStatus = "Signed in";
-      }
+    const providers =
+      Array.isArray(health?.providers) && health.providers.length
+        ? health.providers
+        : Object.values(health?.engines ?? {}).filter(Boolean);
+    const engine = providers.find(item => item.id === this.#state.engine);
+    let engineStatus = "Not ready";
+    if (engine?.error) {
+      engineStatus = engine.error;
+    } else if (!engine?.installed) {
+      engineStatus = "Not installed";
+    } else if (engine.browserTools === false) {
+      engineStatus = "Not enabled";
+    } else if (!engine.signedIn) {
+      engineStatus = "Sign in required";
+    } else {
+      engineStatus = "Ready";
     }
     const rows = [
       ["Project", context?.projectName || "No project"],
@@ -1047,6 +1167,7 @@ export class DevSpaceAIPanel {
       ["Identity", context?.identityName || "Browser default"],
       ["Agent scope", context?.tabId ? "Current tab only" : "No tab"],
       ["Engine", engine?.label || this.#state.engine],
+      ["Auth", engine?.authMethod || "—"],
       ["Engine status", engineStatus],
       ["Approval mode", this.#state.mode],
       ["Harness", this.#state.harness],
@@ -1079,7 +1200,7 @@ export class DevSpaceAIPanel {
       })
     );
     list.append(actions);
-    if (engine?.hint) {
+    if (engine?.hint && providerStatus(engine) !== "Ready") {
       list.append(
         createElement(this.#document, "p", {
           className: "devspace-ai-context-hint",
@@ -1087,5 +1208,44 @@ export class DevSpaceAIPanel {
         })
       );
     }
+    list.append(
+      createElement(this.#document, "div", {
+        className: "devspace-ai-provider-heading",
+        text: "Providers",
+      })
+    );
+    list.append(this.#createProviderList(providers));
+  }
+
+  #createProviderList(providers) {
+    const list = createElement(this.#document, "div", {
+      className: "devspace-ai-provider-list",
+    });
+    for (const provider of providers) {
+      const status = providerStatus(provider);
+      const row = createElement(this.#document, "div", {
+        className: "devspace-ai-provider-row",
+        children: [
+          createElement(this.#document, "div", {
+            className: "devspace-ai-provider-head",
+            children: [
+              createElement(this.#document, "strong", {
+                text: provider.label,
+              }),
+              createElement(this.#document, "small", { text: status }),
+            ],
+          }),
+        ],
+      });
+      if (status !== "Ready" && provider.hint) {
+        row.append(
+          createElement(this.#document, "p", {
+            text: provider.hint,
+          })
+        );
+      }
+      list.append(row);
+    }
+    return list;
   }
 }

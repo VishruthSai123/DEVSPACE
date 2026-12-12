@@ -253,17 +253,30 @@ No external action is claimed as completed in this document.
 - [x] Local harness process with loopback HTTP + SSE and a per-launch token.
 - [x] Claude Code engine using the existing local CLI login and strict MCP tool
       allowlist; provider errors surfaced with a billing/plan hint.
+- [x] OpenAI Codex engine using the existing ChatGPT plan login, temporary
+      `CODEX_HOME`, MCP browser tools, read-only sandbox, and JSONL events.
+- [x] Google Antigravity engine using `agy acp`, Google account plan, ACP
+      `session/new` MCP servers, streamed updates, and permission handling.
+- [x] Google Gemini engine using `gemini --acp`, Code Assist or an optional
+      AI Studio `GEMINI_API_KEY` from the environment, and ACP permissions.
+- [x] Custom ACP engines through `<profile>/devspace/ai/acp-engines.json`.
 - [x] Ollama engine with a local tool-calling loop.
+- [x] Provider picker and Context provider list with installed/sign-in/ready
+      status and setup hints.
 - [x] Approval broker, read-only mode, auto mode, typed-text redaction, audit
       log, and close-stops-task behavior.
 - [x] Stdio MCP server for external MCP-capable agents.
 - [x] Settings and task data under `<profile>/devspace/ai/`.
 - [x] Manual validation of real navigation, tool results, approval allow/deny,
-      auto mode, read-only mode, and provider-error reporting.
+      auto mode, read-only mode, provider-error reporting, real Codex and
+      Antigravity tasks, Gemini auth failure, and ACP permission handling.
 - [x] Documentation: `DEVSPACE_AI.md`; evidence screenshots
       `devspace-ai-empty.png`, `devspace-ai-task.png`,
-      `devspace-ai-approval.png`, `devspace-ai-approved.png`.
-- [ ] Codex browser tools, ACP engines, and per-domain remembered approvals.
+      `devspace-ai-approval.png`, `devspace-ai-approved.png`,
+      `devspace-ai-codex.png`, `devspace-ai-antigravity.png`, and
+      `devspace-ai-providers.png`.
+- [ ] Per-domain remembered approvals and more ACP presets (Copilot, Cursor,
+      Qwen, OpenCode).
 - [ ] Bundled/signed harness helper (Node is currently required).
 - [ ] Native file-dialog automation via a scoped BiDi fallback.
 - [ ] Accessibility, forced-colors, and prompt-injection regression coverage.
