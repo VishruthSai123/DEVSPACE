@@ -26,7 +26,7 @@ DEVSPACE dashboard, project switcher, dialogs, lists, and action buttons.
 | Accent / accent ink | `--devspace-accent`, `--devspace-accent-ink` |
 | Typography | Inter, Segoe UI Variable Text, Segoe UI, system-ui |
 | Spacing | `--zen-space-*` where a matching token exists |
-| Radii | 9 px controls, 12 px cards, 30% square icon tiles |
+| Radii | 40% square tiles, 40 px cards/panels, pill controls and inputs |
 | Shadow | `--devspace-shadow` |
 | Muted text | `--devspace-muted` |
 
@@ -46,13 +46,13 @@ mapping onto Zen theme tokens.
 | Project sidebar | fixed 256 px rail with 24 px padding: white 32 px brand mark, 50 px project rows, New project, identity footer |
 | Project header | 48 px project glyph beside a 28 px title; metadata directly under the title; actions align right |
 | Content area | 48 px padding; flexible resources column + 24 px gap + 304 px recent panel |
-| Resource cards | 164 px tall, 12 px radius, 44 px neutral category tile, URL and identity rows, Open button |
+| Resource cards | 164 px tall, 40 px corners, 44 px neutral category tile, URL and identity rows, Open button |
 | Resource menu | pin and overflow actions in the card header; overflow opens an action dialog |
-| Tool cards | four equal-width 126 px tiles with 12 px gaps; icon/chevron top and label/count bottom |
-| Buttons | 9 px radius; primary actions use the reference light neutral `#d9dfe4` with `#0c1015` ink |
-| Icon buttons | 26 px card controls, 30% radius, contrast hover, 15 px icon |
+| Tool cards | four equal-width 126 px tiles with 12 px gaps, 40 px corners |
+| Buttons | pill controls; primary actions use the reference light neutral `#d9dfe4` with `#0c1015` ink |
+| Icon buttons | 26 px card controls, 40% radius, contrast hover, 15 px icon |
 | Project switcher | anchored popup panel with 8 px rows and a native select |
-| Dialogs | `--zen-in-content-dialog-background`, 14 px radius, hairline header/footer |
+| Dialogs | reference card surface, 40 px corners, pill fields/buttons, hairline header/footer |
 | Lists | 1 px rows with hover tint |
 | Toasts | compact Zen surface with `--zen-box-shadow-glow` |
 
@@ -99,6 +99,10 @@ presentation.
   collapses to a 72 px icon rail, the recent panel stacks below resources, tool
   cards wrap to two then one column, the resource card stacks its actions, and
   no horizontal scrolling or clipping occurs.
+- The 40% rounding pass was inspected on the dashboard, resource/tool cards,
+  project rows, buttons, fields, badges, project switcher, edit dialog, and
+  confirmation surfaces. Square tiles remain squircle-shaped and dots/swatches
+  remain circular.
 - The resource overflow menu was opened in the built browser and exposes Open
   with another identity, Move up, Move down, Edit, and Remove.
 - Project dialog, project switcher, tab manager, identity manager, resource
@@ -122,8 +126,10 @@ high-contrast/forced-colors pass, and keyboard-only acceptance of every dialog.
   126 px tall, with 12 px gaps.
 - Type is compact: 28 px project title, 18 px section headings, and 12–13 px
   body/meta text.
-- Cards use 12 px radii; controls use 9 px radii. Square brand/project/resource
-  tiles use a 30% radius, and 26 px card controls use 30% radius.
+- Cards, dialogs, panels, and rows use 40 px corners; buttons, inputs, badges,
+  and short rows are pill-shaped. Square brand/project/resource/recent tiles and
+  26 px card controls use a literal 40% radius. Circles (identity dots and color
+  swatches) remain circular.
 - The dark palette uses the exact reference values: `#0c1015` background,
   `#11171d` sidebar, `#171f27` cards, `#2a3540` 1 px borders, and light neutral
   `#d9dfe4` primary actions with `#0c1015` ink. Brand marks, project icons,

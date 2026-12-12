@@ -83,13 +83,17 @@ The project page was then rebuilt to the approved reference layout. Live chrome
 measurements at 1440×900 recorded a 256 px sidebar, 78 px top bar, 48 px content
 padding, 24 px grid gap, 304 px recent panel, 164 px resource card, four equal
 tool columns with 12 px gaps, and 126 px tool cards. The project title is 28 px,
-section headings are 18 px, body text is 13 px, cards use 12 px radii, and
-controls use 9 px radii.
+section headings are 18 px, and body text is 13 px. Cards, dialogs, panels, and
+rows use 40 px corners; buttons, inputs, and badges are pills; square tiles and
+card controls use a 40% radius.
 
 The dark palette is exactly `#0c1015` page, `#11171d` sidebar, `#171f27` cards,
 and `#2a3540` 1 px borders. Primary actions use the reference's light neutral
 `#d9dfe4` with `#0c1015` ink, and brand/project/resource/recent tiles are
-neutral with 30% radii. The light presentation keeps the same structure. At
+neutral with 40% radii. The 40% rounding pass also covers cards, rows, buttons,
+fields, badges, the project switcher, dialogs, confirmations, and toasts; dots
+and color swatches remain circular. The light presentation keeps the same
+structure. At
 900 px and 680 px window widths
 the sidebar collapses to a 72 px icon rail, the recent panel stacks below
 resources at 304 px, tool cards wrap to two then one column, and the resource

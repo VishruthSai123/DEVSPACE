@@ -5191,3 +5191,177 @@
     display: none;
   }
 }
+
+/* 40% rounding pass
+ *
+ * Square tiles use a literal 40% radius. Cards and panels use a 40 px corner
+ * (the same proportion at their scale), while controls become fully pill
+ * shaped. Circles stay circular. */
+
+.devspace-sidebar-brand-mark,
+.devspace-project-item-icon,
+.devspace-project-glyph,
+.devspace-resource-icon-wrap,
+.devspace-recent-icon,
+.devspace-panel-project-icon,
+.devspace-identity-avatar {
+  border-radius: 40% !important;
+}
+
+.devspace-dashboard .devspace-icon-button,
+.devspace-overlay-root .devspace-icon-button,
+.devspace-dashboard .devspace-pin-button,
+.devspace-dashboard .devspace-resource-menu-button {
+  border-radius: 40% !important;
+}
+
+.devspace-dashboard button,
+.devspace-overlay-root button {
+  border-radius: 40px !important;
+}
+
+.devspace-dashboard .devspace-color-option,
+.devspace-dashboard .devspace-color-swatch,
+.devspace-dashboard .devspace-identity-color,
+.devspace-overlay-root .devspace-color-option,
+.devspace-overlay-root .devspace-color-swatch,
+.devspace-overlay-root .devspace-identity-color {
+  border-radius: 50% !important;
+}
+
+.devspace-resource-card,
+.devspace-tool-card,
+.devspace-recent-item,
+.devspace-project-item,
+.devspace-sidebar-local,
+.devspace-rail-add,
+.devspace-search-button,
+.devspace-inline-search,
+.devspace-empty-state,
+.devspace-resource-empty,
+.devspace-modal,
+.devspace-project-panel,
+.devspace-confirm,
+.devspace-toast,
+.devspace-action-row,
+.devspace-panel-action,
+.devspace-panel-project,
+.devspace-tab-row,
+.devspace-parked-row,
+.devspace-snapshot-row,
+.devspace-identity-row,
+.devspace-duplicate-row,
+.devspace-tab-toolbar,
+.devspace-tab-summary,
+.devspace-memory-summary,
+.devspace-identity-picker {
+  border-radius: 40px !important;
+}
+
+.devspace-dashboard input:not([type="checkbox"]):not([type="radio"]),
+.devspace-overlay-root input:not([type="checkbox"]):not([type="radio"]),
+.devspace-dashboard select,
+.devspace-overlay-root select,
+.devspace-dashboard textarea,
+.devspace-overlay-root textarea {
+  border-radius: 40px !important;
+}
+
+.devspace-dashboard input[type="checkbox"] {
+  border-radius: 6px !important;
+}
+
+.devspace-dashboard input[type="radio"] {
+  border-radius: 50% !important;
+}
+
+.devspace-badge,
+.devspace-tab-status {
+  border-radius: 40px !important;
+}
+
+.devspace-search-button kbd {
+  border-radius: 8px !important;
+}
+
+.devspace-resource-empty-plus {
+  border-radius: 40% !important;
+}
+
+/* Overlay theme: dialogs, project switcher, confirmations, and toasts use the
+ * same reference palette as the dashboard. */
+
+.devspace-overlay-root {
+  --devspace-bg: light-dark(#f6f8fb, #0c1015);
+  --devspace-sidebar: light-dark(#eef2f7, #11171d);
+  --devspace-card: light-dark(#ffffff, #171f27);
+  --devspace-card-hover: light-dark(#f4f7fb, #1b242d);
+  --devspace-border: light-dark(#d8e0e9, #2a3540);
+  --devspace-border-strong: light-dark(#c2ceda, #3a4754);
+  --devspace-text: light-dark(#0f1720, #eef4fa);
+  --devspace-muted: light-dark(#5f6f80, #8f9ba7);
+  --devspace-accent: #d9dfe4;
+  --devspace-accent-hover: #e7ecf0;
+  --devspace-accent-ink: #0c1015;
+  color-scheme: light dark;
+  color: var(--devspace-text);
+  font-family:
+    Inter,
+    "Segoe UI Variable Text",
+    "Segoe UI",
+    system-ui,
+    -apple-system,
+    sans-serif;
+  font-size: 13px;
+}
+
+.devspace-overlay-root .devspace-project-panel,
+.devspace-overlay-root .devspace-modal,
+.devspace-overlay-root .devspace-confirm {
+  background: var(--devspace-card) !important;
+  border-color: var(--devspace-border) !important;
+  color: var(--devspace-text) !important;
+}
+
+.devspace-overlay-root .devspace-panel-heading,
+.devspace-overlay-root .devspace-panel-footer,
+.devspace-overlay-root .devspace-modal-header,
+.devspace-overlay-root .devspace-modal-footer {
+  border-color: var(--devspace-border) !important;
+}
+
+.devspace-overlay-root .devspace-button-primary,
+.devspace-overlay-root .devspace-button-primary:hover:not(:disabled) {
+  background: var(--devspace-accent) !important;
+  color: var(--devspace-accent-ink) !important;
+  border: 0 !important;
+}
+
+.devspace-overlay-root .devspace-input,
+.devspace-overlay-root .devspace-panel-identity select,
+.devspace-overlay-root .devspace-tab-search,
+.devspace-overlay-root .devspace-tab-project-filter {
+  background: var(--devspace-sidebar) !important;
+  border-color: var(--devspace-border) !important;
+  color: var(--devspace-text) !important;
+}
+
+.devspace-overlay-root .devspace-input:focus,
+.devspace-overlay-root .devspace-panel-identity select:focus,
+.devspace-overlay-root .devspace-tab-search:focus,
+.devspace-overlay-root .devspace-tab-project-filter:focus {
+  border-color: var(--devspace-border-strong) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--devspace-accent) 20%, transparent) !important;
+}
+
+.devspace-overlay-root .devspace-toast {
+  background: var(--devspace-card) !important;
+  border: 1px solid var(--devspace-border) !important;
+  color: var(--devspace-text) !important;
+}
+
+.devspace-overlay-root .devspace-action-row:hover,
+.devspace-overlay-root .devspace-panel-action:hover,
+.devspace-overlay-root .devspace-panel-project:hover {
+  background: var(--devspace-card-hover) !important;
+}

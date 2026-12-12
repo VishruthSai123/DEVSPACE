@@ -65,8 +65,9 @@ Updated: 2026-12-12
       title, right-aligned actions, flexible resource column + 24 px gap +
       304 px recent panel.
 - [x] Exact reference scale: 164 px resource cards, equal-width 126 px tool
-      cards with 12 px gaps, 18 px section headings, 12–13 px body text, 12 px
-      card radii, and 9 px control radii.
+      cards with 12 px gaps, 18 px section headings, 12–13 px body text.
+- [x] 40% rounding pass: 40% square tiles/card controls, 40 px cards, dialogs,
+      panels, and rows, with pill buttons, inputs, and badges.
 - [x] Exact dark palette (`#0c1015`, `#11171d`, `#171f27`, `#2a3540`) with
       light neutral `#d9dfe4` primary buttons, neutral icon tiles, an adaptive
       light presentation, and Inter-first fallback.
@@ -183,7 +184,9 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   304 px, tool cards wrap to two then one column, and the dashboard reports no
   horizontal overflow.
 - The resource overflow dialog was opened and all five actions remained
-  present.
+  present. The 40% rounding pass was inspected across dashboard cards, rows,
+  buttons, fields, badges, the project switcher, the edit dialog, and the
+  confirmation surface.
 - Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
 
 Still unverified: project rename/delete, two-container login separation,
