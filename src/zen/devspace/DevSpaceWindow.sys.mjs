@@ -49,7 +49,7 @@ const DASHBOARD_MARKUP = `
   <div class="devspace-shell">
     <aside class="devspace-sidebar">
       <div class="devspace-sidebar-brand">
-        <img class="devspace-sidebar-brand-mark" src="${DASHBOARD_IMAGE}" alt="" />
+        <span class="devspace-sidebar-brand-mark" aria-hidden="true">D</span>
         <span class="devspace-sidebar-brand-name">DEVSPACE</span>
       </div>
       <div class="devspace-sidebar-projects">
@@ -118,10 +118,7 @@ const DASHBOARD_MARKUP = `
                 <img class="devspace-icon" src="chrome://browser/skin/zen-icons/history.svg" alt="" />
                 Snapshot
               </button>
-              <button class="devspace-button" data-action="project-menu" title="Project actions" aria-label="Project actions">
-                <img class="devspace-icon" src="chrome://browser/skin/zen-icons/menu.svg" alt="" />
-                More
-              </button>
+              <button class="devspace-button" data-action="project-menu" title="Project actions" aria-label="Project actions">More</button>
             </div>
           </section>
           <div class="devspace-content-grid" id="devspace-content-grid">

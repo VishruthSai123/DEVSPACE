@@ -67,8 +67,9 @@ Updated: 2026-12-12
 - [x] Exact reference scale: 164 px resource cards, equal-width 126 px tool
       cards with 12 px gaps, 18 px section headings, 12–13 px body text, 12 px
       card radii, and 9 px control radii.
-- [x] Exact dark palette (`#0c1015`, `#11171d`, `#171f27`, `#2a3540`,
-      `#b6ddf4`) with an adaptive light presentation and Inter-first fallback.
+- [x] Exact dark palette (`#0c1015`, `#11171d`, `#171f27`, `#2a3540`) with
+      light neutral `#d9dfe4` primary buttons, neutral icon tiles, an adaptive
+      light presentation, and Inter-first fallback.
 - [x] Resource card pin and overflow-menu actions; 1280/1100/760 px responsive
       breakpoints verified at 900 px and 680 px window widths, with the sidebar
       collapsing to a 72 px icon rail, recent stacking below resources, and tool

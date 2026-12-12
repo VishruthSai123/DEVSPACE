@@ -87,8 +87,10 @@ section headings are 18 px, body text is 13 px, cards use 12 px radii, and
 controls use 9 px radii.
 
 The dark palette is exactly `#0c1015` page, `#11171d` sidebar, `#171f27` cards,
-`#2a3540` 1 px borders, and `#b6ddf4` primary actions with `#0c1015` ink; the
-light presentation keeps the same structure. At 900 px and 680 px window widths
+and `#2a3540` 1 px borders. Primary actions use the reference's light neutral
+`#d9dfe4` with `#0c1015` ink, and brand/project/resource/recent tiles are
+neutral with 30% radii. The light presentation keeps the same structure. At
+900 px and 680 px window widths
 the sidebar collapses to a 72 px icon rail, the recent panel stacks below
 resources at 304 px, tool cards wrap to two then one column, and the resource
 card stacks its actions. Dashboard and content scroll widths matched their
