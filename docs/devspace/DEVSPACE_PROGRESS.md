@@ -1,6 +1,6 @@
 # DEVSPACE Progress
 
-Updated: 2026-12-11
+Updated: 2026-12-12
 
 ## Repository and baseline
 
@@ -60,8 +60,13 @@ Updated: 2026-12-11
       Zen colors, `message-box`, Zen radii, and real Zen icons.
 - [x] Project tiles use colored initials or existing custom glyphs.
 - [x] Light and dark dashboard/modal renders inspected in the built browser.
-- [x] Borderless surface pass, reduced copy, hover-revealed resource actions,
-      and 1200/980/680 px responsive breakpoints.
+- [x] Reference project-page layout: 256 px sidebar, 78 px top bar, 48 px main
+      padding, project header metadata/actions, resources beside recently
+      opened, four evenly spaced tool cards.
+- [x] Adaptive `light-dark()` palette: reference dark presentation plus a
+      derived light theme, Inter-first type stack with system fallback.
+- [x] Resource card pin and overflow-menu actions; 1200/1100/760 px responsive
+      breakpoints verified at 900 px and 680 px window widths.
 - [x] Clickable-text audit: project color controls and tab filter labelled;
       stale en-US locale pack refreshed; URL bar placeholder restored.
 - [ ] Accessibility, forced-colors/high-contrast, and localization review.
@@ -162,12 +167,15 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
 - The tab manager rendered 3 project rows and the preferences dialog opened.
 - Restarting with the same profile preserved projects, resources, identities,
   snapshots, and the active project in `state.json` plus `state.backup.json`.
+- The reference project page was inspected in light and dark themes at
+  1440×900, then rechecked at 900 px and 680 px window widths. The resource
+  overflow dialog was opened and all five actions remained present.
 - Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
 
 Still unverified: project rename/delete, two-container login separation,
 snapshot restore, park/unload, duplicate grouping actions, OAuth, extensions,
-downloads, bookmarks/history, private windows, light/dark switching, upgrade
-safety, and release packaging.
+downloads, bookmarks/history, private windows, light/dark review of every
+dialog, upgrade safety, and release packaging.
 
 ## Owner actions required
 

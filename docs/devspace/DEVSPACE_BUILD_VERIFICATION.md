@@ -1,6 +1,6 @@
 # DEVSPACE Local Build Verification
 
-Date: 2026-12-11
+Date: 2026-12-12
 
 This record covers a **local Windows x86_64 verification build**, not a signed
 commercial release build. Build success did not require source or configure
@@ -78,6 +78,18 @@ the light and dark dashboard, project dialog, project switcher, tab manager, and
 identity manager were inspected in the built browser. The UI mapping is recorded
 in `DEVSPACE_UI_SYSTEM.md`, and the browser mochitest remains 17/17 after the
 revamp.
+
+The project page was then rebuilt to the approved reference layout: a 256 px
+project sidebar, 78 px breadcrumb bar, 48 px content padding, project header
+with metadata and actions, resources beside recently opened, and four tool
+cards. Layout geometry was measured in the live chrome window (sidebar 256 px,
+top bar 78 px, content padding 48 px) after fixing content-box sizing. The dark
+dashboard, the light dashboard, and 900 px and 680 px window widths were
+inspected; the resource overflow dialog was opened to confirm Open with another
+identity, Move up, Move down, Edit, and Remove remained functional. Evidence:
+`docs/devspace/assets/devspace-dashboard.png` (dark 1440),
+`devspace-dashboard-light.png` (light 1440), `devspace-dashboard-900.png`, and
+`devspace-dashboard-680.png`.
 
 A clickable-text audit found and fixed the remaining missing names: project
 color radio controls and the tab-manager project filter now have accessible

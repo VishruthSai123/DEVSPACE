@@ -46,42 +46,51 @@ const DASHBOARD_BLANK_URLS = new Set([
 ]);
 
 const DASHBOARD_MARKUP = `
-  <div class="devspace-dashboard-backdrop" aria-hidden="true"></div>
-  <div class="devspace-dashboard-page">
-    <header class="devspace-dashboard-topbar">
-      <div class="devspace-brand">
-        <img class="devspace-brand-mark" src="${DASHBOARD_IMAGE}" alt="" />
-        <span class="devspace-brand-name">DEVSPACE</span>
+  <div class="devspace-shell">
+    <aside class="devspace-sidebar">
+      <div class="devspace-sidebar-brand">
+        <img class="devspace-sidebar-brand-mark" src="${DASHBOARD_IMAGE}" alt="" />
+        <span class="devspace-sidebar-brand-name">DEVSPACE</span>
       </div>
-      <div class="devspace-topbar-actions">
-        <button class="devspace-search-button" data-action="focus-search">
-          <span class="devspace-search-icon" aria-hidden="true"></span>
-          <span>Search</span>
-          <kbd>Ctrl K</kbd>
-        </button>
-        <button class="devspace-button devspace-button-primary" data-action="new-project">
-          <img class="devspace-icon" src="chrome://browser/skin/zen-icons/plus.svg" alt="" />
-          New project
-        </button>
-      </div>
-    </header>
-    <div class="devspace-dashboard-layout">
-      <aside class="devspace-project-rail" aria-label="Projects">
-        <div class="devspace-rail-heading">
+      <div class="devspace-sidebar-projects">
+        <div class="devspace-sidebar-heading">
           <span>Projects</span>
-          <span class="devspace-rail-count" id="devspace-project-count"></span>
+          <span id="devspace-project-count"></span>
         </div>
         <div class="devspace-project-list" id="devspace-project-list"></div>
         <button class="devspace-rail-add" data-action="new-project">
-          <img class="devspace-plus devspace-icon" src="chrome://browser/skin/zen-icons/plus.svg" alt="" />
+          <img class="devspace-icon" src="chrome://browser/skin/zen-icons/plus.svg" alt="" />
           <span>New project</span>
         </button>
-        <div class="devspace-rail-footer">
-          <img class="devspace-icon" src="chrome://browser/skin/zen-icons/selectable/lock-closed.svg" alt="" />
-          <span>Local</span>
+      </div>
+      <button class="devspace-sidebar-local" data-action="open-identities">
+        <img class="devspace-sidebar-local-icon" src="chrome://browser/skin/zen-icons/selectable/lock-closed.svg" alt="" />
+        <span class="devspace-sidebar-local-text">
+          <strong>Local</strong>
+          <small id="devspace-sidebar-identity">Browser default</small>
+        </span>
+      </button>
+    </aside>
+    <div class="devspace-main">
+      <header class="devspace-topbar">
+        <nav class="devspace-breadcrumb" aria-label="Breadcrumb">
+          <span>Projects</span>
+          <img class="devspace-breadcrumb-chevron devspace-icon" src="chrome://browser/skin/zen-icons/arrow-right.svg" alt="" />
+          <strong id="devspace-breadcrumb-project">Projects</strong>
+        </nav>
+        <div class="devspace-topbar-actions">
+          <button class="devspace-search-button" data-action="focus-search">
+            <span class="devspace-search-icon" aria-hidden="true"></span>
+            <span>Search</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          <button class="devspace-button devspace-button-primary" data-action="new-project">
+            <img class="devspace-icon" src="chrome://browser/skin/zen-icons/plus.svg" alt="" />
+            New project
+          </button>
         </div>
-      </aside>
-      <main class="devspace-dashboard-main">
+      </header>
+      <main class="devspace-content">
         <section class="devspace-empty-state" id="devspace-empty-state" hidden="true">
           <img src="${DASHBOARD_IMAGE}" alt="" />
           <h1>No projects yet</h1>
@@ -93,7 +102,7 @@ const DASHBOARD_MARKUP = `
             <div class="devspace-hero-main">
               <div class="devspace-project-title-row">
                 <span class="devspace-project-glyph" id="devspace-project-glyph" aria-hidden="true"></span>
-                <div>
+                <div class="devspace-project-title-text">
                   <h1 id="devspace-project-name"></h1>
                   <p id="devspace-project-description" class="devspace-project-description"></p>
                 </div>
@@ -111,68 +120,82 @@ const DASHBOARD_MARKUP = `
               </button>
               <button class="devspace-button" data-action="project-menu" title="Project actions" aria-label="Project actions">
                 <img class="devspace-icon" src="chrome://browser/skin/zen-icons/menu.svg" alt="" />
-                <span>More</span>
+                More
               </button>
             </div>
           </section>
-          <section class="devspace-section">
-            <div class="devspace-section-heading">
-              <div>
-                <h2>Resources</h2>
-                <p id="devspace-resource-summary"></p>
-              </div>
-              <div class="devspace-section-actions">
-                <label class="devspace-inline-search">
-                  <span class="devspace-search-icon" aria-hidden="true"></span>
-                  <input id="devspace-resource-filter" type="search" placeholder="Filter resources" aria-label="Filter resources" />
-                </label>
+          <div class="devspace-content-grid" id="devspace-content-grid">
+            <section class="devspace-section devspace-resources-section" id="devspace-resources-section">
+              <div class="devspace-section-heading">
+                <div>
+                  <h2>Resources</h2>
+                  <p id="devspace-resource-summary"></p>
+                </div>
                 <button class="devspace-button devspace-button-primary" data-action="add-resource">
                   <img class="devspace-icon" src="chrome://browser/skin/zen-icons/plus.svg" alt="" />
                   Add resource
                 </button>
               </div>
-            </div>
-            <div class="devspace-resource-grid" id="devspace-resource-grid"></div>
-          </section>
-          <section class="devspace-section" id="devspace-recent-section">
-            <div class="devspace-section-heading">
-              <div>
-                <h2>Recently opened</h2>
+              <label class="devspace-inline-search">
+                <span class="devspace-search-icon" aria-hidden="true"></span>
+                <input id="devspace-resource-filter" type="search" placeholder="Filter resources" aria-label="Filter resources" />
+              </label>
+              <div class="devspace-resource-grid" id="devspace-resource-grid"></div>
+            </section>
+            <section class="devspace-section devspace-recent-section" id="devspace-recent-section">
+              <div class="devspace-section-heading">
+                <div>
+                  <h2>Recently opened</h2>
+                  <p>Pick up where you left off.</p>
+                </div>
               </div>
-            </div>
-            <div class="devspace-recent-list" id="devspace-recent-list"></div>
-          </section>
-          <section class="devspace-section devspace-quick-section">
+              <div class="devspace-recent-list" id="devspace-recent-list"></div>
+            </section>
+          </div>
+          <section class="devspace-section devspace-tools-section">
             <div class="devspace-section-heading">
               <div>
                 <h2>Project tools</h2>
+                <p>Everything for this project, in one place.</p>
               </div>
             </div>
             <div class="devspace-tool-grid">
               <button class="devspace-tool-card" data-action="open-tab-manager">
-                <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/tab.svg" alt="" />
-                <span>
+                <span class="devspace-tool-card-top">
+                  <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/tab.svg" alt="" />
+                  <img class="devspace-tool-chevron" src="chrome://browser/skin/zen-icons/arrow-right.svg" alt="" />
+                </span>
+                <span class="devspace-tool-card-text">
                   <strong>Tabs</strong>
                   <small id="devspace-tabs-summary">Open tabs</small>
                 </span>
               </button>
               <button class="devspace-tool-card" data-action="open-identities">
-                <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/container-tab.svg" alt="" />
-                <span>
+                <span class="devspace-tool-card-top">
+                  <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/container-tab.svg" alt="" />
+                  <img class="devspace-tool-chevron" src="chrome://browser/skin/zen-icons/arrow-right.svg" alt="" />
+                </span>
+                <span class="devspace-tool-card-text">
                   <strong>Identities</strong>
                   <small id="devspace-identities-summary">Site isolation</small>
                 </span>
               </button>
               <button class="devspace-tool-card" data-action="open-snapshots">
-                <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/history.svg" alt="" />
-                <span>
+                <span class="devspace-tool-card-top">
+                  <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/history.svg" alt="" />
+                  <img class="devspace-tool-chevron" src="chrome://browser/skin/zen-icons/arrow-right.svg" alt="" />
+                </span>
+                <span class="devspace-tool-card-text">
                   <strong>Snapshots</strong>
                   <small id="devspace-snapshots-summary">Restore sessions</small>
                 </span>
               </button>
               <button class="devspace-tool-card" data-action="open-command-center">
-                <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/search-glass.svg" alt="" />
-                <span>
+                <span class="devspace-tool-card-top">
+                  <img class="devspace-tool-icon" src="chrome://browser/skin/zen-icons/search-glass.svg" alt="" />
+                  <img class="devspace-tool-chevron" src="chrome://browser/skin/zen-icons/arrow-right.svg" alt="" />
+                </span>
+                <span class="devspace-tool-card-text">
                   <strong>Command center</strong>
                   <small>Search resources</small>
                 </span>
@@ -683,6 +706,9 @@ export class DevSpaceWindow {
       case "switch-project":
         this.switchProject(button.dataset.projectId);
         break;
+      case "resource-menu":
+        this.#showResourceActions(project, button.dataset.resourceId);
+        break;
       case "edit-resource":
         this.#showResourceDialog(project, button.dataset.resourceId);
         break;
@@ -877,6 +903,11 @@ export class DevSpaceWindow {
     const content = dashboard.querySelector("#devspace-project-content");
     empty.hidden = !!project;
     content.hidden = !project;
+    dashboard.querySelector("#devspace-breadcrumb-project").textContent =
+      project?.name ?? "DEVSPACE";
+    const activeIdentity = this.#store.getIdentity(project?.defaultIdentityId);
+    dashboard.querySelector("#devspace-sidebar-identity").textContent =
+      activeIdentity?.name ?? "Browser default";
     if (!project) {
       return;
     }
@@ -904,7 +935,7 @@ export class DevSpaceWindow {
     }
     badges.append(
       this.#identityBadge(project.defaultIdentityId),
-      this.#badge(`${tabs.length} tab${tabs.length === 1 ? "" : "s"}`)
+      this.#badge(`${tabs.length} tab${tabs.length === 1 ? "" : "s"}`, "count")
     );
 
     const resources = sortResources(
@@ -972,6 +1003,9 @@ export class DevSpaceWindow {
 
     const recentSection = dashboard.querySelector("#devspace-recent-section");
     const recentList = dashboard.querySelector("#devspace-recent-list");
+    dashboard
+      .querySelector("#devspace-content-grid")
+      .classList.toggle("is-single-column", recent.length === 0);
     recentSection.hidden = recent.length === 0;
     recentList.replaceChildren(
       ...recent.slice(0, 6).map(resource =>
@@ -1001,6 +1035,7 @@ export class DevSpaceWindow {
                 }),
               ],
             }),
+            zenIcon(this.document, "arrow-right", "devspace-recent-chevron"),
           ],
         })
       )
@@ -1009,6 +1044,7 @@ export class DevSpaceWindow {
 
   #createProjectRailItem(project) {
     const isActive = this.#currentProject()?.id === project.id;
+    const openTabs = this.#projectTabs(project).length;
     const item = createElement(this.document, "button", {
       className: `devspace-project-item${isActive ? " is-active" : ""}`,
       attributes: {
@@ -1031,8 +1067,8 @@ export class DevSpaceWindow {
       children: [
         createElement(this.document, "strong", { text: project.name }),
         createElement(this.document, "small", {
-          text: this.#projectTabs(project).length
-            ? `${this.#projectTabs(project).length} open tabs`
+          text: openTabs
+            ? `${openTabs} open tab${openTabs === 1 ? "" : "s"}`
             : "Ready",
         }),
       ],
@@ -1094,6 +1130,17 @@ export class DevSpaceWindow {
             ),
           ],
         }),
+        createElement(this.document, "button", {
+          className: "devspace-icon-button devspace-resource-menu-button",
+          attributes: {
+            "data-action": "resource-menu",
+            "data-project-id": project.id,
+            "data-resource-id": resource.id,
+            title: "Resource actions",
+            "aria-label": "Resource actions",
+          },
+          children: [zenIcon(this.document, "menu", "devspace-icon")],
+        }),
       ],
     });
     const url = createElement(this.document, "div", {
@@ -1140,61 +1187,6 @@ export class DevSpaceWindow {
             createElement(this.document, "span", { text: "Open" }),
           ],
         }),
-        createElement(this.document, "button", {
-          className: "devspace-icon-button",
-          attributes: {
-            "data-action": "open-resource-with",
-            "data-project-id": project.id,
-            "data-resource-id": resource.id,
-            title: "Open with another identity",
-            "aria-label": "Open with another identity",
-          },
-          children: [zenIcon(this.document, "container-tab", "devspace-icon")],
-        }),
-        createElement(this.document, "button", {
-          className: "devspace-icon-button",
-          attributes: {
-            "data-action": "move-resource-up",
-            "data-project-id": project.id,
-            "data-resource-id": resource.id,
-            title: "Move resource up",
-            "aria-label": "Move resource up",
-          },
-          children: [zenIcon(this.document, "arrow-up", "devspace-icon")],
-        }),
-        createElement(this.document, "button", {
-          className: "devspace-icon-button",
-          attributes: {
-            "data-action": "move-resource-down",
-            "data-project-id": project.id,
-            "data-resource-id": resource.id,
-            title: "Move resource down",
-            "aria-label": "Move resource down",
-          },
-          children: [zenIcon(this.document, "arrow-down", "devspace-icon")],
-        }),
-        createElement(this.document, "button", {
-          className: "devspace-icon-button",
-          attributes: {
-            "data-action": "edit-resource",
-            "data-project-id": project.id,
-            "data-resource-id": resource.id,
-            title: "Edit resource",
-            "aria-label": "Edit resource",
-          },
-          children: [zenIcon(this.document, "edit-theme", "devspace-icon")],
-        }),
-        createElement(this.document, "button", {
-          className: "devspace-icon-button devspace-icon-danger",
-          attributes: {
-            "data-action": "delete-resource",
-            "data-project-id": project.id,
-            "data-resource-id": resource.id,
-            title: "Remove resource",
-            "aria-label": "Remove resource",
-          },
-          children: [zenIcon(this.document, "trash", "devspace-icon")],
-        }),
       ],
     });
     card.append(header, url, identityRow, actions);
@@ -1211,7 +1203,13 @@ export class DevSpaceWindow {
   #identityBadge(identityId) {
     const identity = this.#store.getIdentity(identityId);
     if (!identity) {
-      return this.#badge("Default identity");
+      return createElement(this.document, "span", {
+        className: "devspace-badge devspace-badge-identity",
+        children: [
+          zenIcon(this.document, "container-tab", "devspace-badge-icon"),
+          createElement(this.document, "span", { text: "Default identity" }),
+        ],
+      });
     }
     const badge = createElement(this.document, "span", {
       className: "devspace-badge devspace-badge-identity",
@@ -1555,6 +1553,63 @@ export class DevSpaceWindow {
           label: "Delete project",
           variant: "danger",
           onClick: async () => this.#confirmDeleteProject(project),
+        },
+        { label: "Close", variant: "ghost" },
+      ],
+    });
+  }
+
+  #showResourceActions(project, resourceId) {
+    const resource = this.#store.getResource(project.id, resourceId);
+    if (!resource) {
+      return;
+    }
+    const body = createElement(this.document, "div", {
+      className: "devspace-action-list",
+    });
+    const actions = [
+      [
+        "Open with another identity",
+        () => this.#showIdentityPicker(project.id, resource.id),
+      ],
+      [
+        "Move resource up",
+        () => {
+          this.#moveResource(project.id, resource.id, -1);
+          this.#closeModal();
+        },
+      ],
+      [
+        "Move resource down",
+        () => {
+          this.#moveResource(project.id, resource.id, 1);
+          this.#closeModal();
+        },
+      ],
+      ["Edit resource", () => this.#showResourceDialog(project, resource.id)],
+    ];
+    for (const [label, callback] of actions) {
+      body.append(
+        createElement(this.document, "button", {
+          className: "devspace-action-row",
+          attributes: { type: "button" },
+          children: [
+            createElement(this.document, "span", { text: label }),
+            zenIcon(this.document, "chevron", "devspace-icon"),
+          ],
+        })
+      );
+      body.lastElementChild.addEventListener("click", callback);
+    }
+    this.#showModal({
+      title: resource.name,
+      subtitle: "Resource actions",
+      body,
+      actions: [
+        {
+          label: "Remove resource",
+          variant: "danger",
+          onClick: async () => this.#deleteResource(project, resource.id),
         },
         { label: "Close", variant: "ghost" },
       ],
