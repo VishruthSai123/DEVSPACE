@@ -73,16 +73,11 @@ const DASHBOARD_MARKUP = `
     </aside>
     <div class="devspace-main">
       <header class="devspace-topbar">
-        <div class="devspace-topbar-start">
-          <button class="devspace-icon-button devspace-browser-sidebar-toggle" data-action="toggle-browser-sidebar" title="Collapse browser sidebar" aria-label="Collapse browser sidebar">
-            <img class="devspace-icon" src="chrome://browser/skin/zen-icons/sidebar.svg" alt="" />
-          </button>
-          <nav class="devspace-breadcrumb" aria-label="Breadcrumb">
-            <span>Projects</span>
-            <img class="devspace-breadcrumb-chevron devspace-icon" src="chrome://browser/skin/zen-icons/arrow-right.svg" alt="" />
-            <strong id="devspace-breadcrumb-project">Projects</strong>
-          </nav>
-        </div>
+        <nav class="devspace-breadcrumb" aria-label="Breadcrumb">
+          <span>Projects</span>
+          <img class="devspace-breadcrumb-chevron devspace-icon" src="chrome://browser/skin/zen-icons/arrow-right.svg" alt="" />
+          <strong id="devspace-breadcrumb-project">Projects</strong>
+        </nav>
         <div class="devspace-topbar-actions">
           <button class="devspace-search-button" data-action="focus-search">
             <span class="devspace-search-icon" aria-hidden="true"></span>
@@ -584,6 +579,27 @@ export class DevSpaceWindow {
     dashboard.style.width = `${width}px`;
   }
 
+  #syncCompactSidebar() {
+    const dashboard = this.#dashboard;
+    const root = this.document.documentElement;
+    const toolbox = this.document.getElementById("navigator-toolbox");
+    if (!dashboard || dashboard.hidden || !toolbox) {
+      return;
+    }
+    if (root.getAttribute("zen-compact-mode") !== "true") {
+      return;
+    }
+    // An empty tab keeps the Zen sidebar forced open. DEVSPACE owns that tab
+    // while the dashboard is shown, so clear the marker and let compact mode
+    // slide the sidebar away.
+    if (toolbox.hasAttribute("zen-has-empty-tab")) {
+      toolbox.removeAttribute("zen-has-empty-tab");
+    }
+    if (root.hasAttribute("zen-sidebar-expanded")) {
+      this.window.gZenVerticalTabsManager?.toggleExpand();
+    }
+  }
+
   #onWindowResize = () => this.#queueDashboardBounds();
 
   #bindEvents() {
@@ -662,8 +678,15 @@ export class DevSpaceWindow {
       }
     }
     if (this.window.MutationObserver) {
-      this.#layoutAttributeObserver = new this.window.MutationObserver(() =>
-        this.#queueDashboardBounds()
+      this.#layoutAttributeObserver = new this.window.MutationObserver(
+        records => {
+          if (
+            records.some(record => record.attributeName === "zen-compact-mode")
+          ) {
+            this.#syncCompactSidebar();
+          }
+          this.#queueDashboardBounds();
+        }
       );
       this.#layoutAttributeObserver.observe(this.document.documentElement, {
         attributes: true,
@@ -786,10 +809,6 @@ export class DevSpaceWindow {
         break;
       case "switch-project":
         this.switchProject(button.dataset.projectId);
-        break;
-      case "toggle-browser-sidebar":
-        this.window.gZenVerticalTabsManager?.toggleExpand();
-        this.#queueDashboardBounds();
         break;
       case "resource-menu":
         this.#showResourceActions(project, button.dataset.resourceId);
@@ -1467,6 +1486,7 @@ export class DevSpaceWindow {
       (tab.hasAttribute("zen-empty-tab") || DASHBOARD_BLANK_URLS.has(uri));
     dashboard.hidden = !show;
     if (show) {
+      this.#syncCompactSidebar();
       this.#queueDashboardBounds();
       this.#renderDashboard();
     }

@@ -72,8 +72,10 @@ Updated: 2026-12-12
       tabbox area, offsets itself beside an expanded Zen sidebar, and uses
       container queries on its real width. The project rail collapses and the
       page reflows when the sidebar or window changes; no clipping or
-      horizontal scrolling. A conditional topbar control collapses the Zen
-      sidebar when it is expanded.
+      horizontal scrolling.
+- [x] Fixed the sidebar close path: enabling Zen compact mode on the dashboard
+      clears the empty-tab guard and collapses the expanded sidebar, so the
+      existing compact-mode toggle slides it fully to the left.
 - [x] Exact dark palette (`#0c1015`, `#11171d`, `#171f27`, `#2a3540`) with
       light neutral `#d9dfe4` primary buttons, neutral icon tiles, an adaptive
       light presentation, and Inter-first fallback.
@@ -193,6 +195,9 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   edge, the project rail collapsed to 72 px, and the page remained fully
   visible. Collapsing the sidebar expanded the dashboard automatically; the
   before/after layout was verified through the live tabbox geometry.
+- Enabling compact mode cleared the empty-tab guard and collapsed the expanded
+  sidebar; the navigator toolbox moved off-screen to the left instead of
+  staying pinned open.
 - The resource overflow dialog was opened and all five actions remained
   present. The 40% rounding pass was inspected across dashboard cards, rows,
   buttons, fields, badges, the project switcher, the edit dialog, and the

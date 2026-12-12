@@ -101,9 +101,13 @@ was hidden and the project page was clipped. The dashboard now measures the
 tabbox and navigator-toolbox geometry, offsets itself to the right of an
 overlaying sidebar, and uses container queries on its actual width. The project
 rail collapses to 72 px and the page reflows without clipping or horizontal
-scrolling; collapsing the sidebar expands the dashboard automatically. A
-conditional topbar control appears while the Zen sidebar is expanded and
-collapses it when clicked. Evidence:
+scrolling; collapsing the sidebar expands the dashboard automatically.
+
+The original close path was also broken because the dashboard lives on an empty
+tab, which kept `zen-has-empty-tab` on the navigator toolbox and forced the Zen
+sidebar open. Activating compact mode on the dashboard now clears that guard and
+collapses an expanded sidebar, so the existing compact-mode toggle slides the
+sidebar fully to the left. Evidence:
 `docs/devspace/assets/devspace-dashboard-sidebar-open.png`.
 
 At
