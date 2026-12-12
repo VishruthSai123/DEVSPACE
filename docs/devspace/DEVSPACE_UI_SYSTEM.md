@@ -42,7 +42,7 @@ mapping onto Zen theme tokens.
 
 | DEVSPACE surface | Zen pattern |
 | --- | --- |
-| Dashboard top bar | fixed 78 px row: breadcrumb, search field, primary action |
+| Dashboard top bar | fixed 78 px row: optional collapse-sidebar control, breadcrumb, search field, primary action |
 | Project sidebar | fixed 256 px rail with 24 px padding: white 32 px brand mark, 50 px project rows, New project, identity footer |
 | Project header | 48 px project glyph beside a 28 px title; metadata directly under the title; actions align right |
 | Content area | 48 px padding; flexible resources column + 24 px gap + 304 px recent panel |
@@ -110,7 +110,8 @@ presentation.
 - The browser sidebar was expanded at 980 px to reproduce the overlap bug. The
   dashboard moved to the sidebar’s right edge, its rail collapsed to 72 px, and
   the page remained fully visible; collapsing the browser sidebar expanded the
-  dashboard automatically. Evidence:
+  dashboard automatically. A labeled topbar control appears only while the Zen
+  sidebar is expanded and collapses it when clicked. Evidence:
   `devspace-dashboard-sidebar-open.png`.
 - The 40% rounding pass was inspected on the dashboard, resource/tool cards,
   project rows, buttons, fields, badges, project switcher, edit dialog, and

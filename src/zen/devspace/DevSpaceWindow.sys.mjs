@@ -73,11 +73,16 @@ const DASHBOARD_MARKUP = `
     </aside>
     <div class="devspace-main">
       <header class="devspace-topbar">
-        <nav class="devspace-breadcrumb" aria-label="Breadcrumb">
-          <span>Projects</span>
-          <img class="devspace-breadcrumb-chevron devspace-icon" src="chrome://browser/skin/zen-icons/arrow-right.svg" alt="" />
-          <strong id="devspace-breadcrumb-project">Projects</strong>
-        </nav>
+        <div class="devspace-topbar-start">
+          <button class="devspace-icon-button devspace-browser-sidebar-toggle" data-action="toggle-browser-sidebar" title="Collapse browser sidebar" aria-label="Collapse browser sidebar">
+            <img class="devspace-icon" src="chrome://browser/skin/zen-icons/sidebar.svg" alt="" />
+          </button>
+          <nav class="devspace-breadcrumb" aria-label="Breadcrumb">
+            <span>Projects</span>
+            <img class="devspace-breadcrumb-chevron devspace-icon" src="chrome://browser/skin/zen-icons/arrow-right.svg" alt="" />
+            <strong id="devspace-breadcrumb-project">Projects</strong>
+          </nav>
+        </div>
         <div class="devspace-topbar-actions">
           <button class="devspace-search-button" data-action="focus-search">
             <span class="devspace-search-icon" aria-hidden="true"></span>
@@ -781,6 +786,10 @@ export class DevSpaceWindow {
         break;
       case "switch-project":
         this.switchProject(button.dataset.projectId);
+        break;
+      case "toggle-browser-sidebar":
+        this.window.gZenVerticalTabsManager?.toggleExpand();
+        this.#queueDashboardBounds();
         break;
       case "resource-menu":
         this.#showResourceActions(project, button.dataset.resourceId);

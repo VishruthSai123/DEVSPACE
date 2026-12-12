@@ -4271,6 +4271,37 @@
   background: var(--devspace-bg);
 }
 
+.devspace-topbar-start {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.devspace-browser-sidebar-toggle {
+  display: none;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  color: var(--devspace-muted);
+}
+
+:root[zen-sidebar-expanded="true"] .devspace-browser-sidebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.devspace-browser-sidebar-toggle:hover {
+  background: var(--devspace-card-hover);
+  color: var(--devspace-text);
+}
+
+.devspace-browser-sidebar-toggle .devspace-icon {
+  width: 16px;
+  height: 16px;
+}
+
 .devspace-breadcrumb {
   display: flex;
   align-items: center;

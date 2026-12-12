@@ -72,7 +72,8 @@ Updated: 2026-12-12
       tabbox area, offsets itself beside an expanded Zen sidebar, and uses
       container queries on its real width. The project rail collapses and the
       page reflows when the sidebar or window changes; no clipping or
-      horizontal scrolling.
+      horizontal scrolling. A conditional topbar control collapses the Zen
+      sidebar when it is expanded.
 - [x] Exact dark palette (`#0c1015`, `#11171d`, `#171f27`, `#2a3540`) with
       light neutral `#d9dfe4` primary buttons, neutral icon tiles, an adaptive
       light presentation, and Inter-first fallback.

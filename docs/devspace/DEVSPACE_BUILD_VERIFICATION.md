@@ -101,7 +101,9 @@ was hidden and the project page was clipped. The dashboard now measures the
 tabbox and navigator-toolbox geometry, offsets itself to the right of an
 overlaying sidebar, and uses container queries on its actual width. The project
 rail collapses to 72 px and the page reflows without clipping or horizontal
-scrolling; collapsing the sidebar expands the dashboard automatically. Evidence:
+scrolling; collapsing the sidebar expands the dashboard automatically. A
+conditional topbar control appears while the Zen sidebar is expanded and
+collapses it when clicked. Evidence:
 `docs/devspace/assets/devspace-dashboard-sidebar-open.png`.
 
 At
