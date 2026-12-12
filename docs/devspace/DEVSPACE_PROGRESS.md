@@ -35,6 +35,7 @@ Updated: 2026-12-12
 - [x] Third-party notices and source offer
 - [x] Upstream strategy
 - [x] Release checklist
+- [x] Production hardening plan (`DEVSPACE_HARDENING_PLAN.md`)
 
 ## Product implementation
 
@@ -93,6 +94,8 @@ Updated: 2026-12-12
 - [x] Auto-adoption of existing workspaces.
 - [x] Create/edit/delete/switch project.
 - [x] Persistence, schema validation, backup/corruption recovery.
+- [x] Schema v2 migration, startup/crash markers, automatic recovery snapshots.
+- [x] Export/import, restore-backup, and reset flows with timestamped backups.
 - [x] Last-opened metadata and active-project restore.
 - [x] Sidebar project switcher and dashboard project rail.
 - [x] Relink UI for an externally removed workspace.
@@ -114,7 +117,7 @@ Updated: 2026-12-12
 - [x] Project association and identity-aware launch.
 - [x] Dashboard filtering and launch behavior.
 - [x] No third-party API tokens or network lookups.
-- [ ] UI reorder drag-and-drop (up/down ordering implemented instead).
+- [x] UI drag-and-drop resource ordering (up/down remains for keyboard use).
 
 ### Command center
 
@@ -132,6 +135,10 @@ Updated: 2026-12-12
 - [x] Periodic snapshots and switch snapshots.
 - [x] Snapshot manager.
 - [x] Snapshot metadata persisted across a normal browser restart.
+- [x] Restore hardening: pre-restore snapshot, open-before-close, identity
+      fallback accounting, failed-URL accounting, active-index remapping.
+- [x] Crash recovery: unclean-shutdown detection and automatic recovery
+      snapshot.
 - [ ] Snapshot restore and crash-recovery acceptance test.
 
 ### Tabs / resource management
@@ -142,13 +149,21 @@ Updated: 2026-12-12
 - [x] Counts and sampled content-process memory where exposed.
 - [x] No fabricated per-tab memory numbers.
 - [x] Tab manager rendered project rows in the built browser.
-- [ ] Verify native unload API in the built engine.
+- [x] Native unload uses `explicitUnloadTabs` and waits for the native
+      `pending` state; API verified in the built engine.
+- [x] Parked restore validates project/workspace/URL/identity, removes the
+      record only after success, and supports bulk restore.
 
 ### Navigation safety
 
 - [x] Redirect-loop warning with Stop action.
 - [x] Existing safe-browsing, certificate, popup, permission and download paths
       preserved.
+- [x] Compatibility & recovery report covers containers, two-container
+      isolation, OAuth/SSO native behavior, downloads, popups/permissions,
+      extensions, private windows, normal-window count, and native unload.
+- [x] Private windows disable the dashboard and metadata writes by design;
+      normal windows share the store and receive change notifications.
 - [ ] OAuth regression test in a built browser.
 - [ ] Manual popup/permission/download smoke tests.
 
@@ -157,7 +172,7 @@ Updated: 2026-12-12
 | Check | Result |
 | --- | --- |
 | `npm ci` | Passed |
-| `npm run test:devspace` | 10/10 passed |
+| `npm run test:devspace` | 15/15 passed |
 | `npm run typecheck` | Passed |
 | `npm run tokens -- --check` | Passed |
 | Targeted `mach lint zen/devspace` | 0 code errors; only clang-format setup failure |
@@ -166,7 +181,7 @@ Updated: 2026-12-12
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 17/17 subtests, 0 failures (headless) |
+| Browser mochitests | Passed: `zen/tests/devspace` 28/28 subtests, 0 failures (headless) |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -202,12 +217,19 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   present. The 40% rounding pass was inspected across dashboard cards, rows,
   buttons, fields, badges, the project switcher, the edit dialog, and the
   confirmation surface.
+- The built preview migrated schema v1 metadata to v2, exposed Data & recovery
+  and Compatibility reports in Settings, verified resource drag ordering with
+  synthetic drag events, and incremented the crash counter after a forced
+  close. A normal application quit kept the crash counter unchanged. Evidence:
+  `devspace-settings-data.png` and `devspace-compatibility.png`.
 - Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
 
 Still unverified: project rename/delete, two-container login separation,
 snapshot restore, park/unload, duplicate grouping actions, OAuth, extensions,
 downloads, bookmarks/history, private windows, light/dark review of every
-dialog, upgrade safety, and release packaging.
+dialog, manual export/import/restore/reset, forced-crash recovery, and release
+packaging. The hardening implementation is recorded in
+`DEVSPACE_HARDENING_PLAN.md`.
 
 ## Owner actions required
 

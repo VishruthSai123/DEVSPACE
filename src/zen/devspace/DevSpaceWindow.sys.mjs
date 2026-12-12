@@ -15,6 +15,7 @@ import {
   resourceCategoryLabel,
   RESOURCE_CATEGORIES,
   RESOURCE_CATEGORY_ICONS,
+  normalizeState,
   sanitizeSnapshotUrl,
   sortResources,
 } from "resource:///modules/zen/devspace/DevSpaceUtils.sys.mjs";
@@ -30,6 +31,7 @@ const { DEVSPACE_STATE_CHANGED, getDevSpaceStore } = ChromeUtils.importESModule(
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   ContextualIdentityService:
     "moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
@@ -418,6 +420,7 @@ export class DevSpaceWindow {
     this.#updateDashboard();
     this.#renderChrome();
     this.#scheduleLastProjectRestore();
+    this.#scheduleRecoveryCheck();
     this.#startAutoSnapshots();
   }
 
@@ -482,6 +485,7 @@ export class DevSpaceWindow {
           this.saveProjectSnapshot(project, "shutdown");
         }
       }
+      this.#store.markCleanShutdown();
       this.#store.flush().catch(() => {});
     },
   };
@@ -1074,7 +1078,9 @@ export class DevSpaceWindow {
       : resources;
     const grid = dashboard.querySelector("#devspace-resource-grid");
     grid.replaceChildren(
-      ...filtered.map(resource => this.#createResourceCard(resource, project))
+      ...filtered.map(resource =>
+        this.#createResourceCard(resource, project, !filter)
+      )
     );
     if (!filtered.length && resources.length) {
       grid.append(
@@ -1184,14 +1190,18 @@ export class DevSpaceWindow {
     return item;
   }
 
-  #createResourceCard(resource, project) {
+  #createResourceCard(resource, project, canReorder = false) {
     const icon =
       RESOURCE_CATEGORY_ICONS[resource.category] ??
       RESOURCE_CATEGORY_ICONS.other;
     const card = createElement(this.document, "article", {
-      className: "devspace-resource-card",
+      className: `devspace-resource-card${canReorder ? " is-reorderable" : ""}`,
       attributes: { "data-resource-id": resource.id },
     });
+    if (canReorder) {
+      card.draggable = true;
+      this.#bindResourceDrag(card, resource, project);
+    }
     card.style.setProperty(
       "--devspace-resource-accent",
       projectColorValue(project.color)
@@ -1298,6 +1308,91 @@ export class DevSpaceWindow {
     });
     card.append(header, url, identityRow, actions);
     return card;
+  }
+
+  #bindResourceDrag(card, resource, project) {
+    let startedFromButton = false;
+    const clearIndicators = () => {
+      for (const item of this.#dashboard.querySelectorAll(
+        ".devspace-resource-card"
+      )) {
+        item.classList.remove("is-dragging", "drop-before", "drop-after");
+      }
+    };
+    card.addEventListener("pointerdown", event => {
+      startedFromButton = !!event.target.closest?.("button");
+    });
+    card.addEventListener("dragstart", event => {
+      if (startedFromButton) {
+        event.preventDefault();
+        return;
+      }
+      event.dataTransfer?.setData(
+        "application/x-devspace-resource",
+        resource.id
+      );
+      event.dataTransfer?.setData("text/plain", resource.id);
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = "move";
+      }
+      card.classList.add("is-dragging");
+    });
+    card.addEventListener("dragend", clearIndicators);
+    card.addEventListener("dragover", event => {
+      const dragTypes = event.dataTransfer?.types ?? [];
+      if (
+        !dragTypes.includes("application/x-devspace-resource") &&
+        !dragTypes.includes("text/plain")
+      ) {
+        return;
+      }
+      event.preventDefault();
+      if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = "move";
+      }
+      for (const item of this.#dashboard.querySelectorAll(
+        ".devspace-resource-card.drop-before, .devspace-resource-card.drop-after"
+      )) {
+        if (item !== card) {
+          item.classList.remove("drop-before", "drop-after");
+        }
+      }
+      const rect = card.getBoundingClientRect();
+      const after = event.clientY > rect.top + rect.height / 2;
+      card.classList.toggle("drop-after", after);
+      card.classList.toggle("drop-before", !after);
+    });
+    card.addEventListener("dragleave", event => {
+      if (!card.contains(event.relatedTarget)) {
+        card.classList.remove("drop-before", "drop-after");
+      }
+    });
+    card.addEventListener("drop", event => {
+      event.preventDefault();
+      const draggedId =
+        event.dataTransfer?.getData("application/x-devspace-resource") ||
+        event.dataTransfer?.getData("text/plain");
+      const dropAfter = card.classList.contains("drop-after");
+      clearIndicators();
+      if (!draggedId || draggedId === resource.id) {
+        return;
+      }
+      const cards = [
+        ...this.#dashboard.querySelectorAll(
+          "#devspace-resource-grid .devspace-resource-card"
+        ),
+      ];
+      const ids = cards
+        .map(item => item.dataset.resourceId)
+        .filter(id => id !== draggedId);
+      const targetIndex = ids.indexOf(resource.id);
+      if (targetIndex < 0) {
+        return;
+      }
+      ids.splice(targetIndex + (dropAfter ? 1 : 0), 0, draggedId);
+      this.#store.reorderResources(project.id, ids);
+      this.#renderDashboard();
+    });
   }
 
   #badge(text, kind = "") {
@@ -1523,6 +1618,441 @@ export class DevSpaceWindow {
     this.saveProjectSnapshot(this.#currentProject(), "manual");
   }
 
+  async #pickDevSpaceFile(mode, title, defaultName = "") {
+    const picker = Cc["@mozilla.org/filepicker;1"].createInstance(
+      Ci.nsIFilePicker
+    );
+    picker.init(this.window.browsingContext, title, mode);
+    picker.appendFilter("DEVSPACE data", "*.json");
+    if (defaultName) {
+      picker.defaultString = defaultName;
+    }
+    const result = await new Promise(resolve => picker.open(resolve));
+    return { result, file: picker.file };
+  }
+
+  async #exportDevSpaceData() {
+    try {
+      const date = new Date().toISOString().slice(0, 10);
+      const { result, file } = await this.#pickDevSpaceFile(
+        Ci.nsIFilePicker.modeSave,
+        "Export DEVSPACE data",
+        `devspace-${date}.json`
+      );
+      if (
+        result !== Ci.nsIFilePicker.returnOK &&
+        result !== Ci.nsIFilePicker.returnReplace
+      ) {
+        return;
+      }
+      const data = this.#store.exportState();
+      await IOUtils.writeUTF8(file.path, JSON.stringify(data, null, 2));
+      this.#toast(
+        `Exported ${data.state.projects.length} project${data.state.projects.length === 1 ? "" : "s"}`
+      );
+    } catch (error) {
+      console.error("DEVSPACE: export failed", error);
+      this.#toast("DEVSPACE could not export this profile.", "error");
+    }
+  }
+
+  #remapImportedWorkspaces(state) {
+    const workspaces = this.window.gZenWorkspaces.getWorkspaces();
+    const workspaceById = new Map(
+      workspaces.map(workspace => [workspace.uuid, workspace])
+    );
+    const workspaceByName = new Map(
+      workspaces.map(workspace => [
+        String(workspace.name ?? "")
+          .trim()
+          .toLowerCase(),
+        workspace,
+      ])
+    );
+    const usedWorkspaces = new Set();
+    for (const project of state.projects) {
+      let workspaceId = project.workspaceId;
+      if (workspaceId && !workspaceById.has(workspaceId)) {
+        workspaceId =
+          workspaceByName.get(project.name.trim().toLowerCase())?.uuid ?? null;
+      }
+      if (workspaceId && usedWorkspaces.has(workspaceId)) {
+        workspaceId = null;
+      }
+      if (workspaceId) {
+        usedWorkspaces.add(workspaceId);
+      }
+      project.workspaceId = workspaceId;
+    }
+  }
+
+  #remapImportedIdentities(state) {
+    const containersEnabled = Services.prefs.getBoolPref(
+      "privacy.userContext.enabled",
+      false
+    );
+    let nativeContainers = [];
+    if (containersEnabled) {
+      try {
+        nativeContainers = lazy.ContextualIdentityService.getPublicIdentities();
+      } catch (error) {
+        console.error("DEVSPACE: could not read native containers", error);
+      }
+    }
+    const containerByName = new Map(
+      nativeContainers.map(container => [
+        String(container.name).trim().toLowerCase(),
+        container.userContextId,
+      ])
+    );
+    const containerRemap = new Map();
+    const keptIdentities = [];
+    const removedIdentityIds = new Set();
+    for (const identity of state.identities) {
+      let containerId = containerByName.get(identity.name.trim().toLowerCase());
+      if (!containerId && containersEnabled) {
+        try {
+          const created = lazy.ContextualIdentityService.create(
+            identity.name,
+            identity.icon,
+            identity.color
+          );
+          containerId = created?.userContextId ?? null;
+          if (containerId) {
+            containerByName.set(
+              identity.name.trim().toLowerCase(),
+              containerId
+            );
+          }
+        } catch (error) {
+          console.error(
+            "DEVSPACE: could not create an imported container",
+            error
+          );
+        }
+      }
+      if (!containerId) {
+        removedIdentityIds.add(identity.id);
+        continue;
+      }
+      containerRemap.set(identity.containerId, containerId);
+      identity.containerId = containerId;
+      keptIdentities.push(identity);
+    }
+    state.identities = keptIdentities;
+    for (const project of state.projects) {
+      if (removedIdentityIds.has(project.defaultIdentityId)) {
+        project.defaultIdentityId = null;
+      }
+    }
+    for (const resource of state.resources) {
+      if (removedIdentityIds.has(resource.identityId)) {
+        resource.identityId = null;
+      }
+    }
+    for (const snapshot of state.snapshots) {
+      for (const tab of snapshot.tabs) {
+        tab.userContextId = containerRemap.get(tab.userContextId) ?? 0;
+      }
+    }
+    for (const parked of state.parkedTabs) {
+      parked.userContextId = containerRemap.get(parked.userContextId) ?? 0;
+    }
+  }
+
+  #prepareImportedState(raw) {
+    const payload = raw?.state ?? raw?.data ?? raw;
+    const result = normalizeState(payload);
+    if (result.futureVersion) {
+      throw new Error(
+        "This file was written by a newer DEVSPACE schema. Update DEVSPACE before importing it."
+      );
+    }
+    if (!result.state.projects.length && payload?.projects?.length) {
+      throw new Error("No valid projects were found in this file.");
+    }
+    const state = result.state;
+    this.#remapImportedWorkspaces(state);
+    this.#remapImportedIdentities(state);
+    return {
+      state,
+      dropped: result.dropped,
+      migratedFrom: result.migratedFrom,
+    };
+  }
+
+  async #importDevSpaceData() {
+    if (this.#store.readOnly) {
+      this.#toast(
+        "Metadata is read-only in this newer-schema profile.",
+        "error"
+      );
+      return;
+    }
+    try {
+      const { result, file } = await this.#pickDevSpaceFile(
+        Ci.nsIFilePicker.modeOpen,
+        "Import DEVSPACE data"
+      );
+      if (result !== Ci.nsIFilePicker.returnOK) {
+        return;
+      }
+      let raw;
+      try {
+        const text = (await IOUtils.readUTF8(file.path)).replace(/^\uFEFF/, "");
+        raw = JSON.parse(text);
+      } catch (error) {
+        console.error("DEVSPACE: import file was not valid JSON", error);
+        this.#toast("That file is not valid DEVSPACE JSON.", "error");
+        return;
+      }
+      const previewPayload = raw?.state ?? raw?.data ?? raw;
+      const preview = normalizeState(previewPayload);
+      if (preview.futureVersion) {
+        throw new Error(
+          "This file was written by a newer DEVSPACE schema. Update DEVSPACE before importing it."
+        );
+      }
+      if (
+        !preview.state.projects.length &&
+        Array.isArray(previewPayload?.projects) &&
+        previewPayload.projects.length
+      ) {
+        throw new Error("No valid projects were found in this file.");
+      }
+      const confirmed = await this.#confirm({
+        title: "Replace DEVSPACE data?",
+        body:
+          `This imports ${preview.state.projects.length} project(s), ` +
+          `${preview.state.resources.length} resource(s), and ` +
+          `${preview.state.identities.length} identity record(s). ` +
+          "Your current DEVSPACE metadata will be backed up first. " +
+          "Missing container identities will be created in this browser. " +
+          "Browser tabs, history, cookies, and containers are not deleted.",
+        confirmLabel: "Import data",
+        danger: true,
+      });
+      if (!confirmed) {
+        return;
+      }
+      const prepared = this.#prepareImportedState(raw);
+      const counts = await this.#store.importState(prepared.state);
+      await this.#syncBrowserState();
+      this.#renderChrome();
+      this.#closeModal();
+      this.#toast(
+        `Imported ${counts.projects} project${counts.projects === 1 ? "" : "s"}`
+      );
+    } catch (error) {
+      console.error("DEVSPACE: import failed", error);
+      this.#toast(
+        error.message || "DEVSPACE could not import this file.",
+        "error"
+      );
+    }
+  }
+
+  async #resetDevSpaceData() {
+    if (this.#store.readOnly) {
+      this.#toast(
+        "Metadata is read-only in this newer-schema profile.",
+        "error"
+      );
+      return;
+    }
+    const confirmed = await this.#confirm({
+      title: "Reset DEVSPACE data?",
+      body:
+        "This deletes DEVSPACE projects, saved resources, identity links, " +
+        "snapshots, parked tabs, recent history, and preferences. " +
+        "Browser tabs, history, cookies, bookmarks, and Firefox containers " +
+        "are not deleted. The current metadata will be backed up first.",
+      confirmLabel: "Reset DEVSPACE data",
+      danger: true,
+    });
+    if (!confirmed) {
+      return;
+    }
+    try {
+      await this.#store.resetState();
+      await this.#syncBrowserState();
+      this.#renderChrome();
+      this.#closeModal();
+      this.#toast("DEVSPACE data reset");
+    } catch (error) {
+      console.error("DEVSPACE: reset failed", error);
+      this.#toast("DEVSPACE could not reset its data.", "error");
+    }
+  }
+
+  async #restoreDevSpaceBackup() {
+    if (this.#store.readOnly) {
+      this.#toast(
+        "Metadata is read-only in this newer-schema profile.",
+        "error"
+      );
+      return;
+    }
+    const confirmed = await this.#confirm({
+      title: "Restore the last known-good DEVSPACE backup?",
+      body:
+        "This replaces the current DEVSPACE metadata with state.backup.json. " +
+        "The current metadata file will be preserved as a timestamped backup.",
+      confirmLabel: "Restore backup",
+      danger: true,
+    });
+    if (!confirmed) {
+      return;
+    }
+    try {
+      const counts = await this.#store.recoverFromBackup();
+      await this.#syncBrowserState();
+      this.#renderChrome();
+      this.#closeModal();
+      this.#toast(
+        `Restored backup with ${counts.projects} project${counts.projects === 1 ? "" : "s"}`
+      );
+    } catch (error) {
+      console.error("DEVSPACE: backup restore failed", error);
+      this.#toast(
+        error.message || "No usable DEVSPACE backup was found.",
+        "error"
+      );
+    }
+  }
+
+  async #openCompatibilityReport() {
+    const load = this.#store.getLoadReport();
+    const recovery = this.#store.getRecoveryInfo();
+    const containersEnabled = Services.prefs.getBoolPref(
+      "privacy.userContext.enabled",
+      false
+    );
+    let containers = 0;
+    try {
+      containers = containersEnabled
+        ? lazy.ContextualIdentityService.getPublicIdentities().length
+        : 0;
+    } catch {
+      containers = 0;
+    }
+    const normalWindows = Array.from(
+      Services.wm.getEnumerator("navigator:browser")
+    ).filter(
+      browserWindow =>
+        !browserWindow.closed &&
+        !lazy.PrivateBrowsingUtils.isWindowPrivate(browserWindow)
+    ).length;
+    let extensions = 0;
+    try {
+      const addons = await lazy.AddonManager.getAddonsByTypes(["extension"]);
+      extensions = addons.filter(addon => addon.isActive).length;
+    } catch {
+      extensions = 0;
+    }
+    const unloadAvailable =
+      typeof this.window.gBrowser.explicitUnloadTabs === "function" ||
+      typeof this.window.gBrowser.discardBrowser === "function";
+    const rows = [
+      [
+        "Metadata schema",
+        `v${this.#store.getSchemaVersion()}${
+          load.migratedFrom !== null
+            ? ` · migrated from v${load.migratedFrom}`
+            : ""
+        }`,
+        "ok",
+      ],
+      [
+        "Last metadata load",
+        `${load.source}${load.recovered ? " · recovered from corruption" : ""}`,
+        load.recovered ? "warn" : "ok",
+      ],
+      [
+        "Metadata mode",
+        recovery.readOnly
+          ? `read-only · newer schema v${load.originalSchemaVersion}`
+          : "read/write",
+        recovery.readOnly ? "warn" : "ok",
+      ],
+      [
+        "Crash count",
+        String(recovery.crashCount),
+        recovery.crashCount ? "warn" : "ok",
+      ],
+      [
+        "Recovery pending",
+        recovery.needsRecovery
+          ? "yes — check Snapshots or reset recovery"
+          : "no",
+        recovery.needsRecovery ? "warn" : "ok",
+      ],
+      [
+        "Containers",
+        containersEnabled
+          ? `enabled · ${containers} container${containers === 1 ? "" : "s"}`
+          : "disabled",
+        containersEnabled ? "ok" : "warn",
+      ],
+      [
+        "Two-container isolation",
+        containers >= 2 ? "ready" : "needs two containers",
+        containers >= 2 ? "ok" : "warn",
+      ],
+      [
+        "OAuth / SSO",
+        "native Firefox opener + container context; resources open with userContextId",
+        "native",
+      ],
+      [
+        "Downloads",
+        "native Firefox download manager; DEVSPACE does not intercept",
+        "native",
+      ],
+      [
+        "Popups / permissions",
+        "native Firefox permission prompts and popup blocking",
+        "native",
+      ],
+      [
+        "Extensions",
+        `${extensions} active extension${extensions === 1 ? "" : "s"} · shared across projects`,
+        "native",
+      ],
+      [
+        "Private windows",
+        "DEVSPACE dashboard and metadata writes are disabled",
+        "native",
+      ],
+      ["Open normal windows", String(normalWindows), "ok"],
+      [
+        "Native tab unload",
+        unloadAvailable ? "available" : "unavailable",
+        unloadAvailable ? "ok" : "warn",
+      ],
+    ];
+    const body = createElement(this.document, "div", {
+      className: "devspace-diagnostic-list",
+    });
+    for (const [label, value, tone] of rows) {
+      body.append(
+        createElement(this.document, "div", {
+          className: `devspace-diagnostic-row is-${tone}`,
+          children: [
+            createElement(this.document, "strong", { text: label }),
+            createElement(this.document, "span", { text: value }),
+          ],
+        })
+      );
+    }
+    this.#showModal({
+      title: "Compatibility & recovery",
+      subtitle: "Browser-native behavior and local metadata status.",
+      body,
+      actions: [{ label: "Close", variant: "ghost" }],
+    });
+  }
+
   openSettings() {
     const settings = this.#store.getSettings();
     const form = createElement(this.document, "div", {
@@ -1566,6 +2096,58 @@ export class DevSpaceWindow {
       "Confirm before unloading a tab",
       "Shows a warning before Gecko releases a tab's active page."
     );
+    const autoRecovery = makeToggle(
+      "autoRecovery",
+      "Recover after an unclean shutdown",
+      "Saves a recovery snapshot of the current project tabs when DEVSPACE detects a crashed or force-closed session."
+    );
+    const load = this.#store.getLoadReport();
+    const recovery = this.#store.getRecoveryInfo();
+    const dataSection = createElement(this.document, "section", {
+      className: "devspace-settings-section",
+      children: [
+        createElement(this.document, "h3", {
+          className: "devspace-settings-heading",
+          text: "Data & recovery",
+        }),
+        createElement(this.document, "p", {
+          className: "devspace-form-note",
+          text:
+            `Schema v${this.#store.getSchemaVersion()} · last load: ${load.source}` +
+            (load.migratedFrom !== null
+              ? ` · migrated from v${load.migratedFrom}`
+              : "") +
+            ` · crashes: ${recovery.crashCount}` +
+            (recovery.needsRecovery ? " · recovery pending" : "") +
+            (recovery.readOnly ? " · read-only" : ""),
+        }),
+      ],
+    });
+    const dataActions = createElement(this.document, "div", {
+      className: "devspace-data-actions",
+    });
+    const addDataButton = (label, handler) => {
+      const button = createElement(this.document, "button", {
+        className: "devspace-button devspace-button-small",
+        attributes: { type: "button" },
+        text: label,
+      });
+      button.addEventListener("click", handler);
+      dataActions.append(button);
+    };
+    addDataButton("Export data", () => this.#exportDevSpaceData());
+    addDataButton("Import data", () => this.#importDevSpaceData());
+    addDataButton("Restore backup", () => this.#restoreDevSpaceBackup());
+    addDataButton("Reset data", () => this.#resetDevSpaceData());
+    addDataButton("Compatibility", () => this.#openCompatibilityReport());
+    if (recovery.needsRecovery) {
+      addDataButton("Dismiss recovery", () => {
+        this.#store.dismissRecovery();
+        this.openSettings();
+      });
+    }
+    dataSection.append(dataActions);
+    form.append(dataSection);
     this.#showModal({
       title: "DEVSPACE preferences",
       subtitle: "Local to this profile.",
@@ -1581,6 +2163,7 @@ export class DevSpaceWindow {
               restoreLastProject: restoreLast.checked,
               autoSnapshot: autoSnapshot.checked,
               confirmUnload: confirmUnload.checked,
+              autoRecovery: autoRecovery.checked,
             });
             this.#toast("Preferences saved");
             return true;
@@ -2422,6 +3005,63 @@ export class DevSpaceWindow {
     );
   }
 
+  #scheduleRecoveryCheck() {
+    this.window.requestIdleCallback(() => this.#handleRecovery(), {
+      timeout: 3000,
+    });
+  }
+
+  #handleRecovery() {
+    if (this.#destroyed || !this.#initialized) {
+      return;
+    }
+    const recovery = this.#store.getRecoveryInfo();
+    if (recovery.readOnly) {
+      this.#toast(
+        "This DEVSPACE profile was written by a newer schema. Metadata is read-only; update DEVSPACE to edit it.",
+        "error"
+      );
+      return;
+    }
+    if (recovery.load.migratedFrom !== null) {
+      this.#toast(
+        `DEVSPACE updated project data from schema ${recovery.load.migratedFrom} to ${this.#store.getSchemaVersion()}.`
+      );
+    }
+    if (recovery.load.recovered) {
+      this.#toast(
+        "DEVSPACE recovered its project data from the last known-good backup.",
+        "warning"
+      );
+    }
+    if (!recovery.needsRecovery) {
+      return;
+    }
+    if (!this.#store.getSettings().autoRecovery) {
+      this.#toast(
+        "DEVSPACE restarted after an unclean shutdown. Automatic recovery snapshots are disabled.",
+        "warning"
+      );
+      return;
+    }
+    const project = this.#currentProject();
+    this.#store.dismissRecovery();
+    if (!project) {
+      this.#toast(
+        "DEVSPACE restarted after an unclean shutdown. No active project was available for recovery.",
+        "warning"
+      );
+      return;
+    }
+    const snapshot = this.saveProjectSnapshot(project, "crash-recovery");
+    this.#toast(
+      snapshot
+        ? `Recovered after an unclean shutdown; saved a ${snapshot.tabs.length}-tab recovery snapshot.`
+        : "Recovered after an unclean shutdown. No project tabs were available to snapshot.",
+      "warning"
+    );
+  }
+
   #scheduleLastProjectRestore() {
     const settings = this.#store.getSettings();
     if (!settings.restoreLastProject) {
@@ -2431,7 +3071,10 @@ export class DevSpaceWindow {
     for (const browserWindow of Services.wm.getEnumerator(
       "navigator:browser"
     )) {
-      if (!browserWindow.closed) {
+      if (
+        !browserWindow.closed &&
+        !lazy.PrivateBrowsingUtils.isWindowPrivate(browserWindow)
+      ) {
         normalWindows++;
       }
     }
@@ -2549,18 +3192,29 @@ export class DevSpaceWindow {
     if (this.#currentProject()?.id !== project.id) {
       await this.switchProject(project.id);
     }
+    if (this.#currentProject()?.id !== project.id) {
+      this.#toast(
+        "The snapshot’s project is not linked to a workspace.",
+        "error"
+      );
+      return;
+    }
     const projectTabs = this.#projectTabs(project).filter(
       tab =>
         !tab.hasAttribute("zen-empty-tab") && !tab.hasAttribute("zen-essential")
     );
-    for (const tab of [...projectTabs]) {
-      this.window.gBrowser.removeTab(tab, { animate: false });
-    }
+    // Keep the current tabs recoverable before closing anything. If opening
+    // the snapshot fails halfway, the user still has this pre-restore state.
+    this.saveProjectSnapshot(project, "pre-restore");
     const restored = [];
+    const restoredIndexes = new Map();
     let missingIdentities = 0;
-    for (const tabData of snapshot.tabs) {
+    let failedTabs = 0;
+    for (let index = 0; index < snapshot.tabs.length; index++) {
+      const tabData = snapshot.tabs[index];
       const url = sanitizeSnapshotUrl(tabData.url);
       if (!url) {
+        failedTabs++;
         continue;
       }
       let userContextId = tabData.userContextId || 0;
@@ -2568,26 +3222,56 @@ export class DevSpaceWindow {
         userContextId = 0;
         missingIdentities++;
       }
-      const tab = this.#openTab(url, {
-        userContextId,
-        pinned: tabData.pinned,
-        inBackground: true,
-      });
-      restored.push(tab);
+      try {
+        const tab = this.#openTab(url, {
+          userContextId,
+          pinned: tabData.pinned,
+          inBackground: true,
+        });
+        restoredIndexes.set(index, tab);
+        restored.push(tab);
+      } catch (error) {
+        console.error("DEVSPACE: failed to restore a snapshot tab", error);
+        failedTabs++;
+      }
+    }
+    if (!restored.length) {
+      this.#toast(
+        "The snapshot could not open any tabs. The current project tabs were left open.",
+        "error"
+      );
+      return;
+    }
+    // Only close the old tabs after the new set has been created. This avoids
+    // an empty project if the browser refuses one of the snapshot URLs.
+    for (const tab of projectTabs) {
+      if (!tab.closing) {
+        this.window.gBrowser.removeTab(tab, { animate: false });
+      }
     }
     const activeIndex = Number.isInteger(snapshot.activeTabIndex)
       ? snapshot.activeTabIndex
       : 0;
-    if (restored[activeIndex]) {
-      this.window.gBrowser.selectedTab = restored[activeIndex];
-    } else if (restored[0]) {
-      this.window.gBrowser.selectedTab = restored[0];
+    const activeTab = restoredIndexes.get(activeIndex) ?? restored[0] ?? null;
+    if (activeTab) {
+      this.window.gBrowser.selectedTab = activeTab;
     }
     this.#renderChrome();
     this.#updateDashboard();
+    const notes = [];
+    if (missingIdentities) {
+      notes.push(
+        `${missingIdentities} tab${missingIdentities === 1 ? "" : "s"} used the default identity`
+      );
+    }
+    if (failedTabs) {
+      notes.push(
+        `${failedTabs} tab${failedTabs === 1 ? "" : "s"} could not be reopened`
+      );
+    }
     this.#toast(
-      missingIdentities
-        ? `Snapshot restored; ${missingIdentities} tab(s) used the default identity`
+      notes.length
+        ? `Snapshot restored with ${restored.length} tab${restored.length === 1 ? "" : "s"}; ${notes.join("; ")}`
         : `Snapshot restored with ${restored.length} tab${restored.length === 1 ? "" : "s"}`
     );
   }
@@ -3446,11 +4130,26 @@ export class DevSpaceWindow {
     );
     const parked = this.#store.getParkedTabs(state.projectId);
     parkedSection.replaceChildren();
-    parkedSection.append(
-      createElement(this.document, "h3", {
-        text: `Parked tabs · ${parked.length}`,
-      })
-    );
+    const parkedHeading = createElement(this.document, "div", {
+      className: "devspace-parked-heading",
+      children: [
+        createElement(this.document, "h3", {
+          text: `Parked tabs · ${parked.length}`,
+        }),
+      ],
+    });
+    if (parked.length) {
+      const restoreAll = createElement(this.document, "button", {
+        className: "devspace-button devspace-button-small",
+        attributes: { type: "button" },
+        text: "Restore all",
+      });
+      restoreAll.addEventListener("click", () =>
+        this.#restoreAllParkedTabs(state.projectId)
+      );
+      parkedHeading.append(restoreAll);
+    }
+    parkedSection.append(parkedHeading);
     if (!parked.length) {
       parkedSection.append(
         createElement(this.document, "p", {
@@ -3712,12 +4411,26 @@ export class DevSpaceWindow {
       } else {
         tab.linkedBrowser.discardBrowser();
       }
+      if (!(await this.#waitForTabUnload(tab))) {
+        throw new Error("The tab did not enter the unloaded state.");
+      }
       this.#toast("Tab unloaded");
     } catch (error) {
       console.error("DEVSPACE: failed to unload tab", error);
       this.#toast("The browser could not unload this tab.", "error");
     }
     this.#renderTabManagerList();
+  }
+
+  async #waitForTabUnload(tab, timeout = 2500) {
+    const started = Date.now();
+    while (Date.now() - started < timeout) {
+      if (tab.closing || tab.hasAttribute("pending")) {
+        return true;
+      }
+      await new Promise(resolve => this.window.setTimeout(resolve, 50));
+    }
+    return false;
   }
 
   async #parkTab(tab) {
@@ -3758,23 +4471,106 @@ export class DevSpaceWindow {
   async #restoreParkedTab(item) {
     const project = this.#store.getProject(item.projectId);
     if (!project) {
+      this.#toast("That project no longer exists.", "error");
       return;
     }
     if (this.#currentProject()?.id !== project.id) {
       await this.switchProject(project.id);
     }
+    if (this.#currentProject()?.id !== project.id) {
+      this.#toast(
+        "The parked tab’s project is not linked to a workspace.",
+        "error"
+      );
+      return;
+    }
+    const url = sanitizeSnapshotUrl(item.url);
+    if (!url) {
+      this.#toast("The parked tab URL is no longer safe to restore.", "error");
+      return;
+    }
     let userContextId = item.userContextId || 0;
+    let missingIdentity = false;
     if (userContextId && !this.#containerExists(userContextId)) {
       userContextId = 0;
+      missingIdentity = true;
     }
-    this.#openTab(item.url, {
-      userContextId,
-      pinned: item.pinned,
-      inBackground: false,
-    });
-    this.#store.removeParkedTab(item.id);
-    this.#closeModal();
-    this.#toast("Parked tab restored");
+    try {
+      this.#openTab(url, {
+        userContextId,
+        pinned: item.pinned,
+        inBackground: false,
+      });
+      this.#store.removeParkedTab(item.id);
+      this.#closeModal();
+      this.#toast(
+        missingIdentity
+          ? "Parked tab restored with the default identity"
+          : "Parked tab restored"
+      );
+    } catch (error) {
+      console.error("DEVSPACE: failed to restore a parked tab", error);
+      this.#toast("The browser could not restore this parked tab.", "error");
+    }
+  }
+
+  async #restoreAllParkedTabs(projectId) {
+    const parked = this.#store.getParkedTabs(projectId);
+    if (!parked.length) {
+      return;
+    }
+    const byProject = new Map();
+    for (const item of parked) {
+      const list = byProject.get(item.projectId) ?? [];
+      list.push(item);
+      byProject.set(item.projectId, list);
+    }
+    let restored = 0;
+    let failed = 0;
+    for (const [itemProjectId, items] of byProject) {
+      const project = this.#store.getProject(itemProjectId);
+      if (!project) {
+        failed += items.length;
+        continue;
+      }
+      if (this.#currentProject()?.id !== project.id) {
+        await this.switchProject(project.id);
+      }
+      if (this.#currentProject()?.id !== project.id) {
+        failed += items.length;
+        continue;
+      }
+      for (const item of items) {
+        const url = sanitizeSnapshotUrl(item.url);
+        if (!url) {
+          failed++;
+          continue;
+        }
+        let userContextId = item.userContextId || 0;
+        if (userContextId && !this.#containerExists(userContextId)) {
+          userContextId = 0;
+        }
+        try {
+          this.#openTab(url, {
+            userContextId,
+            pinned: item.pinned,
+            inBackground: true,
+          });
+          this.#store.removeParkedTab(item.id);
+          restored++;
+        } catch (error) {
+          console.error("DEVSPACE: failed to restore a parked tab", error);
+          failed++;
+        }
+      }
+    }
+    this.#renderTabManagerList();
+    this.#renderChrome();
+    this.#toast(
+      failed
+        ? `Restored ${restored} parked tab${restored === 1 ? "" : "s"}; ${failed} could not be reopened`
+        : `Restored ${restored} parked tab${restored === 1 ? "" : "s"}`
+    );
   }
 
   async #closeDuplicateGroup(group) {

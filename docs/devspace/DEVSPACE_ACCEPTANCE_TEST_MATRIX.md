@@ -15,33 +15,38 @@ not a design review.
 | 7 | Project default identity | Set project default; open new resource; verify badge/container | Not yet tested |
 | 8 | Resource in correct identity | Create resource with identity; launch | Not yet tested |
 | 9 | Multiple resources | Add source/deploy/database/local/docs/API/AI categories | Not yet tested |
-| 10 | Reorder and pin | Move up/down, pin/unpin, reopen dashboard | Not yet tested |
+| 10 | Reorder and pin | Drag cards, move up/down, pin/unpin, reopen dashboard | Implemented; manual acceptance pending |
 | 11 | Switch project | Use dashboard, sidebar panel, and command palette | Partial (dashboard/controller switch passed; sidebar/command palette UI pending) |
 | 12 | Restore previous project | Restart browser; verify last project/workspace | Not yet tested |
 | 13 | Close/reopen browser | Verify profile metadata survives | Passed (state + backup survived restart) |
 | 14 | Restore tabs/project metadata | Verify native session and DEVSPACE snapshot both load | Not yet tested |
 | 15 | Duplicate detection | Open same URL in two tabs; tab manager reports group | Not yet tested |
-| 16 | Park/restore tab | Park → close → restore URL/identity | Not yet tested |
-| 17 | Unload/recover tab | Unload inactive tab; confirm pending state; select to reload | Not yet tested |
+| 16 | Park/restore tab | Park → close → restore URL/identity; test Restore all | Implemented; manual acceptance pending |
+| 17 | Unload/recover tab | Unload inactive tab; confirm pending state; select to reload | Implemented; native pending state verified in engine |
 | 18 | Localhost | Save `localhost:<port>` resource; launch | Not yet tested |
-| 19 | OAuth redirect | Run a legitimate OAuth flow; verify no DEVSPACE block | Not yet tested |
-| 20 | Extensions | Open, enable, and use an extension | Not yet tested |
-| 21 | Downloads | Download a file; verify normal handling | Not yet tested |
+| 19 | OAuth redirect | Run a legitimate OAuth flow; verify no DEVSPACE block | Native path preserved; manual acceptance pending |
+| 20 | Extensions | Open, enable, and use an extension | Native path preserved; compatibility report active |
+| 21 | Downloads | Download a file; verify normal handling | Native path preserved; compatibility report active |
 | 22 | Bookmarks/history | Add bookmark and visit history | Not yet tested |
-| 23 | Private browsing | Open private window; verify DEVSPACE panel absent and no metadata writes | Not yet tested |
+| 23 | Private browsing | Open private window; verify DEVSPACE panel absent and no metadata writes | Implemented by design; manual acceptance pending |
 | 24 | Light/dark themes | Switch appearance; inspect dashboard, dialogs, panel | Partial (dark dashboard inspected) |
-| 25 | Upgrade safety | Build/upgrade with existing state; verify schema/backup | Not yet tested |
+| 25 | Upgrade safety | Build/upgrade with existing state; verify schema/backup | Migration implemented; manual upgrade test pending |
+| 26 | Export/import | Export JSON, change data, import, verify backup and remap | Store round-trip passed; file-picker manual test pending |
+| 27 | Corrupt/backup recovery | Corrupt primary, restart, verify backup load and report | Implemented; manual corruption test pending |
+| 28 | Crash recovery | Force-close with project tabs, restart, verify crash count/recovery snapshot | Crash detection verified; snapshot test pending |
+| 29 | Compatibility report | Open Settings > Compatibility; verify container/window/native rows | Passed in built browser |
+| 30 | Resource drag ordering | Drag a resource above/below another; verify persistence | Passed with synthetic drag events |
 
 ## Static/unit checks already executed
 
 ```text
-npm run test:devspace                 10/10 passed
+npm run test:devspace                 15/15 passed
 npm run typecheck                     passed
 npm run tokens -- --check             passed
 mach configure                        passed (Windows SDK 10.0.26100)
 mach build -j4                        passed (local non-LTO verification build)
 mach mochitest --headless zen/tests/devspace
-                                      17/17 subtests, 0 failures
+                                      28/28 subtests, 0 failures
 mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace
                                       0 errors, 0 warnings
 ```

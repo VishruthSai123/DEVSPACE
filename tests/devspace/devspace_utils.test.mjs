@@ -10,7 +10,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  DEVSPACE_SCHEMA_VERSION,
   groupDuplicateTabs,
+  normalizeRecovery,
+  normalizeSettings,
   normalizeState,
   sanitizeSnapshotUrl,
   sortResources,
@@ -168,4 +171,59 @@ test("duplicate tab detection keeps different identities separate", () => {
   assert.equal(groups.length, 1);
   assert.equal(groups[0].length, 2);
   assert.equal(groups[0][0].userContextId, 1);
+});
+
+test("schema v1 state migrates to the current schema with recovery defaults", () => {
+  const result = normalizeState({
+    schemaVersion: 1,
+    projects: [{ id: "project-a", name: "Migration", workspaceId: null }],
+    settings: { autoSnapshot: false },
+    recovery: { lastShutdownClean: false, crashCount: 3 },
+  });
+  assert.equal(result.state.schemaVersion, DEVSPACE_SCHEMA_VERSION);
+  assert.equal(result.migratedFrom, 1);
+  assert.equal(result.state.settings.autoSnapshot, false);
+  assert.equal(result.state.settings.autoRecovery, true);
+  assert.equal(result.state.recovery.lastShutdownClean, false);
+  assert.equal(result.state.recovery.crashCount, 3);
+  assert.equal(result.state.recovery.needsRecovery, false);
+});
+
+test("legacy state without a schema version is treated as schema zero", () => {
+  const result = normalizeState({
+    projects: [{ id: "project-a", name: "Legacy", workspaceId: null }],
+  });
+  assert.equal(result.state.schemaVersion, DEVSPACE_SCHEMA_VERSION);
+  assert.equal(result.migratedFrom, 0);
+});
+
+test("newer schema versions are marked read-only instead of migrated", () => {
+  const result = normalizeState({
+    schemaVersion: 99,
+    projects: [{ id: "future-project", name: "Future" }],
+  });
+  assert.equal(result.futureVersion, true);
+  assert.equal(result.migratedFrom, null);
+  assert.equal(result.state.projects.length, 1);
+});
+
+test("recovery normalization clamps counters and rejects unsafe timestamps", () => {
+  const recovery = normalizeRecovery({
+    crashCount: -4,
+    needsRecovery: 1,
+    lastShutdownClean: false,
+    lastStartupAt: "not-a-date",
+    lastCrashAt: "2026-12-12T00:00:00.000Z",
+  });
+  assert.equal(recovery.crashCount, 0);
+  assert.equal(recovery.needsRecovery, true);
+  assert.equal(recovery.lastShutdownClean, false);
+  assert.equal(recovery.lastStartupAt, null);
+  assert.equal(recovery.lastCrashAt, "2026-12-12T00:00:00.000Z");
+});
+
+test("auto recovery defaults on and can be disabled", () => {
+  assert.equal(normalizeSettings({}).autoRecovery, true);
+  assert.equal(normalizeSettings({ autoRecovery: false }).autoRecovery, false);
+  assert.equal(normalizeSettings({ autoRecovery: "yes" }).autoRecovery, true);
 });

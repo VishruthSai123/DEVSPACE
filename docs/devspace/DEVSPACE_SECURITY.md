@@ -149,13 +149,13 @@ privacy review, explicit user disclosure, and opt-in behavior where applicable.
 Engine-independent checks that passed during development:
 
 ```text
-npm run test:devspace   10/10 passed
+npm run test:devspace   15/15 passed
 npm run typecheck       passed
 npm audit               1 low (build-time @babel/core)
 npx prettier --check    passed for DEVSPACE new files after formatting
 ```
 
 A local Windows verification build and the `zen/tests/devspace` browser
-mochitest (17/17 subtests) passed; see `DEVSPACE_BUILD_VERIFICATION.md`.
+mochitest (28/28 subtests) passed; see `DEVSPACE_BUILD_VERIFICATION.md`.
 The release LTO build, signed installer, update path, and full upstream test
 suite remain release gates.

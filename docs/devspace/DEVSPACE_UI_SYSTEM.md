@@ -123,11 +123,13 @@ presentation.
   with another identity, Move up, Move down, Edit, and Remove.
 - Project dialog, project switcher, tab manager, identity manager, resource
   cards, and tool cards were inspected after the revamp.
-- `zen/tests/devspace` remains green: 17/17 subtests.
+- `zen/tests/devspace` remains green: 28/28 subtests.
 - Screenshots: `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
   `devspace-dashboard-light.png` (light 1440),
-  `devspace-dashboard-900.png`, `devspace-dashboard-680.png`, and
-  `devspace-dashboard-sidebar-open.png` (browser sidebar expanded).
+  `devspace-dashboard-900.png`, `devspace-dashboard-680.png`,
+  `devspace-dashboard-sidebar-open.png` (browser sidebar expanded),
+  `devspace-settings-data.png` (data/recovery controls), and
+  `devspace-compatibility.png` (compatibility report).
 
 Still required for a release: accessibility audit, localization review,
 high-contrast/forced-colors pass, and keyboard-only acceptance of every dialog.

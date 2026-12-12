@@ -5,7 +5,7 @@
 // Pure helpers shared by the DEVSPACE store, browser UI and tests. Keep this
 // file free of chrome-only globals so it can be exercised outside a build.
 
-export const DEVSPACE_SCHEMA_VERSION = 1;
+export const DEVSPACE_SCHEMA_VERSION = 2;
 
 export const MAX_RESOURCE_URL_LENGTH = 4096;
 export const MAX_NAME_LENGTH = 80;
@@ -502,6 +502,25 @@ export function normalizeRecentResource(raw) {
 /**
  * @param {unknown} raw
  */
+export function normalizeRecovery(raw) {
+  const recovery = raw && typeof raw === "object" ? raw : {};
+  return {
+    lastStartupAt: normalizedTimestamp(recovery.lastStartupAt, null),
+    lastShutdownAt: normalizedTimestamp(recovery.lastShutdownAt, null),
+    lastCrashAt: normalizedTimestamp(recovery.lastCrashAt, null),
+    lastRecoveryAt: normalizedTimestamp(recovery.lastRecoveryAt, null),
+    lastShutdownClean:
+      typeof recovery.lastShutdownClean === "boolean"
+        ? recovery.lastShutdownClean
+        : true,
+    crashCount: Math.max(0, clampInteger(recovery.crashCount, 0)),
+    needsRecovery: Boolean(recovery.needsRecovery),
+  };
+}
+
+/**
+ * @param {unknown} raw
+ */
 export function normalizeSettings(raw) {
   const settings = raw && typeof raw === "object" ? raw : {};
   return {
@@ -515,6 +534,8 @@ export function normalizeSettings(raw) {
       typeof settings.confirmUnload === "boolean"
         ? settings.confirmUnload
         : true,
+    autoRecovery:
+      typeof settings.autoRecovery === "boolean" ? settings.autoRecovery : true,
   };
 }
 
@@ -528,6 +549,7 @@ export function createDefaultState() {
     parkedTabs: [],
     recentResources: [],
     settings: normalizeSettings({}),
+    recovery: normalizeRecovery({}),
     activeProjectId: null,
     updatedAt: nowISOString(),
   };
@@ -691,20 +713,37 @@ export function normalizeState(raw) {
   }
 
   state.settings = normalizeSettings(raw.settings);
+  state.recovery = normalizeRecovery(raw.recovery);
   const activeProjectId = trimText(raw.activeProjectId, 100);
   state.activeProjectId = projectIds.has(activeProjectId)
     ? activeProjectId
     : (state.projects[0]?.id ?? null);
   state.updatedAt = normalizedTimestamp(raw.updatedAt, nowISOString());
 
-  // A schema version newer than this build must not be downgraded silently.
-  // The caller decides whether to preserve the raw file before replacing it.
+  // Migrations are intentionally bounded by the normalizers above: every
+  // version receives the same validation and reference repair. The version
+  // itself is only metadata, so an older file is upgraded in place once it
+  // passes validation.
+  const rawSchemaVersion = Number(raw.schemaVersion);
+  const futureVersion =
+    Number.isFinite(rawSchemaVersion) &&
+    rawSchemaVersion > DEVSPACE_SCHEMA_VERSION;
+  const migratedFrom =
+    Number.isFinite(rawSchemaVersion) && rawSchemaVersion > 0
+      ? rawSchemaVersion
+      : 0;
   if (raw.schemaVersion !== DEVSPACE_SCHEMA_VERSION) {
     state.schemaVersion = DEVSPACE_SCHEMA_VERSION;
   }
 
+  const migratedFromResult =
+    !futureVersion && raw.schemaVersion !== DEVSPACE_SCHEMA_VERSION
+      ? migratedFrom
+      : null;
   return {
     state,
+    migratedFrom: migratedFromResult,
+    futureVersion,
     changed:
       raw.schemaVersion !== DEVSPACE_SCHEMA_VERSION ||
       dropped.resources > 0 ||

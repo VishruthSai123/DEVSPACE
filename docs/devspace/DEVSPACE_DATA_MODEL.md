@@ -1,6 +1,6 @@
 # DEVSPACE Data Model
 
-Schema version: **1**
+Schema version: **2**
 
 Storage: `<profile>/devspace/state.json`, UTF-8 JSON, atomic temp-file write,
 last-good backup at `state.backup.json`.
@@ -13,7 +13,7 @@ Zen owns workspaces and workspace tabs.
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "projects": [],
   "identities": [],
   "resources": [],
@@ -23,7 +23,17 @@ Zen owns workspaces and workspace tabs.
   "settings": {
     "restoreLastProject": true,
     "autoSnapshot": true,
-    "confirmUnload": true
+    "confirmUnload": true,
+    "autoRecovery": true
+  },
+  "recovery": {
+    "lastStartupAt": "ISO-8601-or-null",
+    "lastShutdownAt": "ISO-8601-or-null",
+    "lastCrashAt": "ISO-8601-or-null",
+    "lastRecoveryAt": "ISO-8601-or-null",
+    "lastShutdownClean": false,
+    "crashCount": 0,
+    "needsRecovery": false
   },
   "activeProjectId": "uuid-or-null",
   "updatedAt": "ISO-8601"
@@ -183,8 +193,22 @@ longer exists.
 - Unknown properties are discarded.
 - ID and reference lengths are capped.
 - `schemaVersion` is written on every save.
+- Version 1 and unversioned files are normalized into schema 2. The raw
+  pre-migration file is preserved as
+  `state.pre-migration-v<version>-<timestamp>.json`.
 - A corrupt primary file is copied to a timestamped `.corrupt` file, then the
   backup is used.
+- The startup marker is written immediately (`lastShutdownClean: false`). A
+  normal `quit-application-granted` marks it clean. A missing clean marker on
+  the next startup increments `crashCount` and schedules a recovery snapshot.
+- A file with a schema version newer than the running build is loaded
+  read-only. The primary file is not overwritten, and import/reset/restore
+  actions are blocked until the browser is updated.
+- Export writes `{ format: "devspace-state", schemaVersion, exportedAt, state }`
+  and omits runtime recovery metadata.
+- Import validates through `normalizeState`, backs up the current metadata,
+  remaps workspace references by name, creates missing container identities,
+  and remaps snapshot/parked-tab container IDs.
 - When future schema versions are introduced, add an ordered migration step
   before normalization; never silently reinterpret a newer file.
 

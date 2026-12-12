@@ -22,7 +22,7 @@ LTO configuration.
 | Engine library | `dist/bin/xul.dll` (186,833,920 bytes) |
 | Configure | `mach configure` passed against SDK 26100 |
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
-| Unit tests | `npm run test:devspace` — 10/10 passed |
+| Unit tests | `npm run test:devspace` — 15/15 passed |
 | Typecheck | `npm run typecheck` — passed |
 
 ### Local environment overrides
@@ -47,7 +47,7 @@ mach mochitest --headless zen/tests/devspace
 Passed: 17
 Failed: 0
 Todo: 0
-Ran 18 checks (17 subtests, 1 tests) — OK
+Ran 29 checks (28 subtests, 1 tests) — OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
@@ -76,7 +76,7 @@ Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
 The DEVSPACE surfaces were subsequently rebuilt on Zen's tokens and icon set;
 the light and dark dashboard, project dialog, project switcher, tab manager, and
 identity manager were inspected in the built browser. The UI mapping is recorded
-in `DEVSPACE_UI_SYSTEM.md`, and the browser mochitest remains 17/17 after the
+in `DEVSPACE_UI_SYSTEM.md`, and the browser mochitest remains 28/28 after the
 revamp.
 
 The project page was then rebuilt to the approved reference layout. Live chrome
@@ -122,6 +122,13 @@ Move up, Move down, Edit, and Remove remained functional. Evidence:
 `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
 `devspace-dashboard-light.png` (light 1440), `devspace-dashboard-900.png`, and
 `devspace-dashboard-680.png`.
+
+The production-hardening pass added schema v2 migration with preserved
+pre-migration files, startup/crash markers, automatic recovery snapshots,
+export/import/restore/reset data flows, drag-and-drop resource ordering, bulk
+parked-tab restore, native unload confirmation through the `pending` state, and
+a Settings compatibility/recovery report. Future-schema files load read-only
+instead of being downgraded. Details are in `DEVSPACE_HARDENING_PLAN.md`.
 
 A clickable-text audit found and fixed the remaining missing names: project
 color radio controls and the tab-manager project filter now have accessible

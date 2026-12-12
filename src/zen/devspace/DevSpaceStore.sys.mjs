@@ -11,6 +11,7 @@ import {
   MAX_SNAPSHOTS_PER_PROJECT,
   normalizeParkedTab,
   normalizeProject,
+  normalizeRecovery,
   normalizeResource,
   normalizeSettings,
   normalizeSnapshot,
@@ -60,6 +61,9 @@ export class DevSpaceStore {
   #saveTask = null;
   #saveChain = Promise.resolve();
   #lastSaveError = null;
+  #loadReport = null;
+  #shutdownClean = false;
+  #readOnly = false;
 
   get initialized() {
     return this.#initialized;
@@ -67,6 +71,14 @@ export class DevSpaceStore {
 
   get filePath() {
     return this.#filePath;
+  }
+
+  get backupPath() {
+    return this.#backupPath;
+  }
+
+  get readOnly() {
+    return this.#readOnly;
   }
 
   get lastSaveError() {
@@ -82,26 +94,48 @@ export class DevSpaceStore {
 
   async #load() {
     let raw = null;
+    let primaryError = null;
+    let corruptCopyPath = null;
+    let usedBackup = false;
     try {
       raw = await IOUtils.readJSON(this.#filePath);
     } catch (error) {
       if (error?.name !== "NotFoundError") {
-        await this.#preserveCorruptFile(error);
+        primaryError = error;
+        corruptCopyPath = await this.#preserveCorruptFile(error);
         raw = await this.#readBackup();
+        usedBackup = !!raw;
       }
     }
 
     if (!raw) {
-      try {
-        raw = await IOUtils.readJSON(this.#backupPath);
-      } catch {
-        // No backup yet. This is a first run.
+      const backup = await this.#readBackup();
+      if (backup) {
+        raw = backup;
+        usedBackup = true;
       }
     }
 
     const result = normalizeState(raw);
     this.#state = result.state;
     this.#initialized = true;
+    this.#readOnly = !!result.futureVersion;
+    const originalSchemaVersion = Number(raw?.schemaVersion) || 0;
+    let loadSource = "empty";
+    if (raw) {
+      loadSource = usedBackup ? "backup" : "primary";
+    }
+    this.#loadReport = {
+      source: loadSource,
+      originalSchemaVersion,
+      migratedFrom: result.migratedFrom,
+      futureVersion: !!result.futureVersion,
+      readOnly: this.#readOnly,
+      dropped: result.dropped,
+      recovered: !!primaryError && !!raw,
+      corruptCopyPath,
+      loadedAt: nowISOString(),
+    };
 
     if (raw) {
       // Keep a known-good snapshot from the last clean startup. Saves update
@@ -109,8 +143,25 @@ export class DevSpaceStore {
       await this.#writeBackup(raw).catch(() => {});
     }
 
-    if (!raw || result.changed) {
-      this.#queueSave("init", true);
+    if (raw && originalSchemaVersion < DEVSPACE_SCHEMA_VERSION) {
+      await this.#preserveMigratedFile(raw, originalSchemaVersion);
+    }
+
+    if (!this.#readOnly) {
+      const previousRecovery = { ...result.state.recovery };
+      if (raw && previousRecovery.lastShutdownClean === false) {
+        this.#state.recovery.crashCount = previousRecovery.crashCount + 1;
+        this.#state.recovery.lastCrashAt = nowISOString();
+        this.#state.recovery.needsRecovery = true;
+      }
+      this.#state.recovery.lastStartupAt = nowISOString();
+      this.#state.recovery.lastShutdownClean = false;
+      this.#shutdownClean = false;
+
+      // The startup marker must reach disk before the window is usable so a
+      // crash is detectable on the next launch. The initial save also writes
+      // the upgraded schema.
+      await this.saveNow().catch(() => {});
     }
 
     // Metadata is small, but project and snapshot changes must not be lost
@@ -124,19 +175,38 @@ export class DevSpaceStore {
 
   async #preserveCorruptFile(error) {
     try {
-      const suffix = new Date()
-        .toISOString()
-        .replaceAll(":", "-")
-        .replaceAll(".", "-");
-      await IOUtils.copy(
-        this.#filePath,
-        profileFile(`state.corrupt-${suffix}.json`)
+      const destination = profileFile(
+        `state.corrupt-${this.#fileTimestamp()}.json`
       );
+      await IOUtils.copy(this.#filePath, destination);
       console.error("DEVSPACE: preserved a corrupt state file", error);
+      return destination;
     } catch {
       // If the file does not exist or cannot be copied, preserving the
       // previous backup is still the best recovery path.
+      return null;
     }
+  }
+
+  async #preserveMigratedFile(raw, version) {
+    try {
+      await IOUtils.writeJSON(
+        profileFile(
+          `state.pre-migration-v${version}-${this.#fileTimestamp()}.json`
+        ),
+        raw,
+        { tmpPath: `${this.#filePath}.migration.tmp` }
+      );
+    } catch (error) {
+      console.error(
+        "DEVSPACE: could not preserve the pre-migration state",
+        error
+      );
+    }
+  }
+
+  #fileTimestamp() {
+    return new Date().toISOString().replaceAll(":", "-").replaceAll(".", "-");
   }
 
   async #readBackup() {
@@ -177,7 +247,7 @@ export class DevSpaceStore {
   }
 
   async saveNow() {
-    if (!this.#initialized) {
+    if (!this.#initialized || this.#readOnly) {
       return;
     }
     const stateToWrite = clone(this.#state);
@@ -774,6 +844,158 @@ export class DevSpaceStore {
 
   getSchemaVersion() {
     return DEVSPACE_SCHEMA_VERSION;
+  }
+
+  getLoadReport() {
+    return clone(
+      this.#loadReport ?? {
+        source: "empty",
+        originalSchemaVersion: 0,
+        migratedFrom: null,
+        futureVersion: false,
+        readOnly: false,
+        dropped: { resources: 0, snapshots: 0, projects: 0 },
+        recovered: false,
+        corruptCopyPath: null,
+        loadedAt: nowISOString(),
+      }
+    );
+  }
+
+  getRecoveryInfo() {
+    return {
+      ...clone(this.#state.recovery),
+      shutdownClean: this.#shutdownClean,
+      readOnly: this.#readOnly,
+      load: this.getLoadReport(),
+    };
+  }
+
+  markCleanShutdown() {
+    if (!this.#initialized || this.#readOnly) {
+      return;
+    }
+    this.#shutdownClean = true;
+    this.#state.recovery.lastShutdownClean = true;
+    this.#state.recovery.lastShutdownAt = nowISOString();
+    this.#state.recovery.needsRecovery = false;
+    this.#queueSave("clean-shutdown");
+  }
+
+  dismissRecovery() {
+    if (!this.#state.recovery.needsRecovery) {
+      return false;
+    }
+    this.#state.recovery.needsRecovery = false;
+    this.#state.recovery.lastRecoveryAt = nowISOString();
+    this.#queueSave("recovery-dismissed");
+    return true;
+  }
+
+  exportState() {
+    const state = clone(this.#state);
+    delete state.recovery;
+    return {
+      format: "devspace-state",
+      schemaVersion: DEVSPACE_SCHEMA_VERSION,
+      exportedAt: nowISOString(),
+      state,
+    };
+  }
+
+  async importState(raw) {
+    if (this.#readOnly) {
+      throw new Error(
+        "This DEVSPACE profile was written by a newer schema and is read-only."
+      );
+    }
+    const payload = raw?.state ?? raw?.data ?? raw;
+    const result = normalizeState(payload);
+    if (result.futureVersion) {
+      throw new Error(
+        "This file was written by a newer DEVSPACE schema. Update DEVSPACE before importing it."
+      );
+    }
+    if (!result.state.projects.length && payload?.projects?.length) {
+      throw new Error("No valid projects were found in this DEVSPACE file.");
+    }
+    await this.#writeCurrentStateBackup("before-import");
+    this.#state = result.state;
+    this.#state.recovery = normalizeRecovery({});
+    this.#state.recovery.lastStartupAt = nowISOString();
+    this.#state.recovery.lastShutdownClean = false;
+    this.#state.updatedAt = nowISOString();
+    this.#initialized = true;
+    this.#loadReport = {
+      source: "import",
+      originalSchemaVersion: Number(raw?.schemaVersion) || 0,
+      migratedFrom: result.migratedFrom,
+      futureVersion: false,
+      readOnly: false,
+      dropped: result.dropped,
+      recovered: false,
+      corruptCopyPath: null,
+      loadedAt: nowISOString(),
+    };
+    this.#notify("state-imported");
+    await this.saveNow();
+    return {
+      projects: this.#state.projects.length,
+      resources: this.#state.resources.length,
+      identities: this.#state.identities.length,
+      snapshots: this.#state.snapshots.length,
+      parkedTabs: this.#state.parkedTabs.length,
+      migratedFrom: result.migratedFrom,
+      dropped: result.dropped,
+    };
+  }
+
+  async resetState() {
+    if (this.#readOnly) {
+      throw new Error(
+        "This DEVSPACE profile was written by a newer schema and is read-only."
+      );
+    }
+    await this.#writeCurrentStateBackup("before-reset");
+    this.#state = createDefaultState();
+    this.#state.recovery.lastStartupAt = nowISOString();
+    this.#state.recovery.lastShutdownClean = false;
+    this.#state.recovery.lastRecoveryAt = nowISOString();
+    this.#state.updatedAt = nowISOString();
+    this.#initialized = true;
+    this.#loadReport = {
+      source: "reset",
+      originalSchemaVersion: null,
+      migratedFrom: null,
+      futureVersion: false,
+      readOnly: false,
+      dropped: { resources: 0, snapshots: 0, projects: 0 },
+      recovered: false,
+      corruptCopyPath: null,
+      loadedAt: nowISOString(),
+    };
+    this.#notify("state-reset");
+    await this.saveNow();
+  }
+
+  async recoverFromBackup() {
+    const raw = await this.#readBackup();
+    if (!raw) {
+      throw new Error("No DEVSPACE backup was found.");
+    }
+    return this.importState(raw);
+  }
+
+  async #writeCurrentStateBackup(prefix) {
+    try {
+      await IOUtils.writeJSON(
+        profileFile(`${prefix}-${this.#fileTimestamp()}.json`),
+        clone(this.#state),
+        { tmpPath: `${this.#filePath}.${prefix}.tmp` }
+      );
+    } catch (error) {
+      console.error("DEVSPACE: could not preserve the current state", error);
+    }
   }
 
   async flush() {

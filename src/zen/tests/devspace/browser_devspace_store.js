@@ -131,6 +131,83 @@ add_task(async function test_snapshot_capture_uses_sanitized_urls() {
   await store.flush();
 });
 
+add_task(async function test_state_export_import_and_resource_ordering() {
+  const store = await waitForDevSpace();
+  const project = store.getProjectByWorkspaceId(
+    gZenWorkspaces.getActiveWorkspace().uuid
+  );
+  const first = store.addResource(project.id, {
+    name: "Order A",
+    url: "https://example.com/order-a",
+    category: "other",
+  });
+  const second = store.addResource(project.id, {
+    name: "Order B",
+    url: "https://example.com/order-b",
+    category: "other",
+  });
+  const reordered = store.reorderResources(project.id, [second.id, first.id]);
+  is(reordered[0].id, second.id, "Resource ordering is persisted");
+  const exported = store.exportState();
+  is(exported.format, "devspace-state", "Export identifies its format");
+  is(exported.schemaVersion, 2, "Export carries the current schema version");
+  const counts = await store.importState(exported);
+  is(counts.projects, store.getProjects().length, "Import restores projects");
+  const parked = store.parkTab(project.id, {
+    url: "https://example.com/parked",
+    title: "Parked test",
+    pinned: false,
+    userContextId: 0,
+  });
+  ok(parked?.id, "Parked tab can be persisted");
+  is(
+    store.getParkedTabs(project.id).some(item => item.id === parked.id),
+    true,
+    "Parked tab survives a store read"
+  );
+  store.removeParkedTab(parked.id);
+  store.removeResource(project.id, first.id);
+  store.removeResource(project.id, second.id);
+  await store.flush();
+});
+
+add_task(async function test_recovery_markers_round_trip() {
+  const store = await waitForDevSpace();
+  const recovery = store.getRecoveryInfo();
+  ok(recovery.lastStartupAt, "Startup marker is written");
+  is(recovery.lastShutdownClean, false, "Session starts unclean");
+  store.markCleanShutdown();
+  await store.flush();
+  is(
+    store.getRecoveryInfo().lastShutdownClean,
+    true,
+    "Clean shutdown marker is persisted"
+  );
+});
+
+add_task(async function test_native_unload_api_marks_tab_pending() {
+  const principal = Services.scriptSecurityManager.getSystemPrincipal();
+  const tab = gBrowser.addTab("data:text/html,devspace-unload-test", {
+    triggeringPrincipal: principal,
+    inBackground: true,
+    skipAnimation: true,
+  });
+  try {
+    ok(
+      typeof gBrowser.explicitUnloadTabs === "function",
+      "The native explicit unload API is available"
+    );
+    await gBrowser.explicitUnloadTabs([tab]);
+    await TestUtils.waitForCondition(
+      () => tab.hasAttribute("pending"),
+      "The tab enters the native unloaded state"
+    );
+    ok(tab.hasAttribute("pending"), "Unloaded tab is marked pending");
+  } finally {
+    gBrowser.removeTab(tab, { animate: false });
+  }
+});
+
 add_task(async function test_missing_container_reference_is_repaired() {
   const store = await waitForDevSpace();
   const project = store.getProjectByWorkspaceId(
