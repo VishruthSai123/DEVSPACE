@@ -26,15 +26,16 @@ DEVSPACE dashboard, project switcher, dialogs, lists, and action buttons.
 | Accent / accent ink | `--devspace-accent`, `--devspace-accent-ink` |
 | Typography | Inter, Segoe UI Variable Text, Segoe UI, system-ui |
 | Spacing | `--zen-space-*` where a matching token exists |
-| Radii | 8 px controls, 10–12 px cards, 14 px project glyph |
+| Radii | 9 px controls, 12 px cards and project glyph |
 | Shadow | `--devspace-shadow` |
 | Muted text | `--devspace-muted` |
 
 The dashboard's final reference layer defines the `--devspace-*` aliases with
-`light-dark()`: the dark side uses the approved reference presentation
-(`#0c1015` page, `#11171d` sidebar, `#171f27` cards, `#b6ddf4` primary), while
-the light side uses the equivalent neutral scale. Other DEVSPACE surfaces keep
-mapping onto Zen theme tokens. No palette is hardcoded to a single scheme.
+`light-dark()`: the dark side uses the approved reference palette exactly
+(`#0c1015` page, `#11171d` sidebar, `#171f27` cards, `#2a3540` 1 px borders,
+`#b6ddf4` primary actions), while the light side uses the equivalent neutral
+scale. The accent stays `#b6ddf4` with `#0c1015` ink in both schemes. Other
+DEVSPACE surfaces keep mapping onto Zen theme tokens.
 
 ## Component mapping
 
@@ -42,13 +43,13 @@ mapping onto Zen theme tokens. No palette is hardcoded to a single scheme.
 | --- | --- |
 | Dashboard top bar | fixed 78 px row: breadcrumb, search field, primary action |
 | Project sidebar | fixed 256 px rail: brand, project rows, New project, identity footer |
-| Project header | 56 px project glyph, 36 px title, identity/count badges, Edit/Snapshot/More |
-| Content area | 48 px padding; resources and recently opened share a two-column grid |
-| Resource cards | 12 px radius, 48 px category tile, URL and identity rows, Open button |
+| Project header | 48 px project glyph beside a 28 px title; metadata directly under the title; actions align right |
+| Content area | 48 px padding; flexible resources column + 24 px gap + 304 px recent panel |
+| Resource cards | 164 px tall, 12 px radius, 44 px category tile, URL and identity rows, Open button |
 | Resource menu | pin and overflow actions in the card header; overflow opens an action dialog |
-| Tool cards | four-up grid, 132 px tiles, icon/chevron top and label/count bottom |
-| Buttons | Zen secondary contrast buttons; primary actions use the pale accent |
-| Icon buttons | 28 px, 7–8 px radius, contrast hover, 15 px icon |
+| Tool cards | four equal-width 126 px tiles with 12 px gaps; icon/chevron top and label/count bottom |
+| Buttons | 9 px radius; primary actions use `#b6ddf4` with `#0c1015` ink |
+| Icon buttons | 26 px card controls, 6 px radius, contrast hover, 15 px icon |
 | Project switcher | anchored popup panel with 8 px rows and a native select |
 | Dialogs | `--zen-in-content-dialog-background`, 14 px radius, hairline header/footer |
 | Lists | 1 px rows with hover tint |
@@ -89,9 +90,14 @@ presentation.
 
 - Light and dark dashboard renders were inspected in the built browser at
   1440×900; the reference palette is the dark presentation.
+- Live geometry at 1440×900 measured 256 px sidebar, 78 px top bar, 48 px content
+  padding, 500.6 px flexible resources column, 24 px gap, 304 px recent panel,
+  164 px resource card, four equal 198.15 px tool columns with 12 px gaps, and
+  126 px tool cards.
 - The dashboard was rechecked at 900 px and 680 px window widths: the sidebar
-  becomes a horizontal project strip, panels stack, cards reflow, and all
-  primary controls remain visible.
+  collapses to a 72 px icon rail, the recent panel stacks below resources, tool
+  cards wrap to two then one column, the resource card stacks its actions, and
+  no horizontal scrolling or clipping occurs.
 - The resource overflow menu was opened in the built browser and exposes Open
   with another identity, Move up, Move down, Edit, and Remove.
 - Project dialog, project switcher, tab manager, identity manager, resource
@@ -107,20 +113,30 @@ high-contrast/forced-colors pass, and keyboard-only acceptance of every dialog.
 ## Production refinement
 
 - The project page follows the approved reference geometry: 256 px project
-  sidebar, 78 px breadcrumb bar, 48 px main padding, a project header with
-  metadata and actions, resources beside recently opened, and four tool tiles.
-- Cards use a single hairline border with a 12 px radius and quiet hover tint.
-  Outlines are reserved for cards, inputs, and section separators.
+  sidebar, 78 px breadcrumb bar, 48 px main padding, a project header with the
+  48 px project glyph beside a 28 px title, metadata directly beneath the title,
+  and actions aligned right.
+- The workspace uses a flexible resources column, a 24 px gap, and a 304 px
+  recent panel. Resource cards are 164 px tall. Tool cards are equal-width,
+  126 px tall, with 12 px gaps.
+- Type is compact: 28 px project title, 18 px section headings, and 12–13 px
+  body/meta text.
+- Cards use 12 px radii; controls use 9 px radii. Card controls are 26 px with
+  6 px radii.
+- The dark palette uses the exact reference values: `#0c1015` background,
+  `#11171d` sidebar, `#171f27` cards, `#2a3540` 1 px borders, and `#b6ddf4`
+  primary actions with `#0c1015` ink.
 - Resource actions are always reachable: pin and overflow stay visible in the
   card header, Open stays visible in the footer, and overflow opens a labeled
   action dialog instead of crowding the URL row.
 - Dashboard copy is reduced to counts and short labels. Placeholder marketing
   copy and architecture explanations were removed from primary surfaces.
-- Breakpoints: 1200 px (tighter content padding and tool gaps), 1100 px
-  (sidebar becomes a horizontal project strip), 760 px (top bar wraps, resource
-  cards stack, tools become one column).
+- Breakpoints: 1280 px (recent panel stacks below resources at 304 px),
+  1100 px (sidebar collapses to a 72 px icon rail, tools wrap to two columns),
+  760 px (top bar wraps, resource cards stack, tools become one column), and
+  560 px (narrow icon rail and stacked project title).
 - Inter is first in the font stack with Segoe UI Variable/Segoe UI/system
-  fallbacks; no webfont is downloaded.
+  fallbacks; no webfont is downloaded and no global UI scaling is applied.
 - The final dashboard evidence is the 1440×900 dark capture in
   `docs/devspace/assets/devspace-dashboard.png`.
 

@@ -58,12 +58,12 @@ const DASHBOARD_MARKUP = `
           <span id="devspace-project-count"></span>
         </div>
         <div class="devspace-project-list" id="devspace-project-list"></div>
-        <button class="devspace-rail-add" data-action="new-project">
+        <button class="devspace-rail-add" data-action="new-project" title="New project" aria-label="New project">
           <img class="devspace-icon" src="chrome://browser/skin/zen-icons/plus.svg" alt="" />
           <span>New project</span>
         </button>
       </div>
-      <button class="devspace-sidebar-local" data-action="open-identities">
+      <button class="devspace-sidebar-local" data-action="open-identities" title="Open identities" aria-label="Open identities">
         <img class="devspace-sidebar-local-icon" src="chrome://browser/skin/zen-icons/selectable/lock-closed.svg" alt="" />
         <span class="devspace-sidebar-local-text">
           <strong>Local</strong>
@@ -104,10 +104,10 @@ const DASHBOARD_MARKUP = `
                 <span class="devspace-project-glyph" id="devspace-project-glyph" aria-hidden="true"></span>
                 <div class="devspace-project-title-text">
                   <h1 id="devspace-project-name"></h1>
+                  <div class="devspace-badges" id="devspace-project-badges"></div>
                   <p id="devspace-project-description" class="devspace-project-description"></p>
                 </div>
               </div>
-              <div class="devspace-badges" id="devspace-project-badges"></div>
             </div>
             <div class="devspace-hero-actions">
               <button class="devspace-button" data-action="edit-project">
@@ -1051,6 +1051,9 @@ export class DevSpaceWindow {
         "data-action": "switch-project",
         "data-project-id": project.id,
         "aria-current": isActive ? "true" : "false",
+        "aria-label": openTabs
+          ? `${project.name}, ${openTabs} open tab${openTabs === 1 ? "" : "s"}`
+          : `${project.name}, ready`,
         title: project.description || project.name,
       },
     });

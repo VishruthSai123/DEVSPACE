@@ -79,14 +79,23 @@ identity manager were inspected in the built browser. The UI mapping is recorded
 in `DEVSPACE_UI_SYSTEM.md`, and the browser mochitest remains 17/17 after the
 revamp.
 
-The project page was then rebuilt to the approved reference layout: a 256 px
-project sidebar, 78 px breadcrumb bar, 48 px content padding, project header
-with metadata and actions, resources beside recently opened, and four tool
-cards. Layout geometry was measured in the live chrome window (sidebar 256 px,
-top bar 78 px, content padding 48 px) after fixing content-box sizing. The dark
-dashboard, the light dashboard, and 900 px and 680 px window widths were
-inspected; the resource overflow dialog was opened to confirm Open with another
-identity, Move up, Move down, Edit, and Remove remained functional. Evidence:
+The project page was then rebuilt to the approved reference layout. Live chrome
+measurements at 1440×900 recorded a 256 px sidebar, 78 px top bar, 48 px content
+padding, 24 px grid gap, 304 px recent panel, 164 px resource card, four equal
+tool columns with 12 px gaps, and 126 px tool cards. The project title is 28 px,
+section headings are 18 px, body text is 13 px, cards use 12 px radii, and
+controls use 9 px radii.
+
+The dark palette is exactly `#0c1015` page, `#11171d` sidebar, `#171f27` cards,
+`#2a3540` 1 px borders, and `#b6ddf4` primary actions with `#0c1015` ink; the
+light presentation keeps the same structure. At 900 px and 680 px window widths
+the sidebar collapses to a 72 px icon rail, the recent panel stacks below
+resources at 304 px, tool cards wrap to two then one column, and the resource
+card stacks its actions. Dashboard and content scroll widths matched their
+client widths at both sizes, so there is no horizontal scrolling or clipping.
+
+The resource overflow dialog was opened to confirm Open with another identity,
+Move up, Move down, Edit, and Remove remained functional. Evidence:
 `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
 `devspace-dashboard-light.png` (light 1440), `devspace-dashboard-900.png`, and
 `devspace-dashboard-680.png`.

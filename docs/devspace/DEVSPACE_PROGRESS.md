@@ -60,13 +60,19 @@ Updated: 2026-12-12
       Zen colors, `message-box`, Zen radii, and real Zen icons.
 - [x] Project tiles use colored initials or existing custom glyphs.
 - [x] Light and dark dashboard/modal renders inspected in the built browser.
-- [x] Reference project-page layout: 256 px sidebar, 78 px top bar, 48 px main
-      padding, project header metadata/actions, resources beside recently
-      opened, four evenly spaced tool cards.
-- [x] Adaptive `light-dark()` palette: reference dark presentation plus a
-      derived light theme, Inter-first type stack with system fallback.
-- [x] Resource card pin and overflow-menu actions; 1200/1100/760 px responsive
-      breakpoints verified at 900 px and 680 px window widths.
+- [x] Reference project-page geometry: 256 px sidebar, 78 px top bar, 48 px
+      main padding, 48 px project glyph beside a 28 px title, metadata under the
+      title, right-aligned actions, flexible resource column + 24 px gap +
+      304 px recent panel.
+- [x] Exact reference scale: 164 px resource cards, equal-width 126 px tool
+      cards with 12 px gaps, 18 px section headings, 12–13 px body text, 12 px
+      card radii, and 9 px control radii.
+- [x] Exact dark palette (`#0c1015`, `#11171d`, `#171f27`, `#2a3540`,
+      `#b6ddf4`) with an adaptive light presentation and Inter-first fallback.
+- [x] Resource card pin and overflow-menu actions; 1280/1100/760 px responsive
+      breakpoints verified at 900 px and 680 px window widths, with the sidebar
+      collapsing to a 72 px icon rail, recent stacking below resources, and tool
+      cards wrapping to two then one column.
 - [x] Clickable-text audit: project color controls and tab filter labelled;
       stale en-US locale pack refreshed; URL bar placeholder restored.
 - [ ] Accessibility, forced-colors/high-contrast, and localization review.
@@ -168,8 +174,15 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
 - Restarting with the same profile preserved projects, resources, identities,
   snapshots, and the active project in `state.json` plus `state.backup.json`.
 - The reference project page was inspected in light and dark themes at
-  1440×900, then rechecked at 900 px and 680 px window widths. The resource
-  overflow dialog was opened and all five actions remained present.
+  1440×900. Live geometry measured a 256 px sidebar, 78 px top bar, 48 px
+  content padding, 24 px column gap, 304 px recent panel, 164 px resource card,
+  four equal tool columns with 12 px gaps, and 126 px tool cards.
+- The page was rechecked at 900 px and 680 px window widths. The sidebar
+  collapses to a 72 px icon rail, the recent panel stacks below resources at
+  304 px, tool cards wrap to two then one column, and the dashboard reports no
+  horizontal overflow.
+- The resource overflow dialog was opened and all five actions remained
+  present.
 - Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
 
 Still unverified: project rename/delete, two-container login separation,
