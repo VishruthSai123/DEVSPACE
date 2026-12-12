@@ -375,6 +375,9 @@ export class DevSpaceWindow {
   #renderQueued = false;
   #autoSnapshotTimer = null;
   #onTabsProgress = null;
+  #layoutObserver = null;
+  #layoutAttributeObserver = null;
+  #dashboardBoundsFrame = 0;
   #bound = false;
 
   constructor(browserWindow) {
@@ -425,6 +428,13 @@ export class DevSpaceWindow {
     this.#destroyed = true;
     this.window.clearTimeout(this.#snapshotRefreshTimer);
     this.window.clearInterval(this.#autoSnapshotTimer);
+    this.window.cancelAnimationFrame(this.#dashboardBoundsFrame);
+    this.#dashboardBoundsFrame = 0;
+    this.#layoutObserver?.disconnect();
+    this.#layoutObserver = null;
+    this.#layoutAttributeObserver?.disconnect();
+    this.#layoutAttributeObserver = null;
+    this.window.removeEventListener("resize", this.#onWindowResize);
     this.#closeProjectPanel();
     this.#store.flush().catch(() => {});
     if (this.#onTabsProgress) {
@@ -528,6 +538,49 @@ export class DevSpaceWindow {
     this.#projectPanel = overlay.querySelector("#devspace-project-panel");
   }
 
+  #queueDashboardBounds() {
+    if (this.#destroyed || this.#dashboardBoundsFrame) {
+      return;
+    }
+    this.#dashboardBoundsFrame = this.window.requestAnimationFrame(() => {
+      this.#dashboardBoundsFrame = 0;
+      this.#syncDashboardBounds();
+    });
+  }
+
+  #syncDashboardBounds() {
+    if (this.#destroyed) {
+      return;
+    }
+    const dashboard = this.#dashboard;
+    const tabbox = this.document.getElementById("tabbrowser-tabbox");
+    const toolbox = this.document.getElementById("navigator-toolbox");
+    if (!dashboard || !tabbox || !toolbox) {
+      return;
+    }
+    const tabRect = tabbox.getBoundingClientRect();
+    const toolboxRect = toolbox.getBoundingClientRect();
+    const sidebarOnRight =
+      this.document.documentElement.hasAttribute("zen-right-side");
+    let start = 0;
+    let end = 0;
+    if (toolboxRect.width > 0 && toolboxRect.height > 0) {
+      if (sidebarOnRight) {
+        end = Math.max(0, tabRect.right - toolboxRect.left);
+      } else {
+        start = Math.max(0, toolboxRect.right - tabRect.left);
+      }
+    }
+    start = start > 1 ? start : 0;
+    end = end > 1 ? end : 0;
+    const width = Math.max(0, tabRect.width - start - end);
+    dashboard.style.left = `${start}px`;
+    dashboard.style.right = "auto";
+    dashboard.style.width = `${width}px`;
+  }
+
+  #onWindowResize = () => this.#queueDashboardBounds();
+
   #bindEvents() {
     if (this.#bound) {
       return;
@@ -591,6 +644,32 @@ export class DevSpaceWindow {
     this.window.addEventListener("ZenWorkspaceDataChanged", () =>
       this.#onWorkspacesChanged()
     );
+    this.window.addEventListener("resize", this.#onWindowResize);
+    if (this.window.ResizeObserver) {
+      this.#layoutObserver = new this.window.ResizeObserver(() =>
+        this.#queueDashboardBounds()
+      );
+      for (const id of ["navigator-toolbox", "tabbrowser-tabbox"]) {
+        const element = this.document.getElementById(id);
+        if (element) {
+          this.#layoutObserver.observe(element);
+        }
+      }
+    }
+    if (this.window.MutationObserver) {
+      this.#layoutAttributeObserver = new this.window.MutationObserver(() =>
+        this.#queueDashboardBounds()
+      );
+      this.#layoutAttributeObserver.observe(this.document.documentElement, {
+        attributes: true,
+        attributeFilter: [
+          "zen-sidebar-expanded",
+          "zen-compact-mode",
+          "zen-right-side",
+        ],
+      });
+    }
+    this.#queueDashboardBounds();
     this.window.addEventListener("unload", () => this.destroy(), {
       once: true,
     });
@@ -1379,6 +1458,7 @@ export class DevSpaceWindow {
       (tab.hasAttribute("zen-empty-tab") || DASHBOARD_BLANK_URLS.has(uri));
     dashboard.hidden = !show;
     if (show) {
+      this.#queueDashboardBounds();
       this.#renderDashboard();
     }
   }

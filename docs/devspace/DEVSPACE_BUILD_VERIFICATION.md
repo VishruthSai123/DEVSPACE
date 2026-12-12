@@ -93,7 +93,18 @@ and `#2a3540` 1 px borders. Primary actions use the reference's light neutral
 neutral with 40% radii. The 40% rounding pass also covers cards, rows, buttons,
 fields, badges, the project switcher, dialogs, confirmations, and toasts; dots
 and color swatches remain circular. The light presentation keeps the same
-structure. At
+structure.
+
+A sidebar-overlap bug was reproduced at 980 px with the Zen sidebar expanded:
+the tabbox stayed full-width under the sidebar, so the dashboard’s project rail
+was hidden and the project page was clipped. The dashboard now measures the
+tabbox and navigator-toolbox geometry, offsets itself to the right of an
+overlaying sidebar, and uses container queries on its actual width. The project
+rail collapses to 72 px and the page reflows without clipping or horizontal
+scrolling; collapsing the sidebar expands the dashboard automatically. Evidence:
+`docs/devspace/assets/devspace-dashboard-sidebar-open.png`.
+
+At
 900 px and 680 px window widths
 the sidebar collapses to a 72 px icon rail, the recent panel stacks below
 resources at 304 px, tool cards wrap to two then one column, and the resource

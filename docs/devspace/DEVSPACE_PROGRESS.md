@@ -68,6 +68,11 @@ Updated: 2026-12-12
       cards with 12 px gaps, 18 px section headings, 12–13 px body text.
 - [x] 40% rounding pass: 40% square tiles/card controls, 40 px cards, dialogs,
       panels, and rows, with pill buttons, inputs, and badges.
+- [x] Fixed the browser-sidebar overlap: the dashboard measures the visible
+      tabbox area, offsets itself beside an expanded Zen sidebar, and uses
+      container queries on its real width. The project rail collapses and the
+      page reflows when the sidebar or window changes; no clipping or
+      horizontal scrolling.
 - [x] Exact dark palette (`#0c1015`, `#11171d`, `#171f27`, `#2a3540`) with
       light neutral `#d9dfe4` primary buttons, neutral icon tiles, an adaptive
       light presentation, and Inter-first fallback.
@@ -183,6 +188,10 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   collapses to a 72 px icon rail, the recent panel stacks below resources at
   304 px, tool cards wrap to two then one column, and the dashboard reports no
   horizontal overflow.
+- With the Zen sidebar expanded at 980 px, the dashboard moved to its right
+  edge, the project rail collapsed to 72 px, and the page remained fully
+  visible. Collapsing the sidebar expanded the dashboard automatically; the
+  before/after layout was verified through the live tabbox geometry.
 - The resource overflow dialog was opened and all five actions remained
   present. The 40% rounding pass was inspected across dashboard cards, rows,
   buttons, fields, badges, the project switcher, the edit dialog, and the

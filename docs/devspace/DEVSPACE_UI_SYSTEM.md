@@ -86,6 +86,14 @@ presentation.
   tests and toolbar integration.
 - Layout containers use `box-sizing: border-box`, so the 256 px sidebar, 78 px
   top bar, and 48 px content padding are exact rather than content-box sums.
+- The dashboard measures the browser content area at runtime. If the Zen
+  sidebar overlays the tabbox, the dashboard starts at the sidebar’s right edge
+  instead of underneath it. Responsive rules use container queries on the
+  dashboard’s actual width, so the project rail collapses and the page reflows
+  when the browser sidebar opens or closes.
+- Resize and sidebar-state observers update the dashboard bounds when the
+  browser sidebar, compact mode, or window size changes. This prevents the
+  sidebar from clipping the project page and avoids horizontal scrolling.
 
 ## Verified
 
@@ -99,6 +107,11 @@ presentation.
   collapses to a 72 px icon rail, the recent panel stacks below resources, tool
   cards wrap to two then one column, the resource card stacks its actions, and
   no horizontal scrolling or clipping occurs.
+- The browser sidebar was expanded at 980 px to reproduce the overlap bug. The
+  dashboard moved to the sidebar’s right edge, its rail collapsed to 72 px, and
+  the page remained fully visible; collapsing the browser sidebar expanded the
+  dashboard automatically. Evidence:
+  `devspace-dashboard-sidebar-open.png`.
 - The 40% rounding pass was inspected on the dashboard, resource/tool cards,
   project rows, buttons, fields, badges, project switcher, edit dialog, and
   confirmation surfaces. Square tiles remain squircle-shaped and dots/swatches
@@ -110,7 +123,8 @@ presentation.
 - `zen/tests/devspace` remains green: 17/17 subtests.
 - Screenshots: `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
   `devspace-dashboard-light.png` (light 1440),
-  `devspace-dashboard-900.png`, and `devspace-dashboard-680.png`.
+  `devspace-dashboard-900.png`, `devspace-dashboard-680.png`, and
+  `devspace-dashboard-sidebar-open.png` (browser sidebar expanded).
 
 Still required for a release: accessibility audit, localization review,
 high-contrast/forced-colors pass, and keyboard-only acceptance of every dialog.
