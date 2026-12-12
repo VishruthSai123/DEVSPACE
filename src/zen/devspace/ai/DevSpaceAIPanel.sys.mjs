@@ -31,7 +31,6 @@ const MODEL_SUGGESTIONS = {
 
 const PANEL_MARKUP = `
   <aside class="devspace-ai-panel" role="complementary" aria-label="DEVSPACE AI">
-    <div class="devspace-ai-resize" data-ai-resize="true" role="separator" aria-orientation="vertical" aria-label="Resize AI panel"></div>
     <header class="devspace-ai-header">
       <div class="devspace-ai-identity">
         <span class="devspace-ai-mark" aria-hidden="true">
@@ -467,7 +466,6 @@ function traceLabel(tool) {
 export class DevSpaceAIPanel {
   #document;
   #root;
-  #panel;
   #callbacks;
   #state = {
     status: "idle",
@@ -494,7 +492,6 @@ export class DevSpaceAIPanel {
     menuOpen: false,
   };
   #autoScroll = true;
-  #resizeState = null;
   #engineChosen = false;
   #traceCollapsed = new Set();
   #timer = null;
@@ -518,7 +515,6 @@ export class DevSpaceAIPanel {
       this.#root.append(this.#document.importNode(child, true));
     }
     container.append(this.#root);
-    this.#panel = this.#root.querySelector(".devspace-ai-panel");
     this.#bind();
     this.#render();
     this.setView("chat");
@@ -571,23 +567,6 @@ export class DevSpaceAIPanel {
 
   focusComposer() {
     this.#root?.querySelector("#devspace-ai-input")?.focus();
-  }
-
-  setWidth(width) {
-    const value = Math.max(320, Math.min(560, Number(width) || 380));
-    this.#panel?.style.setProperty("--devspace-ai-width", `${value}px`);
-  }
-
-  setBounds(bounds = {}) {
-    for (const key of ["top", "right", "bottom", "left"]) {
-      if (bounds[key] === undefined) {
-        continue;
-      }
-      this.#panel?.style.setProperty(
-        `--devspace-ai-${key}`,
-        `${Math.max(0, Number(bounds[key]) || 0)}px`
-      );
-    }
   }
 
   setContext(context) {
@@ -1127,50 +1106,12 @@ export class DevSpaceAIPanel {
         this.#autoScroll =
           element.scrollHeight - element.scrollTop - element.clientHeight < 40;
       });
-    this.#root
-      .querySelector("[data-ai-resize]")
-      ?.addEventListener("pointerdown", event => {
-        event.preventDefault();
-        this.#resizeState = {
-          startX: event.screenX,
-          startWidth: this.#panel.getBoundingClientRect().width,
-        };
-        event.currentTarget.setPointerCapture(event.pointerId);
-      });
-    this.#root
-      .querySelector("[data-ai-resize]")
-      ?.addEventListener("pointermove", event => {
-        if (!this.#resizeState) {
-          return;
-        }
-        const width = Math.max(
-          320,
-          Math.min(
-            560,
-            this.#resizeState.startWidth +
-              this.#resizeState.startX -
-              event.screenX
-          )
-        );
-        this.setWidth(width);
-      });
-    this.#root
-      .querySelector("[data-ai-resize]")
-      ?.addEventListener("pointerup", event => {
-        if (!this.#resizeState) {
-          return;
-        }
-        const width = this.#panel.getBoundingClientRect().width;
-        this.#resizeState = null;
-        event.currentTarget.releasePointerCapture(event.pointerId);
-        this.#callbacks.onResize?.(Math.round(width));
-      });
   }
 
   #handleAction(action) {
     switch (action) {
       case "close":
-        this.close();
+        this.#callbacks.onRequestClose?.();
         break;
       case "new-task":
         this.clearTask();

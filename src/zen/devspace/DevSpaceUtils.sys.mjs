@@ -52,14 +52,14 @@ export const RESOURCE_CATEGORY_ICONS = Object.freeze({
 });
 
 export const PROJECT_COLORS = Object.freeze([
-  { id: "slate", label: "Slate", value: "#94a3b8" },
-  { id: "teal", label: "Teal", value: "#5eead4" },
-  { id: "amber", label: "Amber", value: "#f2b35c" },
-  { id: "blue", label: "Blue", value: "#7dd3fc" },
-  { id: "purple", label: "Purple", value: "#c4b5fd" },
-  { id: "rose", label: "Rose", value: "#fda4af" },
-  { id: "green", label: "Green", value: "#86efac" },
-  { id: "orange", label: "Orange", value: "#fdba74" },
+  { id: "slate", label: "Slate", value: "light-dark(#475569, #94a3b8)" },
+  { id: "teal", label: "Teal", value: "light-dark(#0f766e, #5eead4)" },
+  { id: "amber", label: "Amber", value: "light-dark(#b45309, #f2b35c)" },
+  { id: "blue", label: "Blue", value: "light-dark(#0369a1, #7dd3fc)" },
+  { id: "purple", label: "Purple", value: "light-dark(#6d28d9, #c4b5fd)" },
+  { id: "rose", label: "Rose", value: "light-dark(#be123c, #fda4af)" },
+  { id: "green", label: "Green", value: "light-dark(#15803d, #86efac)" },
+  { id: "orange", label: "Orange", value: "light-dark(#c2410c, #fdba74)" },
 ]);
 
 const SENSITIVE_QUERY_KEYS = new Set([
@@ -112,6 +112,53 @@ export function trimText(value, maximum = MAX_NAME_LENGTH) {
     return "";
   }
   return value.trim().slice(0, maximum);
+}
+
+/**
+ * Project icons are short glyphs. Zen workspaces can also carry SVG URLs; those
+ * are not valid here because DEVSPACE renders icons as text, so fall back to
+ * the default glyph instead of showing a URL in the sidebar.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function normalizeProjectIcon(value) {
+  const icon = trimText(value, 200);
+  if (!icon || icon === "\u25c6") {
+    return "\u25c6";
+  }
+  if (
+    icon.includes("\uFFFD") ||
+    [...icon].length > 16 ||
+    icon.includes("://") ||
+    /[\\/\s]/.test(icon)
+  ) {
+    return "\u25c6";
+  }
+  return icon;
+}
+
+/**
+ * Resource icons are optional single glyphs. Reject anything that looks like a
+ * URL or contains whitespace so a broken icon can never become visible text.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function normalizeResourceIcon(value) {
+  const icon = trimText(value, 40);
+  if (!icon || icon === "\u25c6") {
+    return "";
+  }
+  if (
+    icon.includes("\uFFFD") ||
+    [...icon].length > 16 ||
+    icon.includes("://") ||
+    /[\\/\s]/.test(icon)
+  ) {
+    return "";
+  }
+  return icon;
 }
 
 /**
@@ -366,7 +413,7 @@ export function normalizeProject(raw, ignoredKeys = []) {
     id: trimText(raw.id, 100) || makeId(),
     name: trimText(raw.name) || "Untitled project",
     description: trimText(raw.description, MAX_DESCRIPTION_LENGTH),
-    icon: trimText(raw.icon, 40) || "◆",
+    icon: normalizeProjectIcon(raw.icon),
     color: oneOf(
       trimText(raw.color, 40),
       PROJECT_COLORS.map(color => color.id),
@@ -403,7 +450,7 @@ export function normalizeResource(raw, projectId) {
     name: trimText(raw.name) || validated.url,
     url: validated.url,
     category: oneOf(trimText(raw.category, 40), RESOURCE_CATEGORIES, "other"),
-    icon: trimText(raw.icon, 40),
+    icon: normalizeResourceIcon(raw.icon),
     identityId: trimText(raw.identityId, 100) || null,
     pinned: Boolean(raw.pinned),
     sortOrder: clampInteger(raw.sortOrder, 0),

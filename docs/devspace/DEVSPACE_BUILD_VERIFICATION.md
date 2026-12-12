@@ -24,6 +24,7 @@ LTO configuration.
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
 | Unit tests | `npm run test:devspace` - 21/21 passed |
 | Typecheck | `npm run typecheck` — passed |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` — 59/59 passed |
 
 ### Local environment overrides
 
@@ -44,14 +45,16 @@ LTO configuration.
 
 ```text
 mach mochitest --headless zen/tests/devspace
-Passed: 40
+Passed: 57
 Failed: 0
 Todo: 0
-Ran 41 checks (40 subtests, 1 tests) — OK
+Ran 60 checks (59 subtests, 1 tests) — OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
-resource creation, snapshot sanitization, and missing-container repair.
+resource creation, snapshot sanitization, missing-container repair, the native
+AI sidebar box/splitter/host, content-viewport shrink and restore, splitter
+visibility, and project/resource icon normalization.
 
 ## Manual acceptance checks
 
@@ -76,32 +79,28 @@ Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
 The DEVSPACE surfaces were subsequently rebuilt on Zen's tokens and icon set;
 the light and dark dashboard, project dialog, project switcher, tab manager, and
 identity manager were inspected in the built browser. The UI mapping is recorded
-in `DEVSPACE_UI_SYSTEM.md`, and the browser mochitest remains 28/28 after the
-revamp.
+in `DEVSPACE_UI_SYSTEM.md`, and the browser mochitest is 59/59 after the native
+sidebar and compact-radii refinement.
 
-The project page was then rebuilt to the approved reference layout. Live chrome
-measurements at 1440×900 recorded a 256 px sidebar, 78 px top bar, 48 px content
-padding, 24 px grid gap, 304 px recent panel, 164 px resource card, four equal
-tool columns with 12 px gaps, and 126 px tool cards. The project title is 28 px,
-section headings are 18 px, and body text is 13 px. Cards, dialogs, panels, and
-rows use 40 px corners; buttons, inputs, and badges are pills; square tiles and
-card controls use a 40% radius.
+The dashboard uses a 232 px sidebar, 64 px top bar, 32 px content padding, a
+280 px recent column on wide screens, and four equal tool columns. Cards use
+10 px radii, controls use 7 px, icon tiles use 8 px, and short rows use 6 px.
+The former global 40 px / pill rounding pass has been removed.
 
-The dark palette is exactly `#0c1015` page, `#11171d` sidebar, `#171f27` cards,
-and `#2a3540` 1 px borders. Primary actions use the reference's light neutral
-`#d9dfe4` with `#0c1015` ink, and brand/project/resource/recent tiles are
-neutral with 40% radii. The 40% rounding pass also covers cards, rows, buttons,
-fields, badges, the project switcher, dialogs, confirmations, and toasts; dots
-and color swatches remain circular. The light presentation keeps the same
-structure.
+The dark palette uses `#0a0d11` page, `#0e1217` sidebar, `#12171d` cards,
+`#222a33` 1 px borders, `#e8edf2` text, and `#8d98a5` muted text. The single
+teal highlight (`#7dd3c7`) is reserved for active and focus states. Primary
+actions use a high-contrast neutral fill, and project colors are theme-aware so
+light-mode icons keep sufficient contrast. The light presentation keeps the
+same structure.
 
-A sidebar-overlap bug was reproduced at 980 px with the Zen sidebar expanded:
-the tabbox stayed full-width under the sidebar, so the dashboard’s project rail
-was hidden and the project page was clipped. The dashboard now measures the
-tabbox and navigator-toolbox geometry, offsets itself to the right of an
-overlaying sidebar, and uses container queries on its actual width. The project
-rail collapses to 72 px and the page reflows without clipping or horizontal
-scrolling; collapsing the sidebar expands the dashboard automatically.
+A browser-sidebar overlap bug was reproduced at 980 px with the Zen sidebar
+expanded: the tabbox stayed full-width under the sidebar, so the dashboard’s
+project rail was hidden and the project page was clipped. The dashboard now
+measures the tabbox and navigator-toolbox geometry, fits the actual content
+area, and uses container queries on its width. The project rail collapses to
+72 px and the page reflows without clipping or horizontal scrolling; collapsing
+the sidebar expands the dashboard automatically.
 
 The original close path was also broken because the dashboard lives on an empty
 tab, which kept `zen-has-empty-tab` on the navigator toolbox and forced the Zen
@@ -110,18 +109,22 @@ collapses an expanded sidebar, so the existing compact-mode toggle slides the
 sidebar fully to the left. Evidence:
 `docs/devspace/assets/devspace-dashboard-sidebar-open.png`.
 
-At
-900 px and 680 px window widths
-the sidebar collapses to a 72 px icon rail, the recent panel stacks below
-resources at 304 px, tool cards wrap to two then one column, and the resource
-card stacks its actions. Dashboard and content scroll widths matched their
-client widths at both sizes, so there is no horizontal scrolling or clipping.
+At 900 px and 680 px window widths the sidebar collapses to a 72 px icon rail,
+the recent panel stacks below resources, tool cards wrap to two then one column,
+and the resource card stacks its actions. Dashboard and content scroll widths
+matched their client widths at both sizes, so there is no horizontal scrolling
+or clipping.
 
+The native AI sidebar was inspected at desktop, tablet, and mobile widths. It is
+a flex sibling of the browser content area: opening it shrinks the webpage and
+dashboard, the splitter resizes 320–560 px and persists the width, tablet keeps
+a 300–340 px docked pane, and narrow windows switch to a full-screen surface.
 The resource overflow dialog was opened to confirm Open with another identity,
 Move up, Move down, Edit, and Remove remained functional. Evidence:
 `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
-`devspace-dashboard-light.png` (light 1440), `devspace-dashboard-900.png`, and
-`devspace-dashboard-680.png`.
+`devspace-dashboard-light.png` (light 1440), `devspace-dashboard-900.png`,
+`devspace-dashboard-680.png`, `devspace-dashboard-tablet.png`,
+`devspace-ai-tablet.png`, and `devspace-ai-mobile.png`.
 
 The production-hardening pass added schema v2 migration with preserved
 pre-migration files, startup/crash markers, automatic recovery snapshots,
@@ -140,11 +143,16 @@ locale refresh is now part of `npm run import`.
 
 The AI panel and local harness were exercised in the built preview:
 
-- The panel mounted closed, opened from the dashboard top bar and Zen sidebar,
-  and `Ctrl+Shift+A` toggled it.
-- The panel measured 380 px wide at 1440 px and stayed inside the visible
-  content area. When the dashboard was visible it started below the 78 px top
-  bar; on a live page it overlaid the page from the content top.
+- The AI sidebar mounted closed, opened from the dashboard top bar and Zen
+  sidebar, and `Ctrl+Shift+A` toggled it.
+- The sidebar is a native flex sibling of the browser content area. Opening it
+  reduced the browser content viewport and dashboard width; closing it restored
+  the original width. The default desktop width was 380 px, the splitter resized
+  between 320 and 560 px with the pointer and arrow keys, and the chosen width
+  persisted across close/reopen.
+- Tablet widths kept the sidebar docked at 300–340 px and reflowed the dashboard
+  to its narrow layout. Narrow windows switched to a full-screen AI surface with
+  safe-area padding.
 - The local harness started from the browser, reported `Local harness running`,
   and exposed Claude Code, OpenAI Codex, Google Antigravity, Google Gemini,
   GitHub Copilot, Cursor Agent, Qwen Code, OpenCode, custom ACP, and a local
@@ -175,8 +183,8 @@ The AI panel and local harness were exercised in the built preview:
 - `browser_download` wrote a fixture file to the system Downloads folder and
   `browser_downloads` listed the completed download.
 - A local `browser_navigate` action produced an approval card. `Allow once`
-  executed the navigation to `https://example.com/`; the dashboard hid, the
-  live page appeared behind the panel, and the task completed.
+  executed the navigation to `https://example.com/`; the live page occupied the
+  resized content area beside the sidebar, and the task completed.
 - `Always this task` remembered `browser_navigate`; a second navigation in the
   same task ran as `remembered_task` without a card.
 - `Always this site` stored `https://example.com` in settings; the next task
@@ -220,13 +228,15 @@ Evidence:
 - `docs/devspace/assets/devspace-ai-menu.png`
 - `docs/devspace/assets/devspace-ai-context.png`
 - `docs/devspace/assets/devspace-ai-light.png`
-- `docs/devspace/assets/devspace-ai-providers.png`
 - `docs/devspace/assets/devspace-ai-history.png`
 - `docs/devspace/assets/devspace-ai-audit.png`
+- `docs/devspace/assets/devspace-ai-tablet.png`
+- `docs/devspace/assets/devspace-ai-mobile.png`
+- `docs/devspace/assets/devspace-dashboard-tablet.png`
 
 Earlier provider-validation screenshots (`devspace-ai-codex.png`,
-`devspace-ai-antigravity.png`) remain in the assets folder for reference; they
-predate the latest panel layout revamp.
+`devspace-ai-antigravity.png`, `devspace-ai-providers.png`) remain in the assets
+folder for reference; they predate the native sidebar layout.
 
 The AI build remains a local verification build. It requires Node.js 20+ for
 the harness, is not a signed installer, and does not include native

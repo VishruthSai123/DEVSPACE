@@ -11,6 +11,7 @@ import {
   MAX_SNAPSHOTS_PER_PROJECT,
   normalizeParkedTab,
   normalizeProject,
+  normalizeProjectIcon,
   normalizeRecovery,
   normalizeResource,
   normalizeSettings,
@@ -431,7 +432,7 @@ export class DevSpaceStore {
         item => item.workspaceId === workspace.uuid
       );
       const workspaceName = trimText(workspace.name) || `Project ${index + 1}`;
-      const workspaceIcon = trimText(workspace.icon, 40) || "◆";
+      const workspaceIcon = normalizeProjectIcon(workspace.icon);
       const identity = identitiesByContainer.get(
         Number(workspace.containerTabId) || 0
       );

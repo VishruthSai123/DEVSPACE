@@ -61,14 +61,14 @@ Updated: 2026-12-12
       Zen colors, `message-box`, Zen radii, and real Zen icons.
 - [x] Project tiles use colored initials or existing custom glyphs.
 - [x] Light and dark dashboard/modal renders inspected in the built browser.
-- [x] Reference project-page geometry: 256 px sidebar, 78 px top bar, 48 px
-      main padding, 48 px project glyph beside a 28 px title, metadata under the
-      title, right-aligned actions, flexible resource column + 24 px gap +
-      304 px recent panel.
-- [x] Exact reference scale: 164 px resource cards, equal-width 126 px tool
-      cards with 12 px gaps, 18 px section headings, 12–13 px body text.
-- [x] 40% rounding pass: 40% square tiles/card controls, 40 px cards, dialogs,
-      panels, and rows, with pill buttons, inputs, and badges.
+- [x] Compact project-page geometry: 232 px sidebar, 64 px top bar, 32 px
+      content padding, 36 px project glyph beside a 24 px title, metadata under
+      the title, right-aligned actions, flexible resource column + 280 px recent
+      panel.
+- [x] Compact scale: 10 px cards, 7 px controls, 8 px icon tiles, 6 px short
+      rows, and four equal tool columns that wrap to two then one.
+- [x] Removed the global 40% rounding pass in favor of compact, consistent
+      radii.
 - [x] Fixed the browser-sidebar overlap: the dashboard measures the visible
       tabbox area, offsets itself beside an expanded Zen sidebar, and uses
       container queries on its real width. The project rail collapses and the
@@ -77,9 +77,13 @@ Updated: 2026-12-12
 - [x] Fixed the sidebar close path: enabling Zen compact mode on the dashboard
       clears the empty-tab guard and collapses the expanded sidebar, so the
       existing compact-mode toggle slides it fully to the left.
-- [x] Exact dark palette (`#0c1015`, `#11171d`, `#171f27`, `#2a3540`) with
-      light neutral `#d9dfe4` primary buttons, neutral icon tiles, an adaptive
-      light presentation, and Inter-first fallback.
+- [x] Native AI sidebar: a flex sibling of the browser content area with a
+      persisted draggable width, content-viewport resize/restore, tablet reflow,
+      and mobile full-screen mode. The panel no longer floats over the page.
+- [x] Compact dark palette (`#0a0d11`, `#0e1217`, `#12171d`, `#222a33`) with
+      `#e8edf2` text, `#8d98a5` muted text, one `#7dd3c7` highlight, theme-aware
+      project colors, high-contrast neutral primary actions, and an adaptive
+      light presentation.
 - [x] Resource card pin and overflow-menu actions; 1280/1100/760 px responsive
       breakpoints verified at 900 px and 680 px window widths, with the sidebar
       collapsing to a 72 px icon rail, recent stacking below resources, and tool
@@ -181,7 +185,7 @@ Updated: 2026-12-12
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 40/40 subtests, 0 failures (headless), including the expanded AI surface checks |
+| Browser mochitests | Passed: `zen/tests/devspace` 59/59 subtests, 0 failures (headless), including the native AI sidebar layout and content-resize checks |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -199,22 +203,25 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
 - Restarting with the same profile preserved projects, resources, identities,
   snapshots, and the active project in `state.json` plus `state.backup.json`.
 - The reference project page was inspected in light and dark themes at
-  1440×900. Live geometry measured a 256 px sidebar, 78 px top bar, 48 px
-  content padding, 24 px column gap, 304 px recent panel, 164 px resource card,
-  four equal tool columns with 12 px gaps, and 126 px tool cards.
+  1440×900. Live geometry uses a 232 px sidebar, 64 px top bar, 32 px content
+  padding, a 280 px recent column, and four equal tool columns.
 - The page was rechecked at 900 px and 680 px window widths. The sidebar
-  collapses to a 72 px icon rail, the recent panel stacks below resources at
-  304 px, tool cards wrap to two then one column, and the dashboard reports no
-  horizontal overflow.
+  collapses to a 72 px icon rail, the recent panel stacks below resources, tool
+  cards wrap to two then one column, and the dashboard reports no horizontal
+  overflow.
 - With the Zen sidebar expanded at 980 px, the dashboard moved to its right
   edge, the project rail collapsed to 72 px, and the page remained fully
   visible. Collapsing the sidebar expanded the dashboard automatically; the
   before/after layout was verified through the live tabbox geometry.
+- The native AI sidebar was opened at desktop, tablet, and mobile widths.
+  Opening it reduced the browser content viewport, the splitter resized and
+  persisted the width, and closing it restored the viewport. Tablet kept a
+  docked pane and narrow windows switched to full-screen.
 - Enabling compact mode cleared the empty-tab guard and collapsed the expanded
   sidebar; the navigator toolbox moved off-screen to the left instead of
   staying pinned open.
 - The resource overflow dialog was opened and all five actions remained
-  present. The 40% rounding pass was inspected across dashboard cards, rows,
+  present. The compact radii were inspected across dashboard cards, rows,
   buttons, fields, badges, the project switcher, the edit dialog, and the
   confirmation surface.
 - The built preview migrated schema v1 metadata to v2, exposed Data & recovery
@@ -284,6 +291,11 @@ No external action is claimed as completed in this document.
 - [x] Unified 80-step and 15-minute task limits.
 - [x] Stdio MCP server for external MCP-capable agents.
 - [x] Settings and task data under `<profile>/devspace/ai/`.
+- [x] Native right-side AI sidebar that shrinks the browser content viewport,
+      with a persisted draggable width, tablet reflow, and mobile full-screen
+      mode.
+- [x] Right-side AI chat surface with a clean chat surface, inline execution
+      trace, context strip, history/audit sheets, approvals, and stop.
 - [x] Manual validation of real navigation, tool results, approval memory,
       domain allowlists, audit export/clear, history resume, shadow/frame
       snapshots, hover/key, uploads, downloads, and screenshots.
@@ -294,9 +306,9 @@ No external action is claimed as completed in this document.
       `devspace-ai-working.png`, `devspace-ai-approval.png`,
       `devspace-ai-approved.png`, `devspace-ai-menu.png`,
       `devspace-ai-context.png`, `devspace-ai-light.png`,
-      `devspace-ai-codex.png`, `devspace-ai-antigravity.png`,
-      `devspace-ai-providers.png`, `devspace-ai-history.png`, and
-      `devspace-ai-audit.png`.
+      `devspace-ai-history.png`, `devspace-ai-audit.png`,
+      `devspace-ai-tablet.png`, `devspace-ai-mobile.png`, and
+      `devspace-dashboard-tablet.png`.
 - [ ] Bundled/signed harness helper (Node is currently required).
 - [ ] JavaScript dialog and native file-picker automation via a scoped BiDi
       fallback.

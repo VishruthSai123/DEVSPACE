@@ -19,40 +19,45 @@ DEVSPACE dashboard, project switcher, dialogs, lists, and action buttons.
 
 | Purpose | Token |
 | --- | --- |
-| Page background | `--devspace-bg` |
-| Sidebar / fields | `--devspace-sidebar` |
+| Page background | `--devspace-bg` (`#0a0d11` dark, `#f7f8fa` light) |
+| Sidebar / fields | `--devspace-sidebar` (`#0e1217` dark, `#f1f3f6` light) |
 | Card surface / hover | `--devspace-card`, `--devspace-card-hover` |
 | Border / strong border | `--devspace-border`, `--devspace-border-strong` |
 | Accent / accent ink | `--devspace-accent`, `--devspace-accent-ink` |
+| Active/focus highlight | `--devspace-highlight` (`#7dd3c7`) |
 | Typography | Inter, Segoe UI Variable Text, Segoe UI, system-ui |
-| Spacing | `--zen-space-*` where a matching token exists |
-| Radii | 40% square tiles, 40 px cards/panels, pill controls and inputs |
+| Spacing | 32 px content padding; 16/12/8 px component spacing |
+| Radii | 10 px cards, 7 px controls, 8 px icon tiles, 6 px rows |
+| Sidebar width | 232 px (`--devspace-sidebar-width`) |
+| Top bar height | 64 px (`--devspace-topbar-height`) |
+| Recent column | 280 px on wide screens |
 | Shadow | `--devspace-shadow` |
-| Muted text | `--devspace-muted` |
+| Muted text | `--devspace-muted` (`#8d98a5` dark, `#66717d` light) |
 
-The dashboard's final reference layer defines the `--devspace-*` aliases with
-`light-dark()`: the dark side uses the approved reference palette exactly
-(`#0c1015` page, `#11171d` sidebar, `#171f27` cards, `#2a3540` 1 px borders),
-while the light side uses the equivalent neutral scale. Primary actions use the
-reference's light neutral fill (`#d9dfe4`) with `#0c1015` ink, and icon tiles
-use a neutral surface instead of a blue tint. Other DEVSPACE surfaces keep
-mapping onto Zen theme tokens.
+The dashboard defines the `--devspace-*` aliases with `light-dark()`. The dark
+side uses `#0a0d11` page, `#0e1217` sidebar, `#12171d` cards, `#222a33` borders,
+`#e8edf2` text, and `#8d98a5` muted text. The light side uses the equivalent
+neutral scale. Primary actions use the reference's high-contrast neutral fill
+(dark ink on light, light ink on dark). The single cool teal highlight
+(`#7dd3c7`) is reserved for active and focus states; primary actions stay
+neutral.
 
 ## Component mapping
 
 | DEVSPACE surface | Zen pattern |
 | --- | --- |
-| Dashboard top bar | fixed 78 px row: breadcrumb, search field, primary action |
-| Project sidebar | fixed 256 px rail with 24 px padding: white 32 px brand mark, 50 px project rows, New project, identity footer |
-| Project header | 48 px project glyph beside a 28 px title; metadata directly under the title; actions align right |
-| Content area | 48 px padding; flexible resources column + 24 px gap + 304 px recent panel |
-| Resource cards | 164 px tall, 40 px corners, 44 px neutral category tile, URL and identity rows, Open button |
+| Dashboard top bar | 64 px row: breadcrumb, search field, AI action, primary action |
+| Project sidebar | 232 px rail with 12 px padding: 28 px brand mark, 38 px project rows, New project, identity footer |
+| Project header | 36 px project glyph beside a 24 px title; badges beneath; actions align right |
+| Content area | 32 px padding; flexible resources column + 280 px recent panel on wide screens |
+| Resource cards | compact 10 px card, 28 px neutral category tile, URL and identity rows, Open button |
 | Resource menu | pin and overflow actions in the card header; overflow opens an action dialog |
-| Tool cards | four equal-width 126 px tiles with 12 px gaps, 40 px corners |
-| Buttons | pill controls; primary actions use the reference light neutral `#d9dfe4` with `#0c1015` ink |
-| Icon buttons | 26 px card controls, 40% radius, contrast hover, 15 px icon |
+| Tool grid | four equal columns on wide screens, two at 1100 px, one at 760 px |
+| Buttons | 7 px controls; primary actions use the high-contrast neutral fill |
+| Icon buttons | 26 px controls, 7 px radius, contrast hover, 14–16 px icon |
+| AI sidebar | native flex sibling, 380 px default (320–560 px draggable), 300–340 px tablet, full-screen narrow |
 | Project switcher | anchored popup panel with 8 px rows and a native select |
-| Dialogs | reference card surface, 40 px corners, pill fields/buttons, hairline header/footer |
+| Dialogs | 10 px card surface, 7 px fields/buttons, hairline header/footer |
 | Lists | 1 px rows with hover tint |
 | Toasts | compact Zen surface with `--zen-box-shadow-glow` |
 
@@ -76,96 +81,107 @@ presentation.
 ## Implementation
 
 - `src/zen/devspace/devspace.css` contains the legacy rules followed by the
-  Zen-native layer and the final reference-layout layer. The last layer is the
-  authoritative visual system.
+  compact refinement layer. The final layer is the authoritative visual system.
 - `src/zen/devspace/DevSpaceWindow.sys.mjs` uses `DOMParser` for static chrome
   fragments, `zenIcon()` for action icons, and `projectDisplayGlyph()` for
   initials. The resource overflow button reuses the existing action dialog and
   preserves identity, ordering, edit, and delete behavior.
+- `DevSpaceWindow.#mountAISidebar()` creates `#devspace-ai-splitter` and
+  `#devspace-ai-box` at runtime and appends them to the top-level `#browser`
+  flex row. The panel is mounted in `#devspace-ai-host`, so it participates in
+  the native layout instead of floating over the page.
 - Dashboard and overlay markup are XHTML-safe and keep their expected ids for
   tests and toolbar integration.
-- Layout containers use `box-sizing: border-box`, so the 256 px sidebar, 78 px
-  top bar, and 48 px content padding are exact rather than content-box sums.
-- The dashboard measures the browser content area at runtime. If the Zen
-  sidebar overlays the tabbox, the dashboard starts at the sidebar’s right edge
-  instead of underneath it. Responsive rules use container queries on the
-  dashboard’s actual width, so the project rail collapses and the page reflows
-  when the browser sidebar opens or closes.
-- Resize and sidebar-state observers update the dashboard bounds when the
-  browser sidebar, compact mode, or window size changes. This prevents the
-  sidebar from clipping the project page and avoids horizontal scrolling.
+- Layout containers use `box-sizing: border-box`, so the 232 px sidebar, 64 px
+  top bar, and 32 px content padding are exact rather than content-box sums.
+- The dashboard measures the browser content area at runtime. The AI sidebar is
+  a flex sibling of `#zen-appcontent-wrapper`; opening it reduces the content
+  area and the dashboard width, and closing it restores both. No dashboard
+  padding or overlay workaround is used.
+- Responsive rules use container queries on the dashboard's actual width, so the
+  project rail collapses and the page reflows when the browser sidebar, AI
+  sidebar, compact mode, or window size changes.
+- Resize and sidebar-state observers update the dashboard bounds and the AI
+  sidebar mode. This prevents clipping and horizontal scrolling.
 
 ## Verified
 
 - Light and dark dashboard renders were inspected in the built browser at
   1440×900; the reference palette is the dark presentation.
-- Live geometry at 1440×900 measured 256 px sidebar, 78 px top bar, 48 px content
-  padding, 500.6 px flexible resources column, 24 px gap, 304 px recent panel,
-  164 px resource card, four equal 198.15 px tool columns with 12 px gaps, and
-  126 px tool cards.
+- Live geometry at 1440×900 uses a 232 px project sidebar, 64 px top bar, 32 px
+  content padding, a flexible resources column, a 280 px recent column, and four
+  equal tool columns.
 - The dashboard was rechecked at 900 px and 680 px window widths: the sidebar
   collapses to a 72 px icon rail, the recent panel stacks below resources, tool
   cards wrap to two then one column, the resource card stacks its actions, and
   no horizontal scrolling or clipping occurs.
-- The browser sidebar was expanded at 980 px to reproduce the overlap bug. The
-  dashboard moved to the sidebar’s right edge, its rail collapsed to 72 px, and
-  the page remained fully visible; collapsing the browser sidebar expanded the
-  dashboard automatically.
-- Activating Zen compact mode on the dashboard now clears the empty-tab guard
-  that kept the sidebar pinned open and collapses the expanded sidebar, so the
+- The browser sidebar was expanded at 980 px. The dashboard moved to the
+  sidebar’s right edge, its rail collapsed to 72 px, and the page remained fully
+  visible; collapsing the browser sidebar expanded the dashboard automatically.
+- Activating Zen compact mode on the dashboard clears the empty-tab guard that
+  kept the sidebar pinned open and collapses the expanded sidebar, so the
   original compact-mode toggle slides the sidebar fully to the left instead of
-  leaving it stuck. Evidence: `devspace-dashboard-sidebar-open.png`.
-- The 40% rounding pass was inspected on the dashboard, resource/tool cards,
-  project rows, buttons, fields, badges, project switcher, edit dialog, and
-  confirmation surfaces. Square tiles remain squircle-shaped and dots/swatches
-  remain circular.
+  leaving it stuck.
+- The AI sidebar was inspected at desktop, tablet, and mobile widths. Desktop
+  docking shrinks the content viewport, the splitter resizes 320–560 px with the
+  pointer and arrow keys and persists the width, tablet keeps a 300–340 px
+  docked pane, and narrow windows switch to a full-screen surface. Closing
+  restores the content width.
+- The compact radii were inspected on the dashboard, resource/tool rows, project
+  rows, buttons, fields, badges, project switcher, edit dialog, and confirmation
+  surfaces. The former global 40 px / pill rounding pass is gone.
 - The resource overflow menu was opened in the built browser and exposes Open
   with another identity, Move up, Move down, Edit, and Remove.
 - Project dialog, project switcher, tab manager, identity manager, resource
   cards, and tool cards were inspected after the revamp.
-- `zen/tests/devspace` remains green: 28/28 subtests.
+- `zen/tests/devspace` is green: 59/59 subtests.
 - Screenshots: `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
   `devspace-dashboard-light.png` (light 1440),
   `devspace-dashboard-900.png`, `devspace-dashboard-680.png`,
-  `devspace-dashboard-sidebar-open.png` (browser sidebar expanded),
-  `devspace-settings-data.png` (data/recovery controls), and
-  `devspace-compatibility.png` (compatibility report).
+  `devspace-dashboard-tablet.png`, `devspace-ai-tablet.png`,
+  `devspace-ai-mobile.png`, `devspace-settings-data.png` (data/recovery
+  controls), and `devspace-compatibility.png` (compatibility report).
 
 Still required for a release: accessibility audit, localization review,
 high-contrast/forced-colors pass, and keyboard-only acceptance of every dialog.
 
 ## Production refinement
 
-- The project page follows the approved reference geometry: 256 px project
-  sidebar, 78 px breadcrumb bar, 48 px main padding, a project header with the
-  48 px project glyph beside a 28 px title, metadata directly beneath the title,
-  and actions aligned right.
-- The workspace uses a flexible resources column, a 24 px gap, and a 304 px
-  recent panel. Resource cards are 164 px tall. Tool cards are equal-width,
-  126 px tall, with 12 px gaps.
-- Type is compact: 28 px project title, 18 px section headings, and 12–13 px
-  body/meta text.
-- Cards, dialogs, panels, and rows use 40 px corners; buttons, inputs, badges,
-  and short rows are pill-shaped. Square brand/project/resource/recent tiles and
-  26 px card controls use a literal 40% radius. Circles (identity dots and color
-  swatches) remain circular.
-- The dark palette uses the exact reference values: `#0c1015` background,
-  `#11171d` sidebar, `#171f27` cards, `#2a3540` 1 px borders, and light neutral
-  `#d9dfe4` primary actions with `#0c1015` ink. Brand marks, project icons,
-  resource tiles, and recent tiles are neutral rather than blue-tinted.
+- The project page uses a 232 px project sidebar, a 64 px top bar, 32 px content
+  padding, and a flexible resources column with a 280 px recent column on wide
+  screens. The dashboard is sized to the native browser content area, so the
+  layout follows the real viewport instead of a fixed mock canvas.
+- Type is compact and typography-led: a 24 px project title, 13 px section
+  headings, and 11–13 px body/meta text. The interface avoids oversized hero
+  copy and marketing placeholders.
+- Surfaces use compact radii: 10 px cards, 7 px controls, 8 px icon tiles, and
+  6 px short rows. Circles remain circular. The former global 40 px / pill
+  rounding pass has been removed.
+- The dark palette uses `#0a0d11` background, `#0e1217` sidebar, `#12171d`
+  cards, `#222a33` borders, `#e8edf2` text, `#8d98a5` muted text, and one cool
+  teal highlight (`#7dd3c7`) for active and focus states. Primary actions stay
+  neutral and high-contrast.
+- Project colors are theme-aware: darker slate/teal/amber/blue/purple/rose/
+  green/orange values in light mode and the original pastels in dark mode.
 - Resource actions are always reachable: pin and overflow stay visible in the
   card header, Open stays visible in the footer, and overflow opens a labeled
   action dialog instead of crowding the URL row.
 - Dashboard copy is reduced to counts and short labels. Placeholder marketing
   copy and architecture explanations were removed from primary surfaces.
-- Breakpoints: 1280 px (recent panel stacks below resources at 304 px),
-  1100 px (sidebar collapses to a 72 px icon rail, tools wrap to two columns),
-  760 px (top bar wraps, resource cards stack, tools become one column), and
-  560 px (narrow icon rail and stacked project title).
+- Breakpoints: 1280 px (content grid stacks), 1100 px (sidebar collapses to a
+  72 px icon rail and tools wrap to two columns), 760 px (top bar wraps,
+  resource cards stack, tools become one column), and 560 px (narrow icon rail
+  and stacked project title).
+- The AI assistant is a native right-side browser sidebar, not a floating
+  overlay. It is a flex sibling of the browser content area, so opening it
+  shrinks the webpage and dashboard instead of covering them. Desktop width is
+  380 px by default (320–560 px, draggable); tablet uses a fixed 300–340 px
+  pane; narrow windows switch to a full-screen AI surface.
 - Inter is first in the font stack with Segoe UI Variable/Segoe UI/system
   fallbacks; no webfont is downloaded and no global UI scaling is applied.
 - The final dashboard evidence is the 1440×900 dark capture in
-  `docs/devspace/assets/devspace-dashboard.png`.
+  `docs/devspace/assets/devspace-dashboard.png`; light and responsive captures
+  are in the same folder.
 
 ## Text and accessibility audit
 

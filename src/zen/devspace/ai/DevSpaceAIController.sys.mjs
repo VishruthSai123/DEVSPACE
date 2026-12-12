@@ -25,6 +25,15 @@ export class DevSpaceAIController {
   #busy = false;
   #activeTaskId = null;
   #destroyed = false;
+  #windowResizeHandler = null;
+  #box = null;
+  #splitter = null;
+  #open = false;
+  #widthObserver = null;
+  #widthSaveTimer = 0;
+  #previousFocus = null;
+  #resizeState = null;
+  #splitterAbort = null;
   #history = [];
   #eventHandlers = {
     context: event => {
@@ -107,13 +116,19 @@ export class DevSpaceAIController {
   }
 
   async init() {
-    const browser = this.#window.document.getElementById("browser");
-    if (!browser) {
-      throw new Error("DEVSPACE AI could not find the browser surface.");
+    const doc = this.#window.document;
+    const host = doc.getElementById("devspace-ai-host");
+    const box = doc.getElementById("devspace-ai-box");
+    const splitter = doc.getElementById("devspace-ai-splitter");
+    if (!host || !box || !splitter) {
+      throw new Error("DEVSPACE AI could not find the native sidebar host.");
     }
     await this.#loadSettings();
+    this.#box = box;
+    this.#splitter = splitter;
+    this.#bindSplitter();
     this.#bridge = new DevSpaceAIBridge(this.#window, this.#host);
-    this.#panel = new DevSpaceAIPanel(this.#window.document, {
+    this.#panel = new DevSpaceAIPanel(doc, {
       onOpen: () =>
         this.#ensureHarness().catch(error => {
           this.#panel?.addError(
@@ -123,6 +138,7 @@ export class DevSpaceAIController {
           this.#panel?.setStatus("idle", "Harness stopped");
         }),
       onClose: () => this.#handlePanelClosed(),
+      onRequestClose: () => this.close(),
       onSend: prompt => this.startTask(prompt),
       onStop: () => this.stopTask(),
       onNewTask: () => this.#newTask(),
@@ -131,7 +147,6 @@ export class DevSpaceAIController {
       onRefreshEngines: () => this.refreshHealth(),
       onEngineChange: engine => this.#setEngine(engine),
       onModeChange: mode => this.#setMode(mode),
-      onResize: width => this.#setWidth(width),
       onOpenDataFolder: () => this.#openDataFolder(),
       onAddDomain: domain => this.addAllowedDomain(domain),
       onRemoveDomain: domain => this.removeAllowedDomain(domain),
@@ -142,32 +157,77 @@ export class DevSpaceAIController {
       onRefreshHistory: () => this.refreshHistory(),
       onResumeTask: id => this.resumeTask(id),
     });
-    this.#panel.mount(browser);
-    this.#panel.setWidth(this.#settings.panelWidth);
+    this.#panel.mount(host);
     this.#panel.setMode(this.#settings.approvalMode);
     this.#panel.setEngine(this.#settings.engine);
     this.#panel.setModel(this.#settings.models[this.#settings.engine] || "");
     this.#panel.setAllowedDomains(this.#settings.allowedDomains);
     this.#panel.setHarness("stopped");
     this.#panel.setContext(this.#host.getAIContext?.() ?? null);
+    this.#applyWidth();
+    this.#windowResizeHandler = () => this.#syncSidebarMode();
+    this.#window.addEventListener("resize", this.#windowResizeHandler);
+    this.#widthObserver = new this.#window.ResizeObserver(() =>
+      this.#scheduleWidthSave()
+    );
+    this.#widthObserver.observe(box);
+    this.#syncSidebarMode();
   }
 
   destroy() {
     this.#destroyed = true;
+    if (this.#windowResizeHandler) {
+      this.#window.removeEventListener("resize", this.#windowResizeHandler);
+      this.#windowResizeHandler = null;
+    }
+    if (this.#widthSaveTimer) {
+      this.#window.clearTimeout(this.#widthSaveTimer);
+      this.#widthSaveTimer = 0;
+    }
+    this.#widthObserver?.disconnect();
+    this.#widthObserver = null;
+    this.#splitterAbort?.abort();
+    this.#splitterAbort = null;
     this.#harness?.stop().catch(() => {});
     this.#harness = null;
     this.#panel?.destroy?.();
     this.#panel = null;
     this.#bridge = null;
+    this.#box = null;
+    this.#splitter = null;
   }
 
   open() {
-    this.#panel?.open();
+    if (this.#destroyed || this.#open) {
+      return;
+    }
+    if (!this.#box || !this.#splitter || !this.#panel) {
+      return;
+    }
+    this.#previousFocus = this.#window.document.activeElement;
+    this.#open = true;
+    this.#box.collapsed = false;
+    this.#syncSidebarMode();
+    this.#panel.open();
     this.refreshContext();
   }
 
   close() {
+    if (!this.#open) {
+      return;
+    }
+    this.#open = false;
     this.#panel?.close();
+    if (this.#box) {
+      this.#box.collapsed = true;
+    }
+    if (this.#splitter) {
+      this.#splitter.collapsed = true;
+    }
+    this.#window.document
+      .getElementById("tabbrowser-tabbox")
+      ?.removeAttribute("devspace-ai-open");
+    this.#returnFocus();
   }
 
   #handlePanelClosed() {
@@ -177,7 +237,7 @@ export class DevSpaceAIController {
   }
 
   toggle() {
-    if (this.#panel?.isOpen) {
+    if (this.#open) {
       this.close();
     } else {
       this.open();
@@ -196,8 +256,8 @@ export class DevSpaceAIController {
     }
   }
 
-  setBounds(bounds) {
-    this.#panel?.setBounds(bounds);
+  syncLayout() {
+    this.#syncSidebarMode();
   }
 
   async #ensureHarness() {
@@ -401,13 +461,200 @@ export class DevSpaceAIController {
     }
   }
 
-  #setWidth(width) {
-    this.#settings.panelWidth = Math.max(
-      320,
-      Math.min(560, Number(width) || 380)
+  #availableContentWidth() {
+    const wrapper = this.#window.document.getElementById(
+      "zen-appcontent-wrapper"
     );
-    this.#panel?.setWidth(this.#settings.panelWidth);
+    const wrapperWidth = wrapper?.getBoundingClientRect().width || 0;
+    const fullscreen = this.#box?.classList.contains("is-fullscreen");
+    const boxWidth =
+      !fullscreen && this.#box && !this.#box.collapsed
+        ? this.#box.getBoundingClientRect().width
+        : 0;
+    return wrapperWidth + boxWidth || this.#window.innerWidth;
+  }
+
+  #bindSplitter() {
+    this.#splitterAbort?.abort();
+    this.#splitterAbort = new this.#window.AbortController();
+    const { signal } = this.#splitterAbort;
+    this.#splitter.addEventListener(
+      "pointerdown",
+      event => {
+        if (
+          !this.#open ||
+          event.button !== 0 ||
+          this.#box?.classList.contains("is-fullscreen")
+        ) {
+          return;
+        }
+        event.preventDefault();
+        this.#resizeState = {
+          startX: event.clientX,
+          startWidth: this.#box.getBoundingClientRect().width,
+        };
+        this.#splitter.setAttribute("devspace-ai-resizing", "true");
+      },
+      { signal }
+    );
+    this.#window.addEventListener(
+      "pointermove",
+      event => {
+        if (!this.#resizeState) {
+          return;
+        }
+        const maxWidth = Math.max(
+          320,
+          Math.min(560, this.#availableContentWidth() - 320)
+        );
+        const width = Math.max(
+          320,
+          Math.min(
+            maxWidth,
+            this.#resizeState.startWidth +
+              this.#resizeState.startX -
+              event.clientX
+          )
+        );
+        this.#box.style.width = `${Math.round(width)}px`;
+      },
+      { signal }
+    );
+    const endResize = () => {
+      if (!this.#resizeState) {
+        return;
+      }
+      const width = Math.round(this.#box.getBoundingClientRect().width);
+      this.#resizeState = null;
+      this.#splitter.removeAttribute("devspace-ai-resizing");
+      this.#setWidth(width);
+    };
+    this.#window.addEventListener("pointerup", endResize, { signal });
+    this.#window.addEventListener("pointercancel", endResize, { signal });
+    this.#splitter.addEventListener(
+      "keydown",
+      event => {
+        if (!this.#open || this.#box?.classList.contains("is-fullscreen")) {
+          return;
+        }
+        const current = Math.round(this.#box.getBoundingClientRect().width);
+        const maxWidth = Math.max(
+          320,
+          Math.min(560, this.#availableContentWidth() - 320)
+        );
+        let next = null;
+        if (event.key === "ArrowLeft") {
+          next = Math.min(maxWidth, current + 16);
+        } else if (event.key === "ArrowRight") {
+          next = Math.max(320, current - 16);
+        } else if (event.key === "Home") {
+          next = 320;
+        } else if (event.key === "End") {
+          next = maxWidth;
+        }
+        if (next === null) {
+          return;
+        }
+        event.preventDefault();
+        this.#box.style.width = `${next}px`;
+        this.#setWidth(next);
+      },
+      { signal }
+    );
+  }
+
+  #setWidth(width) {
+    const next = Math.max(320, Math.min(560, Number(width) || 380));
+    if (next === this.#settings.panelWidth) {
+      return;
+    }
+    this.#settings.panelWidth = next;
+    this.#applyWidth();
     this.#saveSettings();
+  }
+
+  #applyWidth(fullscreen = false) {
+    if (!this.#box) {
+      return;
+    }
+    if (!fullscreen && this.#window.innerWidth > 1100) {
+      this.#box.style.width = `${this.#settings.panelWidth}px`;
+    } else {
+      this.#box.style.removeProperty("width");
+    }
+    const width =
+      Math.round(this.#box.getBoundingClientRect().width) ||
+      this.#settings.panelWidth;
+    this.#splitter?.setAttribute("aria-valuenow", String(width));
+  }
+
+  #sidebarWidthForViewport() {
+    const viewport = this.#window.innerWidth;
+    if (viewport > 1100) {
+      return this.#settings.panelWidth;
+    }
+    if (viewport > 900) {
+      return Math.min(340, Math.max(300, Math.round(viewport * 0.36)));
+    }
+    return viewport;
+  }
+
+  #syncSidebarMode() {
+    if (!this.#box || !this.#splitter) {
+      return;
+    }
+    const doc = this.#window.document;
+    const viewport = this.#window.innerWidth;
+    const available = this.#availableContentWidth();
+    const fullscreen =
+      viewport <= 900 || available - this.#sidebarWidthForViewport() < 320;
+    this.#box.classList.toggle("is-fullscreen", fullscreen);
+    this.#applyWidth(fullscreen);
+    this.#splitter.collapsed = !(this.#open && !fullscreen && viewport > 1100);
+    const tabbox = doc.getElementById("tabbrowser-tabbox");
+    if (this.#open && !fullscreen) {
+      tabbox?.setAttribute("devspace-ai-open", "true");
+    } else {
+      tabbox?.removeAttribute("devspace-ai-open");
+    }
+  }
+
+  #scheduleWidthSave() {
+    if (!this.#open || this.#window.innerWidth <= 1100 || !this.#box) {
+      return;
+    }
+    if (this.#box.classList.contains("is-fullscreen")) {
+      return;
+    }
+    const width = Math.round(this.#box.getBoundingClientRect().width);
+    if (width < 300 || width > 600) {
+      return;
+    }
+    if (Math.abs(width - this.#settings.panelWidth) < 2) {
+      return;
+    }
+    if (this.#widthSaveTimer) {
+      this.#window.clearTimeout(this.#widthSaveTimer);
+    }
+    this.#widthSaveTimer = this.#window.setTimeout(() => {
+      this.#widthSaveTimer = 0;
+      this.#setWidth(width);
+    }, 180);
+  }
+
+  #returnFocus() {
+    const target = this.#previousFocus;
+    this.#previousFocus = null;
+    if (
+      target?.isConnected &&
+      !target.hidden &&
+      target.getClientRects().length &&
+      target.ownerDocument === this.#window.document
+    ) {
+      target.focus();
+      return;
+    }
+    this.#window.gBrowser?.selectedBrowser?.focus();
   }
 
   async addAllowedDomain(value) {

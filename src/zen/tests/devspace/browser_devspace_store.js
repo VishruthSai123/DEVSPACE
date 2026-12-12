@@ -9,6 +9,9 @@ requestLongerTimeout(2);
 const storeModule = ChromeUtils.importESModule(
   "resource:///modules/zen/devspace/DevSpaceStore.sys.mjs"
 );
+const utilsModule = ChromeUtils.importESModule(
+  "resource:///modules/zen/devspace/DevSpaceUtils.sys.mjs"
+);
 
 async function waitForDevSpace() {
   await TestUtils.waitForCondition(
@@ -267,4 +270,132 @@ add_task(async function test_ai_surface_is_mounted() {
     "AI menu button is mounted"
   );
   ok(root.querySelector("#devspace-ai-menu")?.hidden, "AI menu starts closed");
+  const box = document.getElementById("devspace-ai-box");
+  const splitter = document.getElementById("devspace-ai-splitter");
+  ok(box, "Native AI sidebar box is mounted");
+  ok(splitter, "Native AI sidebar splitter is mounted");
+  ok(
+    document.getElementById("devspace-ai-host"),
+    "Native AI sidebar host is mounted"
+  );
+  ok(box.collapsed, "Native AI sidebar starts collapsed");
+  ok(splitter.collapsed, "Native AI splitter starts collapsed");
+});
+
+add_task(async function test_ai_sidebar_resizes_browser_content() {
+  await waitForDevSpace();
+  const box = document.getElementById("devspace-ai-box");
+  const splitter = document.getElementById("devspace-ai-splitter");
+  const tabbox = document.getElementById("tabbrowser-tabbox");
+  const panel = gDevSpace.ai.panel;
+  const originalOpen = panel.open;
+  panel.open = () => {};
+  try {
+    const before = tabbox.getBoundingClientRect().width;
+    gDevSpace.ai.open();
+    await TestUtils.waitForCondition(
+      () => !box.collapsed,
+      "The native AI sidebar opens"
+    );
+    await new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
+    );
+    if (box.classList.contains("is-fullscreen")) {
+      ok(true, "A narrow window uses the full-screen AI surface");
+    } else {
+      const during = tabbox.getBoundingClientRect().width;
+      ok(
+        during < before,
+        "Opening the AI sidebar shrinks the browser content viewport"
+      );
+      is(
+        tabbox.getAttribute("devspace-ai-open"),
+        "true",
+        "The content area records the docked AI state"
+      );
+      ok(!splitter.collapsed, "The native splitter is visible when docked");
+      const widthBeforeKey = box.getBoundingClientRect().width;
+      splitter.focus();
+      splitter.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowLeft",
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const widthAfterLeft = box.getBoundingClientRect().width;
+      ok(
+        widthAfterLeft > widthBeforeKey,
+        "ArrowLeft expands the AI sidebar from the splitter"
+      );
+      splitter.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowRight",
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const widthAfterRight = box.getBoundingClientRect().width;
+      ok(
+        Math.abs(widthAfterRight - widthBeforeKey) <= 1,
+        "ArrowRight restores the AI sidebar width"
+      );
+    }
+    gDevSpace.ai.close();
+    await TestUtils.waitForCondition(
+      () => box.collapsed,
+      "The native AI sidebar closes"
+    );
+    await new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
+    );
+    const after = tabbox.getBoundingClientRect().width;
+    ok(
+      Math.abs(after - before) <= 1,
+      "Closing the AI sidebar restores the browser content viewport"
+    );
+  } finally {
+    panel.open = originalOpen;
+    if (!box.collapsed) {
+      gDevSpace.ai.close();
+    }
+  }
+});
+
+add_task(async function test_project_and_resource_icons_reject_urls() {
+  const { normalizeProjectIcon, normalizeResourceIcon } = utilsModule;
+  is(
+    normalizeProjectIcon("chrome://browser/skin/zen-icons/selectab"),
+    "◆",
+    "A raw workspace icon URL never becomes a visible project glyph"
+  );
+  is(
+    normalizeProjectIcon("\uFFFD-+"),
+    "◆",
+    "A corrupted project glyph falls back to the default"
+  );
+  is(normalizeProjectIcon("🚀"), "🚀", "A short emoji project icon is kept");
+  is(
+    normalizeProjectIcon("👨‍👩‍👧‍👦"),
+    "👨‍👩‍👧‍👦",
+    "A multi-codepoint emoji project icon is kept"
+  );
+  is(
+    normalizeProjectIcon("hello world"),
+    "◆",
+    "A project icon containing whitespace is rejected"
+  );
+  is(
+    normalizeResourceIcon("https://example.com/icon"),
+    "",
+    "A resource icon URL is rejected"
+  );
+  is(
+    normalizeResourceIcon("◆"),
+    "",
+    "The default project glyph is not used as a resource icon"
+  );
+  is(normalizeResourceIcon("📚"), "📚", "A short emoji resource icon is kept");
 });

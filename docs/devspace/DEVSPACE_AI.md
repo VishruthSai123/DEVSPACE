@@ -1,6 +1,6 @@
 # DEVSPACE AI Browser
 
-Updated: 2026-12-12
+Updated: 2026-12-13
 
 ## Status
 
@@ -9,8 +9,10 @@ hosted AI service and does not include DEVSPACE-paid inference.
 
 The working vertical slice covers:
 
-- A right-side AI panel with a clean chat surface, inline execution trace,
-  context strip, history/audit sheets, approvals, and stop.
+- A native right-side AI sidebar with a clean chat surface, inline execution
+  trace, context strip, history/audit sheets, approvals, and stop. It is a flex
+  sibling of the browser content area, so opening it shrinks the webpage instead
+  of covering it.
 - A compact composer with provider, model, and approval-mode dropdowns.
 - Ongoing-work UI: collapsible execution trace, low-contrast shimmer on the
   active step, a pulsing/rotating active indicator, live elapsed time, token
@@ -46,8 +48,9 @@ reads provider cookies. No DEVSPACE AI account or paid inference is included.
 
 ```text
 DEVSPACE chrome
-  DevSpaceAIController
-    DevSpaceAIPanel           right-side UI
+  #devspace-ai-box + #devspace-ai-splitter   native right sidebar
+    DevSpaceAIPanel           conversation, trace, approvals, composer
+  DevSpaceAIController        open/close, width, responsive mode, context
     DevSpaceAIBridge          Firefox-native browser tools
     DevSpaceAIHarness         local Node helper lifecycle
         local HTTP + SSE      loopback, per-launch bearer token
@@ -60,6 +63,12 @@ DEVSPACE chrome
         Ollama                local tool-calling model
         MCP stdio server      browser tools for every engine
 ```
+
+The sidebar is mounted as a flex sibling of `#zen-appcontent-wrapper` inside the
+browser's top-level flex row. The native layout reduces the webpage viewport when
+it opens and restores it when it closes. The dashboard is inside the same content
+area, so it reflows automatically; no dashboard-specific padding or overlay
+workaround is used.
 
 ### Why not Browser Harness or Browser Use directly?
 
@@ -82,6 +91,12 @@ source code from either project is vendored. See the licensing notes below.
 
 - Open with the `AI` button in the dashboard top bar, the sparkles button in the
   Zen sidebar, or `Ctrl+Shift+A`.
+- The assistant docks as a native right sidebar. Opening it shrinks the webpage
+  and dashboard instead of covering them; closing it restores the viewport.
+- On desktop, drag the splitter to resize the sidebar between 320 and 560 px.
+  The splitter is keyboard-resizable with Left/Right and Home/End. The chosen
+  width is persisted. Tablet widths use a fixed 300–340 px pane, and narrow
+  windows switch to a full-screen AI surface with safe-area handling.
 - Choose an engine and optionally a model in the composer. The model field
   accepts aliases (`sonnet`, `haiku`), provider model IDs, or an ACP model ID;
   leave it on `Auto model` to use the provider default.
@@ -105,8 +120,8 @@ source code from either project is vendored. See the licensing notes below.
   `Resume` action that starts a fresh task with the same prompt.
 - The `Audit` sheet shows recent browser actions and decisions, with `Export`
   (NDJSON to Downloads) and `Clear`.
-- Closing the panel stops an active task. This prevents background browser
-  actions.
+- Closing the sidebar stops an active task, restores focus to the page or the
+  opener, and returns the content viewport to its previous width.
 
 ## Ongoing-work UI
 
@@ -362,17 +377,20 @@ Evidence:
 - `docs/devspace/assets/devspace-ai-menu.png`
 - `docs/devspace/assets/devspace-ai-context.png`
 - `docs/devspace/assets/devspace-ai-light.png`
-- `docs/devspace/assets/devspace-ai-providers.png`
 - `docs/devspace/assets/devspace-ai-history.png`
 - `docs/devspace/assets/devspace-ai-audit.png`
+- `docs/devspace/assets/devspace-ai-tablet.png`
+- `docs/devspace/assets/devspace-ai-mobile.png`
+- `docs/devspace/assets/devspace-dashboard-tablet.png`
 
 Earlier provider-validation screenshots (`devspace-ai-codex.png`,
-`devspace-ai-antigravity.png`) remain in the assets folder for reference; they
-predate the latest panel layout revamp.
+`devspace-ai-antigravity.png`, `devspace-ai-providers.png`) remain in the assets
+folder for reference; they predate the native sidebar layout.
 
 Validated flows:
 
-- Panel mount, open, close, responsive bounds, and live-page overlay.
+- Native sidebar mount, open, close, splitter resize with persisted width,
+  content-viewport shrink/restore, tablet reflow, and mobile full-screen.
 - New chat surface: right-aligned user bubble, inline execution trace, plain
   assistant text, compact composer, and header menu.
 - Provider, model, and approval-mode dropdowns in the composer; provider/model
@@ -432,7 +450,7 @@ Automated checks:
 - `npm run typecheck`
 - `npm run test:devspace` (21/21)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 40/40, including the expanded AI surface checks
+- Browser mochitest 59/59, including the native AI sidebar and content-resize checks
 
 ## Known limitations
 

@@ -12,6 +12,7 @@ import {
   MAX_DESCRIPTION_LENGTH,
   PROJECT_COLORS,
   projectColorValue,
+  normalizeProjectIcon,
   resourceCategoryLabel,
   RESOURCE_CATEGORIES,
   RESOURCE_CATEGORY_ICONS,
@@ -322,8 +323,8 @@ function zenIcon(document, name, className = "devspace-icon") {
 }
 
 function projectDisplayGlyph(project) {
-  const icon = project?.icon?.trim();
-  if (icon && icon !== "\u25c6") {
+  const icon = normalizeProjectIcon(project?.icon);
+  if (icon !== "\u25c6") {
     return icon;
   }
   return (project?.name?.trim()?.[0] || "\u2022").toUpperCase();
@@ -585,6 +586,38 @@ export class DevSpaceWindow {
     doc.getElementById("browser").append(overlay);
     this.#overlayRoot = overlay;
     this.#projectPanel = overlay.querySelector("#devspace-project-panel");
+    this.#mountAISidebar(doc);
+  }
+
+  #mountAISidebar(doc) {
+    const browser = doc.getElementById("browser");
+    if (!browser || doc.getElementById("devspace-ai-box")) {
+      return;
+    }
+    const splitter = doc.createXULElement("splitter");
+    splitter.id = "devspace-ai-splitter";
+    splitter.className = "chromeclass-extrachrome sidebar-splitter";
+    splitter.setAttribute("resizebefore", "none");
+    splitter.setAttribute("resizeafter", "none");
+    splitter.setAttribute("collapsed", "true");
+    splitter.setAttribute("role", "separator");
+    splitter.setAttribute("tabindex", "0");
+    splitter.setAttribute("aria-orientation", "vertical");
+    splitter.setAttribute("aria-controls", "devspace-ai-box");
+    splitter.setAttribute("aria-label", "Resize DEVSPACE AI sidebar");
+    splitter.setAttribute("aria-valuemin", "320");
+    splitter.setAttribute("aria-valuemax", "560");
+
+    const box = doc.createXULElement("vbox");
+    box.id = "devspace-ai-box";
+    box.className = "chromeclass-extrachrome devspace-ai-right-sidebar";
+    box.setAttribute("collapsed", "true");
+
+    const host = doc.createElement("div");
+    host.id = "devspace-ai-host";
+    box.append(host);
+
+    browser.append(splitter, box);
   }
 
   #queueDashboardBounds() {
@@ -626,20 +659,7 @@ export class DevSpaceWindow {
     dashboard.style.left = `${start}px`;
     dashboard.style.right = "auto";
     dashboard.style.width = `${width}px`;
-    const visibleRight = tabRect.right - end;
-    let aiTop = tabRect.top + 12;
-    if (!dashboard.hidden) {
-      const topbar = dashboard.querySelector(".devspace-topbar");
-      if (topbar) {
-        aiTop = topbar.getBoundingClientRect().bottom + 12;
-      }
-    }
-    this.#ai?.setBounds({
-      top: Math.max(0, aiTop),
-      right: Math.max(0, this.window.innerWidth - visibleRight + 12),
-      bottom: Math.max(0, this.window.innerHeight - tabRect.bottom + 12),
-      left: Math.max(0, start),
-    });
+    this.#ai?.syncLayout();
   }
 
   #syncCompactSidebar() {
@@ -2471,7 +2491,7 @@ export class DevSpaceWindow {
           return;
         }
         workspace.name = project.name;
-        workspace.icon = project.icon;
+        workspace.icon = normalizeProjectIcon(project.icon);
         try {
           await this.window.gZenWorkspaces.saveWorkspace(workspace);
         } catch (error) {
@@ -2579,7 +2599,7 @@ export class DevSpaceWindow {
       if (!projectName) {
         throw new Error("Enter a project name.");
       }
-      const icon = existing?.icon?.trim() || "◆";
+      const icon = normalizeProjectIcon(existing?.icon);
       const description = descriptionInput.value.trim();
       const selectedColor =
         form.querySelector('input[name="project-color"]:checked')?.value ||
