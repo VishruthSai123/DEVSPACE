@@ -1,6 +1,6 @@
 # DEVSPACE Local Build Verification
 
-Date: 2026-12-12
+Date: 2026-12-13
 
 This record covers a **local Windows x86_64 verification build**, not a signed
 commercial release build. Build success did not require source or configure
@@ -24,7 +24,7 @@ LTO configuration.
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
 | Unit tests | `npm run test:devspace` - 21/21 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` — 64/64 passed |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` — 72/72 passed |
 
 ### Local environment overrides
 
@@ -45,16 +45,17 @@ LTO configuration.
 
 ```text
 mach mochitest --headless zen/tests/devspace
-Passed: 57
+Passed: 72
 Failed: 0
 Todo: 0
-Ran 65 checks (64 subtests, 1 tests) — OK
+Ran 73 checks (72 subtests, 1 tests) — OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
 resource creation, snapshot sanitization, missing-container repair, the native
 AI sidebar box/splitter/host, content-viewport shrink and restore, splitter
-visibility, and project/resource icon normalization.
+visibility, the 20 px dashboard/webpage/AI radii, the 86 px shared header
+alignment, overlay token usage, and project/resource icon normalization.
 
 ## Manual acceptance checks
 
@@ -76,23 +77,28 @@ Marionette chrome context:
 
 Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
 
-The DEVSPACE surfaces were subsequently rebuilt on Zen's tokens and icon set;
-the light and dark dashboard, project dialog, project switcher, tab manager, and
-identity manager were inspected in the built browser. The UI mapping is recorded
-in `DEVSPACE_UI_SYSTEM.md`, and the browser mochitest is 64/64 after the native
-sidebar and compact-radii refinement.
+The DEVSPACE surfaces were subsequently rebuilt on one token set and the real
+Zen icon set; the light and dark dashboard, project dialog, project switcher,
+tab manager, identity manager, snapshots, and settings were inspected in the
+built browser. The UI mapping is recorded in `DEVSPACE_UI_SYSTEM.md`, and the
+browser mochitest is 72/72 after the native sidebar, header-alignment, overlay,
+and responsive passes.
 
-The dashboard uses a 232 px sidebar, 64 px top bar, 32 px content padding, a
-280 px recent column on wide screens, and four equal tool columns. Cards use
-10 px radii, controls use 7 px, icon tiles use 8 px, and short rows use 6 px.
-The former global 40 px / pill rounding pass has been removed.
+The dashboard uses a 232 px sidebar, an 86 px top bar (64 px content plus a
+22 px titlebar inset), 32 px content padding, a 280 px recent column on wide
+screens, and four equal tool columns. Surfaces use one radius scale: 10 px
+cards, 8 px controls, 8–10 px rows, 14 px dialogs, and 20 px page/AI corners.
+Only semantic status pills use 999 px and only circles use 50%. The former
+global 40 px / pill rounding pass and the mixed 6/7/9/12/18 px values have been
+removed.
 
 The dark palette uses `#0a0d11` page, `#0e1217` sidebar, `#12171d` cards,
 `#222a33` 1 px borders, `#e8edf2` text, and `#8d98a5` muted text. The single
-teal highlight (`#7dd3c7`) is reserved for active and focus states. Primary
-actions use a high-contrast neutral fill, and project colors are theme-aware so
-light-mode icons keep sufficient contrast. The light presentation keeps the
-same structure.
+teal highlight (`#7dd3c7`) is reserved for active, focus, and semantic status
+states. Primary actions use a high-contrast neutral fill, and project colors are
+theme-aware so light-mode icons keep sufficient contrast. The light presentation
+uses the same structure, spacing, and type scale. Surfaces are flat: no
+gradients, glass, blur, glow, or translucent panels.
 
 A browser-sidebar overlap bug was reproduced at 980 px with the Zen sidebar
 expanded: the tabbox stayed full-width under the sidebar, so the dashboard’s
@@ -117,14 +123,18 @@ or clipping.
 
 The native AI sidebar was inspected at desktop, tablet, and mobile widths. It is
 a flex sibling of the browser content area: opening it shrinks the webpage and
-dashboard, the splitter resizes 320–560 px and persists the width, tablet keeps
-a 300–340 px docked pane, and narrow windows switch to a full-screen surface.
-The resource overflow dialog was opened to confirm Open with another identity,
-Move up, Move down, Edit, and Remove remained functional. Evidence:
+dashboard over 160 ms, the splitter resizes 320–560 px and persists the width,
+tablet keeps a 300–340 px docked pane, and narrow windows switch to a
+full-screen surface. The dashboard top bar and AI header share the same 86 px
+height and 22 px inset, and the AI panel uses 20 px left corners to match the
+page. The resource overflow dialog was opened to confirm Open with another
+identity, Move up, Move down, Edit, and Remove remained functional. Evidence:
 `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
 `devspace-dashboard-light.png` (light 1440), `devspace-dashboard-900.png`,
 `devspace-dashboard-680.png`, `devspace-dashboard-tablet.png`,
-`devspace-ai-tablet.png`, and `devspace-ai-mobile.png`.
+`devspace-ai-empty.png`, `devspace-ai-light.png`, `devspace-ai-tablet.png`,
+`devspace-ai-mobile.png`, `devspace-project-switcher.png`,
+`devspace-new-project.png`, and `devspace-settings-data.png`.
 
 The production-hardening pass added schema v2 migration with preserved
 pre-migration files, startup/crash markers, automatic recovery snapshots,
@@ -163,16 +173,16 @@ The AI panel and local harness were exercised in the built preview:
 - The AI panel was revamped to a compact chat surface: right-aligned user
   bubbles, an inline collapsible execution trace, plain assistant text, a
   header menu, and a composer with provider/model/approval dropdowns.
-- The active trace step used a thin rotating ring and shimmer; completed steps
-  switched to static checkmarks. The live timer was observed at
-  `Working · 2s` and `Working · 4s`; skeleton placeholders were visible until
-  response text arrived.
+- The active trace step uses the single rotating ring; completed steps switch
+  to static checkmarks. The live timer was observed at `Working · 2s` and
+  `Working · 4s`; the flat placeholder remains until response text arrives.
+  Shimmer, pulse, skeleton animation, and blinking caret are gone.
 - The waiting-for-approval state showed `Waiting for approval`, an active step,
-  skeleton placeholders, an `Approval needed` status pill, and the approval card.
+  the flat placeholder, an `Approval needed` status pill, and the approval card.
 - The header menu opened and closed with Escape; the context strip opened the
   Context sheet; the back button restored chat.
 - The light color scheme was inspected with computed colors
-  (`#0f1720` text on `#ffffff`) and captured in `devspace-ai-light.png`.
+  (`#11161c` text on `#ffffff`) and captured in `devspace-ai-light.png`.
 - A local tool-calling loop executed a real `browser_snapshot` through the
   Firefox actor and rendered the tool result and completion in the panel.
 - A snapshot of a fixture page included a button inside an open shadow root

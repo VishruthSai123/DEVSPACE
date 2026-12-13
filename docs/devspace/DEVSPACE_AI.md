@@ -14,9 +14,9 @@ The working vertical slice covers:
   sibling of the browser content area, so opening it shrinks the webpage instead
   of covering it.
 - A compact composer with provider, model, and approval-mode dropdowns.
-- Ongoing-work UI: collapsible execution trace, low-contrast shimmer on the
-  active step, a pulsing/rotating active indicator, live elapsed time, token
-  streaming, and skeleton placeholders.
+- Ongoing-work UI: collapsible execution trace, one rotating active indicator,
+  live elapsed time, token streaming, and flat placeholders. No shimmer, pulse,
+  skeleton animation, or blinking caret.
 - A local harness process managed by DEVSPACE.
 - A Firefox-native browser bridge for snapshots (including open shadow DOM and
   same-origin frames), clicks, typing, selection, scrolling, hover, drag,
@@ -94,8 +94,9 @@ source code from either project is vendored. See the licensing notes below.
 - The assistant docks as a native right sidebar. Opening it shrinks the webpage
   and dashboard instead of covering them; closing it restores the viewport.
 - The docked sidebar starts below the browser top bar, so the window controls
-  remain above it. The AI header has a matching top inset and its own 14 px left
-  corners; the webpage view and dashboard use a 20 px outer radius.
+  remain above it. The dashboard top bar and AI header share the same 86 px
+  total height and 22 px inset. The AI panel uses 20 px left corners to match
+  the page. Opening and closing animate width and opacity over 160 ms.
 - On desktop, drag the splitter to resize the sidebar between 320 and 560 px.
   The splitter is keyboard-resizable with Left/Right and Home/End. The chosen
   width is persisted. Tablet widths use a fixed 300–340 px pane, and narrow
@@ -104,7 +105,9 @@ source code from either project is vendored. See the licensing notes below.
   accepts aliases (`sonnet`, `haiku`), provider model IDs, or an ACP model ID;
   leave it on `Auto model` to use the provider default.
 - Ask a question or describe a task. The composer keeps provider, model, and
-  approval mode in compact dropdowns; secondary views live in the header menu.
+  approval mode in compact dropdowns; at panel widths below 360 px the provider
+  and model controls collapse so the approval mode and send action stay
+  unclipped. Secondary views live in the header menu.
 - The agent sees only the current tab unless it switches tabs with approval.
 - Read-only actions run automatically. Navigation, clicks, typing, tab changes,
   resource opens, uploads, downloads, and snapshots follow the selected approval
@@ -136,14 +139,15 @@ The chat surface follows the same patterns as a compact agent side panel:
   per turn. The header reads `Working · 12s` while active and `Worked for 24s`
   when finished; `Waiting for approval` and `Stopped after 12s` are used for
   those states.
-- Only the current step animates. It uses a thin rotating ring and a slow
-  left-to-right shimmer on its label. Completed steps switch to a static
-  checkmark; failed or denied steps use a static error icon.
+- Only the current step uses motion: one thin rotating ring. Labels, dots, and
+  placeholders are static. Completed steps switch to a static checkmark; failed
+  or denied steps use a static error icon.
 - A ticking timer updates the active trace header every second.
-- Assistant text streams word-by-word. A skeleton placeholder is shown while
-  the agent is working and no response text has arrived yet.
-- Animations use opacity, a slow sweep, and a thin ring; they are disabled when
-  the user requests reduced motion.
+- Assistant text streams word-by-word. A flat placeholder is shown while the
+  agent is working and no response text has arrived yet. There is no shimmer,
+  pulse, skeleton animation, or blinking caret.
+- The rotating ring is the only spinner. It is disabled when the user requests
+  reduced motion, and all AI transitions are disabled in that mode.
 
 ## Engines
 
@@ -392,18 +396,20 @@ folder for reference; they predate the native sidebar layout.
 
 Validated flows:
 
-- Native sidebar mount, open, close, splitter resize with persisted width,
-  content-viewport shrink/restore, tablet reflow, and mobile full-screen.
+- Native sidebar mount, 160 ms open/close transition, splitter resize with
+  persisted width, content-viewport shrink/restore, tablet reflow, and mobile
+  full-screen.
 - New chat surface: right-aligned user bubble, inline execution trace, plain
   assistant text, compact composer, and header menu.
 - Provider, model, and approval-mode dropdowns in the composer; provider/model
   selections persist and remain disabled during a task.
 - Collapsible execution trace; completed steps use static checks and the active
-  step uses a ring and shimmer.
-- Live timer verified at `Working · 2s` and `Working · 4s`; skeleton placeholders
-  were present until response text arrived.
-- Waiting-for-approval trace state with an active step, skeleton, status pill,
-  and approval card.
+  step uses the single rotating ring. No shimmer, pulse, skeleton animation, or
+  blinking caret remains.
+- Live timer verified at `Working · 2s` and `Working · 4s`; the flat placeholder
+  remained until response text arrived.
+- Waiting-for-approval trace state with an active step, flat placeholder, status
+  pill, and approval card.
 - Menu opens and closes with Escape; context strip opens the Context sheet; the
   sheet back button restores chat.
 - Light color scheme inspected with computed colors and a captured light-theme
@@ -453,7 +459,8 @@ Automated checks:
 - `npm run typecheck`
 - `npm run test:devspace` (21/21)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 64/64, including the native AI sidebar and content-resize checks
+- Browser mochitest 72/72, including the native AI sidebar, 160 ms transition,
+  header alignment, overlay tokens, and content-resize checks
 
 ## Known limitations
 

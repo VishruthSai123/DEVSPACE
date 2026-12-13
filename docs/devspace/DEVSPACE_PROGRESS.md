@@ -1,6 +1,6 @@
 # DEVSPACE Progress
 
-Updated: 2026-12-12
+Updated: 2026-12-13
 
 ## Repository and baseline
 
@@ -48,7 +48,8 @@ Updated: 2026-12-12
 - [x] Rebranded Fluent strings with repeatable script.
 - [x] New-tab dashboard brand surface.
 - [x] Dashboard visual check in the built browser (dark theme).
-- [ ] Final dialog/light-theme visual review.
+- [x] Final dialog/light-theme visual review (dashboard, AI, settings, new
+      project, project switcher).
 - [ ] Installer identity verification in a built package.
 
 ### UI / UX
@@ -56,19 +57,23 @@ Updated: 2026-12-12
 - [x] Audited Zen tokens, buttons, panels, library cards, settings typography,
       and icon manifests.
 - [x] Rebuilt dashboard, rail, resource cards, tool cards, dialogs, project
-      switcher, tab manager, identity/snapshot lists, and toasts on Zen tokens.
+      switcher, tab manager, identity/snapshot lists, and toasts on one
+      self-contained DEVSPACE token set.
 - [x] Replaced custom palette/font/gradient styling and emoji-style actions with
-      Zen colors, `message-box`, Zen radii, and real Zen icons.
+      the DEVSPACE neutral palette, Inter, one radius scale, and real Zen icons.
 - [x] Project tiles use colored initials or existing custom glyphs.
 - [x] Light and dark dashboard/modal renders inspected in the built browser.
-- [x] Compact project-page geometry: 232 px sidebar, 64 px top bar, 32 px
-      content padding, 36 px project glyph beside a 24 px title, metadata under
-      the title, right-aligned actions, flexible resource column + 280 px recent
-      panel.
-- [x] Compact scale: 10 px cards, 7 px controls, 8 px icon tiles, 6 px short
-      rows, and four equal tool columns that wrap to two then one.
-- [x] Removed the global 40% rounding pass in favor of compact, consistent
-      radii.
+- [x] Compact project-page geometry: 232 px sidebar, 86 px top bar (64 px
+      content + 22 px titlebar inset), 32 px content padding, 36 px project
+      glyph beside a 24 px title, metadata under the title, right-aligned
+      actions, flexible resource column + 280 px recent panel.
+- [x] One scale: 10.5/11.5/12.5/13/15/18/24 px type, 4/8/12/16/24/32 px
+      spacing, 4/6/8/10/14/20 px radii, 10 px cards, 8 px controls, 8–10 px
+      rows, 14 px dialogs, 20 px page/AI corners, and four equal tool columns
+      that wrap to two then one.
+- [x] Removed the global 40% rounding pass, mixed 6/7/9/12/18 px radii, the
+      legacy override layer, gradients, blur, glow, shimmer, pulse, skeleton,
+      and blinking-caret effects.
 - [x] Fixed the browser-sidebar overlap: the dashboard measures the visible
       tabbox area, offsets itself beside an expanded Zen sidebar, and uses
       container queries on its real width. The project rail collapses and the
@@ -77,17 +82,23 @@ Updated: 2026-12-12
 - [x] Fixed the sidebar close path: enabling Zen compact mode on the dashboard
       clears the empty-tab guard and collapses the expanded sidebar, so the
       existing compact-mode toggle slides it fully to the left.
-- [x] Native AI sidebar: a flex sibling of the browser content area with a
-      persisted draggable width, content-viewport resize/restore, tablet reflow,
-      and mobile full-screen mode. The panel no longer floats over the page.
+- [x] Native AI sidebar: an HTML flex sibling of the browser content area with a
+      persisted draggable width, 160 ms width/opacity open-close transition,
+      ResizeObserver settling guard, content-viewport resize/restore, tablet
+      reflow, and mobile full-screen mode. The panel no longer floats over the
+      page and uses the same 20 px page corners and 86 px header inset as the
+      dashboard.
 - [x] Compact dark palette (`#0a0d11`, `#0e1217`, `#12171d`, `#222a33`) with
       `#e8edf2` text, `#8d98a5` muted text, one `#7dd3c7` highlight, theme-aware
       project colors, high-contrast neutral primary actions, and an adaptive
       light presentation.
-- [x] Resource card pin and overflow-menu actions; 1280/1100/760 px responsive
-      breakpoints verified at 900 px and 680 px window widths, with the sidebar
-      collapsing to a 72 px icon rail, recent stacking below resources, and tool
-      cards wrapping to two then one column.
+- [x] Resource card pin and overflow-menu actions; 1280/1100/760/560/380 px
+      responsive behavior verified at 900 px and 680 px window widths and at
+      500 px mobile width. The sidebar collapses to a 72 px icon rail at
+      1100 px and hides at 560 px; the breadcrumb opens the project switcher,
+      search becomes an icon button, and the top bar wraps at 380 px without
+      clipping. Recent stacks below resources and tool cards wrap to two then
+      one column.
 - [x] Clickable-text audit: project color controls and tab filter labelled;
       stale en-US locale pack refreshed; URL bar placeholder restored.
 - [ ] Accessibility, forced-colors/high-contrast, and localization review.
@@ -185,7 +196,7 @@ Updated: 2026-12-12
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 64/64 subtests, 0 failures (headless), including the native AI sidebar layout and content-resize checks |
+| Browser mochitests | Passed: `zen/tests/devspace` 72/72 subtests, 0 failures (headless), including the native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -203,8 +214,9 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
 - Restarting with the same profile preserved projects, resources, identities,
   snapshots, and the active project in `state.json` plus `state.backup.json`.
 - The reference project page was inspected in light and dark themes at
-  1440×900. Live geometry uses a 232 px sidebar, 64 px top bar, 32 px content
-  padding, a 280 px recent column, and four equal tool columns.
+  1440×900. Live geometry uses a 232 px sidebar, an 86 px top bar (64 px content
+  + 22 px titlebar inset), 32 px content padding, a 280 px recent column, and
+  four equal tool columns.
 - The page was rechecked at 900 px and 680 px window widths. The sidebar
   collapses to a 72 px icon rail, the recent panel stacks below resources, tool
   cards wrap to two then one column, and the dashboard reports no horizontal
@@ -214,28 +226,38 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   visible. Collapsing the sidebar expanded the dashboard automatically; the
   before/after layout was verified through the live tabbox geometry.
 - The native AI sidebar was opened at desktop, tablet, and mobile widths.
-  Opening it reduced the browser content viewport, the splitter resized and
-  persisted the width, and closing it restored the viewport. Tablet kept a
-  docked pane and narrow windows switched to full-screen.
+  Opening it reduced the browser content viewport over 160 ms, the splitter
+  resized and persisted the width, and closing it restored the viewport. Tablet
+  kept a docked pane and narrow windows switched to full-screen. The dashboard
+  top bar and AI header aligned at 86 px total, and the AI panel used 20 px left
+  corners.
 - Enabling compact mode cleared the empty-tab guard and collapsed the expanded
   sidebar; the navigator toolbox moved off-screen to the left instead of
   staying pinned open.
 - The resource overflow dialog was opened and all five actions remained
-  present. The compact radii were inspected across dashboard cards, rows,
-  buttons, fields, badges, the project switcher, the edit dialog, and the
-  confirmation surface.
+  present. The single radius scale was inspected across dashboard cards, rows,
+  buttons, fields, badges, the project switcher, the edit dialog, the settings
+  dialog, and the confirmation surface. The overlay pass also verified solid
+  scrims, one popover shadow, and flat status/approval surfaces.
 - The built preview migrated schema v1 metadata to v2, exposed Data & recovery
   and Compatibility reports in Settings, verified resource drag ordering with
   synthetic drag events, and incremented the crash counter after a forced
   close. A normal application quit kept the crash counter unchanged. Evidence:
   `devspace-settings-data.png` and `devspace-compatibility.png`.
 - Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
+- Final verification: lint 0, unit 21/21, typecheck passed, browser mochitest
+  72/72 (73 checks). Evidence: `devspace-dashboard.png`,
+  `devspace-dashboard-light.png`, `devspace-dashboard-tablet.png`,
+  `devspace-dashboard-900.png`, `devspace-dashboard-680.png`,
+  `devspace-ai-empty.png`, `devspace-ai-light.png`, `devspace-ai-tablet.png`,
+  `devspace-ai-mobile.png`, `devspace-project-switcher.png`,
+  `devspace-new-project.png`, and `devspace-settings-data.png`.
 
 Still unverified: project rename/delete, two-container login separation,
 snapshot restore, park/unload, duplicate grouping actions, OAuth, extensions,
 downloads, bookmarks/history, private windows, light/dark review of every
-dialog, manual export/import/restore/reset, forced-crash recovery, and release
-packaging. The hardening implementation is recorded in
+secondary sheet, manual export/import/restore/reset, forced-crash recovery, and
+release packaging. The hardening implementation is recorded in
 `DEVSPACE_HARDENING_PLAN.md`.
 
 ## Owner actions required
@@ -262,9 +284,9 @@ No external action is claimed as completed in this document.
 - [x] Right-side AI panel with a clean chat surface, inline execution trace,
       context strip, header menu, approvals, stop, compact provider/model/mode
       dropdowns, and resizable width.
-- [x] Ongoing-work UI: collapsible trace, active-step ring and shimmer, live
-      elapsed timer, token streaming, skeleton placeholders, and reduced-motion
-      support.
+- [x] Ongoing-work UI: collapsible trace, one active-step spinner, live elapsed
+      timer, token streaming, flat placeholders, and reduced-motion support. No
+      shimmer, pulse, skeleton animation, or blinking caret remains.
 - [x] Secondary views (Plan & activity, Context, History, Audit) moved into a
       header menu with sheet navigation and back/Escape handling.
 - [x] Local harness process with loopback HTTP + SSE and a per-launch token.

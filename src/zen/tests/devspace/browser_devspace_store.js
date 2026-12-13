@@ -278,7 +278,10 @@ add_task(async function test_ai_surface_is_mounted() {
     document.getElementById("devspace-ai-host"),
     "Native AI sidebar host is mounted"
   );
-  ok(box.collapsed, "Native AI sidebar starts collapsed");
+  ok(
+    box.classList.contains("is-collapsed"),
+    "Native AI sidebar starts collapsed"
+  );
   ok(splitter.collapsed, "Native AI splitter starts collapsed");
   const dashboard = document.getElementById("devspace-dashboard");
   is(
@@ -303,6 +306,27 @@ add_task(async function test_ai_surface_is_mounted() {
     "22px",
     "The docked AI header clears the browser window controls"
   );
+  is(
+    getComputedStyle(aiHeader).minHeight,
+    "86px",
+    "The docked AI header matches the browser titlebar inset"
+  );
+  is(
+    getComputedStyle(document.querySelector(".devspace-topbar")).height,
+    "86px",
+    "The dashboard top bar shares the titlebar inset"
+  );
+  is(
+    getComputedStyle(root.querySelector(".devspace-ai-composer")).borderRadius,
+    "10px",
+    "The AI composer uses the shared card radius"
+  );
+  is(
+    getComputedStyle(root.querySelector(".devspace-ai-status-pill"))
+      .borderRadius,
+    "999px",
+    "Only the semantic AI status pill stays pill-shaped"
+  );
   if (!box.classList.contains("is-fullscreen")) {
     is(
       box.parentElement?.id,
@@ -310,6 +334,46 @@ add_task(async function test_ai_surface_is_mounted() {
       "The docked AI sidebar sits below the browser top bar"
     );
   }
+});
+
+add_task(async function test_overlay_dialogs_use_shared_tokens() {
+  await waitForDevSpace();
+  gDevSpace.openNewProject();
+  const layer = document.getElementById("devspace-modal-layer");
+  await TestUtils.waitForCondition(
+    () => layer && !layer.hidden,
+    "The project dialog opens"
+  );
+  const modal = layer.querySelector(".devspace-modal");
+  const input = modal.querySelector(".devspace-input");
+  const primary = modal.querySelector(
+    ".devspace-modal-footer .devspace-button-primary"
+  );
+  is(
+    getComputedStyle(modal).borderRadius,
+    "14px",
+    "Dialogs use the shared panel radius"
+  );
+  is(
+    getComputedStyle(modal).backgroundColor,
+    "rgb(18, 23, 29)",
+    "Dialogs use the shared card surface"
+  );
+  is(
+    getComputedStyle(input).borderRadius,
+    "8px",
+    "Dialog inputs use the shared control radius"
+  );
+  is(
+    getComputedStyle(primary).borderRadius,
+    "8px",
+    "Dialog primary actions use the shared control radius"
+  );
+  modal.querySelector(".devspace-modal-close")?.click();
+  await TestUtils.waitForCondition(
+    () => layer.hidden,
+    "The project dialog closes"
+  );
 });
 
 add_task(async function test_ai_sidebar_resizes_browser_content() {
@@ -324,9 +388,10 @@ add_task(async function test_ai_sidebar_resizes_browser_content() {
     const before = tabbox.getBoundingClientRect().width;
     gDevSpace.ai.open();
     await TestUtils.waitForCondition(
-      () => !box.collapsed,
+      () => !box.classList.contains("is-collapsed"),
       "The native AI sidebar opens"
     );
+    await new Promise(resolve => setTimeout(resolve, 260));
     await new Promise(resolve =>
       requestAnimationFrame(() => requestAnimationFrame(resolve))
     );
@@ -375,9 +440,10 @@ add_task(async function test_ai_sidebar_resizes_browser_content() {
     }
     gDevSpace.ai.close();
     await TestUtils.waitForCondition(
-      () => box.collapsed,
+      () => box.classList.contains("is-collapsed"),
       "The native AI sidebar closes"
     );
+    await new Promise(resolve => setTimeout(resolve, 260));
     await new Promise(resolve =>
       requestAnimationFrame(() => requestAnimationFrame(resolve))
     );
@@ -388,7 +454,7 @@ add_task(async function test_ai_sidebar_resizes_browser_content() {
     );
   } finally {
     panel.open = originalOpen;
-    if (!box.collapsed) {
+    if (!box.classList.contains("is-collapsed")) {
       gDevSpace.ai.close();
     }
   }

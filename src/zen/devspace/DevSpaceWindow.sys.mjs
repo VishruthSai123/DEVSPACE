@@ -84,7 +84,7 @@ const DASHBOARD_MARKUP = `
         <nav class="devspace-breadcrumb" aria-label="Breadcrumb">
           <span>Projects</span>
           <img class="devspace-breadcrumb-chevron devspace-icon" src="chrome://browser/skin/zen-icons/arrow-right.svg" alt="" />
-          <strong id="devspace-breadcrumb-project">Projects</strong>
+          <button class="devspace-breadcrumb-button" id="devspace-breadcrumb-project" data-action="open-projects" type="button">Projects</button>
         </nav>
         <div class="devspace-topbar-actions">
           <button class="devspace-search-button" data-action="focus-search">
@@ -376,6 +376,7 @@ export class DevSpaceWindow {
   #dashboard = null;
   #overlayRoot = null;
   #projectPanel = null;
+  #projectPanelAnchor = null;
   #sidebarButton = null;
   #outsideClickHandler = null;
   #modalState = null;
@@ -610,10 +611,10 @@ export class DevSpaceWindow {
     splitter.setAttribute("aria-valuemin", "320");
     splitter.setAttribute("aria-valuemax", "560");
 
-    const box = doc.createXULElement("vbox");
+    const box = doc.createElement("div");
     box.id = "devspace-ai-box";
-    box.className = "chromeclass-extrachrome devspace-ai-right-sidebar";
-    box.setAttribute("collapsed", "true");
+    box.className =
+      "chromeclass-extrachrome devspace-ai-right-sidebar is-collapsed";
 
     const host = doc.createElement("div");
     host.id = "devspace-ai-host";
@@ -700,7 +701,7 @@ export class DevSpaceWindow {
     this.#bound = true;
     this.#sidebarButton?.addEventListener("click", event => {
       event.preventDefault();
-      this.toggleProjectPanel();
+      this.toggleProjectPanel(this.#sidebarButton);
     });
     this.#dashboard?.addEventListener("click", event =>
       this.#onDashboardClick(event)
@@ -883,6 +884,9 @@ export class DevSpaceWindow {
       case "focus-search":
       case "open-command-center":
         this.#focusDashboardSearch();
+        break;
+      case "open-projects":
+        this.toggleProjectPanel(button);
         break;
       case "new-project":
         this.#showProjectDialog();
@@ -3872,7 +3876,7 @@ export class DevSpaceWindow {
     state.resolve(value);
   }
 
-  toggleProjectPanel() {
+  toggleProjectPanel(anchor = null) {
     if (!this.#projectPanel) {
       return;
     }
@@ -3882,22 +3886,12 @@ export class DevSpaceWindow {
     }
     this.#renderProjectPanel();
     this.#projectPanel.hidden = false;
-    const rect = this.#sidebarButton?.getBoundingClientRect();
-    if (rect) {
-      const opensToLeft = rect.left > this.window.innerWidth / 2;
-      this.#projectPanel.style.left = `${
-        opensToLeft
-          ? Math.max(8, rect.left - 266)
-          : Math.min(this.window.innerWidth - 266, rect.left + rect.width + 8)
-      }px`;
-      this.#projectPanel.style.bottom = `${Math.max(
-        8,
-        this.window.innerHeight - rect.bottom
-      )}px`;
-    }
+    this.#projectPanelAnchor = anchor;
+    this.#positionProjectPanel(anchor);
     this.#outsideClickHandler = event => {
       if (
         this.#projectPanel.contains(event.target) ||
+        this.#projectPanelAnchor?.contains(event.target) ||
         this.#sidebarButton?.contains(event.target)
       ) {
         return;
@@ -3915,10 +3909,64 @@ export class DevSpaceWindow {
     );
   }
 
+  #positionProjectPanel(anchor) {
+    const panel = this.#projectPanel;
+    if (!panel) {
+      return;
+    }
+    const viewportWidth = this.window.innerWidth;
+    const viewportHeight = this.window.innerHeight;
+    const panelRect = panel.getBoundingClientRect();
+    const panelWidth = panelRect.width || 300;
+    const panelHeight = panelRect.height || 320;
+    const clampLeft = value =>
+      Math.min(Math.max(8, value), viewportWidth - panelWidth - 8);
+    const dashboard =
+      this.#dashboard && !this.#dashboard.hidden
+        ? this.#dashboard.getBoundingClientRect()
+        : null;
+    const anchorRect = anchor?.getBoundingClientRect();
+    const anchorInDashboard =
+      dashboard &&
+      anchorRect &&
+      anchorRect.top >= dashboard.top &&
+      anchorRect.bottom <= dashboard.bottom &&
+      anchorRect.left >= dashboard.left &&
+      anchorRect.right <= dashboard.right;
+
+    if (anchorInDashboard) {
+      const below = anchorRect.bottom + 8;
+      const top =
+        below + panelHeight <= viewportHeight - 8
+          ? below
+          : Math.max(8, anchorRect.top - panelHeight - 8);
+      panel.style.left = `${clampLeft(anchorRect.left)}px`;
+      panel.style.top = `${top}px`;
+      panel.style.bottom = "auto";
+      return;
+    }
+
+    if (anchorRect) {
+      const opensToLeft = anchorRect.left > viewportWidth / 2;
+      const left = opensToLeft
+        ? anchorRect.left - panelWidth - 8
+        : anchorRect.left + anchorRect.width + 8;
+      panel.style.left = `${clampLeft(left)}px`;
+      panel.style.top = "auto";
+      panel.style.bottom = `${Math.max(8, viewportHeight - anchorRect.bottom)}px`;
+      return;
+    }
+
+    panel.style.left = `${clampLeft((dashboard?.left ?? 0) + 16)}px`;
+    panel.style.top = `${Math.max(8, (dashboard?.top ?? 0) + 100)}px`;
+    panel.style.bottom = "auto";
+  }
+
   #closeProjectPanel() {
     if (this.#projectPanel) {
       this.#projectPanel.hidden = true;
     }
+    this.#projectPanelAnchor = null;
     if (this.#outsideClickHandler) {
       this.document.removeEventListener(
         "pointerdown",
