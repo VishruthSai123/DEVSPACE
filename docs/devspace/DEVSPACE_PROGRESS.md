@@ -63,14 +63,18 @@ Updated: 2026-12-13
       the DEVSPACE neutral palette, Inter, one radius scale, and real Zen icons.
 - [x] Project tiles use colored initials or existing custom glyphs.
 - [x] Light and dark dashboard/modal renders inspected in the built browser.
-- [x] Compact project-page geometry: 232 px sidebar, 86 px top bar (64 px
-      content + 22 px titlebar inset), 32 px content padding, 36 px project
+- [x] Compact project-page geometry: 72 px Space rail with distinct initials
+      and an active border, 86 px top bar (64 px content + 22 px titlebar
+      inset), 24 px content padding, 960 px centered workspace, 36 px project
       glyph beside a 24 px title, metadata under the title, right-aligned
       actions, flexible resource column + 280 px recent panel.
 - [x] One scale: 10.5/11.5/12.5/13/15/18/24 px type, 4/8/12/16/24/32 px
       spacing, 4/6/8/10/14/20 px radii, 10 px cards, 8 px controls, 8–10 px
-      rows, 14 px dialogs, 20 px page/AI corners, and four equal tool columns
-      that wrap to two then one.
+      rows, 14 px dialogs, 20 px outer page corners, 2×2 tool cards, and a
+      flush 1 px AI divider.
+- [x] Rebuilt the first-resource state as one solid card with real GitHub,
+      Vercel, localhost, and Custom URL quick-connect actions; the header Add
+      action appears only when resources exist.
 - [x] Removed the global 40% rounding pass, mixed 6/7/9/12/18 px radii, the
       legacy override layer, gradients, blur, glow, shimmer, pulse, skeleton,
       and blinking-caret effects.
@@ -83,22 +87,22 @@ Updated: 2026-12-13
       clears the empty-tab guard and collapses the expanded sidebar, so the
       existing compact-mode toggle slides it fully to the left.
 - [x] Native AI sidebar: an HTML flex sibling of the browser content area with a
-      persisted draggable width, 160 ms width/opacity open-close transition,
-      ResizeObserver settling guard, content-viewport resize/restore, tablet
-      reflow, and mobile full-screen mode. The panel no longer floats over the
-      page and uses the same 20 px page corners and 86 px header inset as the
-      dashboard.
+      360 px default, persisted draggable width, 160 ms width/opacity
+      open-close transition, ResizeObserver settling guard, content-viewport
+      resize/restore, tablet reflow, and mobile full-screen mode. The panel is
+      flush with a 1 px divider, has no internal gutter, and shares the 86 px
+      header inset with the dashboard. The welcome block is vertically centered
+      and quick starts are bordered cards.
 - [x] Compact dark palette (`#0a0d11`, `#0e1217`, `#12171d`, `#222a33`) with
       `#e8edf2` text, `#8d98a5` muted text, one `#7dd3c7` highlight, theme-aware
       project colors, high-contrast neutral primary actions, and an adaptive
       light presentation.
 - [x] Resource card pin and overflow-menu actions; 1280/1100/760/560/380 px
-      responsive behavior verified at 900 px and 680 px window widths and at
-      500 px mobile width. The sidebar collapses to a 72 px icon rail at
-      1100 px and hides at 560 px; the breadcrumb opens the project switcher,
-      search becomes an icon button, and the top bar wraps at 380 px without
-      clipping. Recent stacks below resources and tool cards wrap to two then
-      one column.
+      responsive behavior verified at 985 px and 500 px window widths. The Space
+      rail stays compact at 72 px and hides at 560 px; the breadcrumb opens the
+      project switcher, the omnibox takes a full row at 500 px, and the top bar
+      wraps at 560/380 px without clipping. Quick-connect stacks and tool cards
+      become one column at 500 px.
 - [x] Clickable-text audit: project color controls and tab filter labelled;
       stale en-US locale pack refreshed; URL bar placeholder restored.
 - [ ] Accessibility, forced-colors/high-contrast, and localization review.
@@ -196,7 +200,7 @@ Updated: 2026-12-13
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 72/72 subtests, 0 failures (headless), including the native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
+| Browser mochitests | Passed: `zen/tests/devspace` 90/90 passed (91 checks, headless), including the reference layout, omnibox, quick-connect, AI empty/active state, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -214,23 +218,24 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
 - Restarting with the same profile preserved projects, resources, identities,
   snapshots, and the active project in `state.json` plus `state.backup.json`.
 - The reference project page was inspected in light and dark themes at
-  1440×900. Live geometry uses a 232 px sidebar, an 86 px top bar (64 px content
-  + 22 px titlebar inset), 32 px content padding, a 280 px recent column, and
-  four equal tool columns.
-- The page was rechecked at 900 px and 680 px window widths. The sidebar
-  collapses to a 72 px icon rail, the recent panel stacks below resources, tool
-  cards wrap to two then one column, and the dashboard reports no horizontal
+  1440×900. Live geometry uses a compact 72 px Space rail, an 86 px top bar
+  (64 px content + 22 px titlebar inset), 24 px content padding, a 960 px
+  centered workspace, a 280 px recent column, and a 2×2 tool-card grid.
+- The page was rechecked at 985 px and 500 px window widths. At 985 px the
+  Space rail stays compact, the top bar keeps one row, and tool cards stay 2×2.
+  At 500 px the rail hides, the top bar wraps, the quick-connect actions stack,
+  tool cards become one column, and the dashboard reports no horizontal
   overflow.
 - With the Zen sidebar expanded at 980 px, the dashboard moved to its right
-  edge, the project rail collapsed to 72 px, and the page remained fully
+  edge, the Space rail stayed compact at 72 px, and the page remained fully
   visible. Collapsing the sidebar expanded the dashboard automatically; the
   before/after layout was verified through the live tabbox geometry.
 - The native AI sidebar was opened at desktop, tablet, and mobile widths.
   Opening it reduced the browser content viewport over 160 ms, the splitter
   resized and persisted the width, and closing it restored the viewport. Tablet
   kept a docked pane and narrow windows switched to full-screen. The dashboard
-  top bar and AI header aligned at 86 px total, and the AI panel used 20 px left
-  corners.
+  top bar and AI header aligned at 86 px total, and the AI panel was a flush
+  360 px pane with a 1 px divider and square right corners.
 - Enabling compact mode cleared the empty-tab guard and collapsed the expanded
   sidebar; the navigator toolbox moved off-screen to the left instead of
   staying pinned open.
@@ -246,12 +251,12 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   `devspace-settings-data.png` and `devspace-compatibility.png`.
 - Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
 - Final verification: lint 0, unit 21/21, typecheck passed, browser mochitest
-  72/72 (73 checks). Evidence: `devspace-dashboard.png`,
+  90/90 passed (91 checks). Evidence: `devspace-dashboard.png`,
   `devspace-dashboard-light.png`, `devspace-dashboard-tablet.png`,
-  `devspace-dashboard-900.png`, `devspace-dashboard-680.png`,
-  `devspace-ai-empty.png`, `devspace-ai-light.png`, `devspace-ai-tablet.png`,
-  `devspace-ai-mobile.png`, `devspace-project-switcher.png`,
-  `devspace-new-project.png`, and `devspace-settings-data.png`.
+  `devspace-dashboard-mobile.png`, `devspace-ai-empty.png`,
+  `devspace-ai-light.png`, `devspace-ai-tablet.png`, `devspace-ai-mobile.png`,
+  `devspace-project-switcher.png`, `devspace-new-project.png`, and
+  `devspace-settings-data.png`.
 
 Still unverified: project rename/delete, two-container login separation,
 snapshot restore, park/unload, duplicate grouping actions, OAuth, extensions,

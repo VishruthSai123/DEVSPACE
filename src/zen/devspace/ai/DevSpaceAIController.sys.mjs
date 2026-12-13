@@ -17,7 +17,7 @@ export class DevSpaceAIController {
   #settings = {
     engine: "claude-code",
     approvalMode: "ask",
-    panelWidth: 380,
+    panelWidth: 360,
     allowedDomains: [],
     models: {},
   };
@@ -175,6 +175,7 @@ export class DevSpaceAIController {
     );
     this.#widthObserver.observe(box);
     this.#syncSidebarMode();
+    this.#host?.onAIStateChange?.(this.#open);
   }
 
   destroy() {
@@ -221,6 +222,7 @@ export class DevSpaceAIController {
     }
     this.#previousFocus = this.#window.document.activeElement;
     this.#open = true;
+    this.#host?.onAIStateChange?.(true);
     this.#layoutSettledAt = Date.now() + 250;
     this.#beginTransition();
     if (this.#widthSaveTimer) {
@@ -240,6 +242,7 @@ export class DevSpaceAIController {
       return;
     }
     this.#open = false;
+    this.#host?.onAIStateChange?.(false);
     this.#layoutSettledAt = Date.now() + 250;
     this.#beginTransition();
     if (this.#widthSaveTimer) {
@@ -611,7 +614,7 @@ export class DevSpaceAIController {
   }
 
   #setWidth(width) {
-    const next = Math.max(320, Math.min(560, Number(width) || 380));
+    const next = Math.max(320, Math.min(560, Number(width) || 360));
     if (next === this.#settings.panelWidth) {
       return;
     }
@@ -882,7 +885,7 @@ export class DevSpaceAIController {
               : "ask",
             panelWidth: Math.max(
               320,
-              Math.min(560, Number(raw.panelWidth) || 380)
+              Math.min(560, Number(raw.panelWidth) || 360)
             ),
             allowedDomains: Array.isArray(raw.allowedDomains)
               ? raw.allowedDomains.filter(

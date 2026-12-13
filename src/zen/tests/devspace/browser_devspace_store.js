@@ -269,6 +269,25 @@ add_task(async function test_ai_surface_is_mounted() {
     root.querySelector('[data-ai-action="toggle-menu"]'),
     "AI menu button is mounted"
   );
+  const aiToggle = document.getElementById("devspace-ai-toggle");
+  ok(aiToggle, "The dashboard AI toggle is mounted");
+  is(
+    aiToggle.getAttribute("aria-pressed"),
+    "false",
+    "The AI toggle starts unpressed"
+  );
+  const aiEmpty = root.querySelector("#devspace-ai-empty");
+  const aiTranscript = root.querySelector("#devspace-ai-transcript");
+  ok(aiEmpty && !aiEmpty.hidden, "The AI welcome block is visible");
+  ok(
+    aiTranscript?.hidden,
+    "The empty transcript does not consume the welcome space"
+  );
+  is(
+    getComputedStyle(aiEmpty).justifyContent,
+    "center",
+    "The AI welcome block is vertically centered"
+  );
   ok(root.querySelector("#devspace-ai-menu")?.hidden, "AI menu starts closed");
   const box = document.getElementById("devspace-ai-box");
   const splitter = document.getElementById("devspace-ai-splitter");
@@ -376,6 +395,86 @@ add_task(async function test_overlay_dialogs_use_shared_tokens() {
   );
 });
 
+add_task(async function test_dashboard_reference_layout_and_quick_connect() {
+  const store = await waitForDevSpace();
+  gDevSpace.openDashboard();
+  await TestUtils.waitForCondition(
+    () => !document.getElementById("devspace-dashboard").hidden,
+    "The dashboard opens"
+  );
+  const dashboard = document.getElementById("devspace-dashboard");
+  const project = store.getActiveProject();
+  ok(project, "An active project is available");
+  is(
+    getComputedStyle(document.querySelector(".devspace-sidebar")).width,
+    "72px",
+    "The Space rail is compact at every width"
+  );
+  is(
+    document.querySelector(".devspace-breadcrumb-current").textContent,
+    "Overview",
+    "The breadcrumb names the current overview"
+  );
+  is(
+    document.querySelector("#devspace-resource-filter").placeholder,
+    "Search or enter URL…",
+    "The top bar search is an omnibox"
+  );
+  const grid = document.querySelector(".devspace-tool-grid");
+  if (dashboard.getBoundingClientRect().width > 760) {
+    is(
+      getComputedStyle(grid).gridTemplateColumns.split(" ").length,
+      2,
+      "Project tools use a two-column card grid"
+    );
+  }
+  if (store.getResources(project.id).length) {
+    info(
+      "Skipping the first-resource empty state; the active Space has resources"
+    );
+    return;
+  }
+  const emptyState = document.getElementById("devspace-resource-empty-state");
+  ok(!emptyState.hidden, "The first-resource card is visible");
+  ok(
+    document.getElementById("devspace-add-resource").hidden,
+    "The duplicate header action is hidden when empty"
+  );
+  const quickConnect = emptyState.querySelectorAll(
+    ".devspace-quick-connect-button"
+  );
+  is(
+    quickConnect.length,
+    4,
+    "The empty state exposes four quick-connect actions"
+  );
+  emptyState.querySelector('[data-preset="github"]').click();
+  const layer = document.getElementById("devspace-modal-layer");
+  await TestUtils.waitForCondition(
+    () => layer && !layer.hidden,
+    "The quick-connect dialog opens"
+  );
+  const modal = layer.querySelector(".devspace-modal");
+  const inputs = modal.querySelectorAll("input.devspace-input");
+  const category = modal.querySelector("select.devspace-input");
+  is(inputs[0].value, "GitHub", "The quick-connect preset fills the name");
+  is(
+    inputs[1].value,
+    "https://github.com",
+    "The quick-connect preset fills the URL"
+  );
+  is(
+    category.value,
+    "source-code",
+    "The quick-connect preset selects the category"
+  );
+  modal.querySelector(".devspace-modal-close")?.click();
+  await TestUtils.waitForCondition(
+    () => layer.hidden,
+    "The quick-connect dialog closes"
+  );
+});
+
 add_task(async function test_ai_sidebar_resizes_browser_content() {
   await waitForDevSpace();
   const box = document.getElementById("devspace-ai-box");
@@ -394,6 +493,13 @@ add_task(async function test_ai_sidebar_resizes_browser_content() {
     await new Promise(resolve => setTimeout(resolve, 260));
     await new Promise(resolve =>
       requestAnimationFrame(() => requestAnimationFrame(resolve))
+    );
+    is(
+      document
+        .getElementById("devspace-ai-toggle")
+        .getAttribute("aria-pressed"),
+      "true",
+      "The AI toggle reflects the open state"
     );
     if (box.classList.contains("is-fullscreen")) {
       ok(true, "A narrow window uses the full-screen AI surface");
@@ -451,6 +557,13 @@ add_task(async function test_ai_sidebar_resizes_browser_content() {
     ok(
       Math.abs(after - before) <= 1,
       "Closing the AI sidebar restores the browser content viewport"
+    );
+    is(
+      document
+        .getElementById("devspace-ai-toggle")
+        .getAttribute("aria-pressed"),
+      "false",
+      "The AI toggle reflects the closed state"
     );
   } finally {
     panel.open = originalOpen;

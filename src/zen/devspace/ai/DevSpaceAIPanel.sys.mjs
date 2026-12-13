@@ -155,7 +155,7 @@ const PANEL_MARKUP = `
                 <img class="devspace-ai-control-chevron" src="${ICONS.chevron}" alt="" />
               </label>
               <label class="devspace-ai-control devspace-ai-control-model" title="Model">
-                <input id="devspace-ai-model" list="devspace-ai-model-options" placeholder="Auto model" aria-label="Model" />
+                <input id="devspace-ai-model" list="devspace-ai-model-options" placeholder="Auto" aria-label="Model" />
                 <datalist id="devspace-ai-model-options"></datalist>
               </label>
               <label class="devspace-ai-control devspace-ai-control-mode" title="Action approval">
@@ -1321,7 +1321,7 @@ export class DevSpaceAIPanel {
         })
       );
     }
-    input.placeholder = suggestions.length ? "Auto model" : "Model";
+    input.placeholder = suggestions.length ? "Auto" : "Model";
     if (!input.value && this.#state.model) {
       input.value = this.#state.model;
     }
@@ -1777,7 +1777,12 @@ export class DevSpaceAIPanel {
     if (!empty) {
       return;
     }
-    empty.hidden = !!this.#state.messages.length || this.#state.busy;
+    const showEmpty = !this.#state.messages.length && !this.#state.busy;
+    empty.hidden = !showEmpty;
+    const transcript = this.#root?.querySelector("#devspace-ai-transcript");
+    if (transcript) {
+      transcript.hidden = showEmpty;
+    }
     this.#renderSetup();
   }
 

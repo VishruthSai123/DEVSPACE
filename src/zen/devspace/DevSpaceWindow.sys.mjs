@@ -56,13 +56,9 @@ const DASHBOARD_BLANK_URLS = new Set([
 const DASHBOARD_MARKUP = `
   <div class="devspace-shell">
     <aside class="devspace-sidebar">
-      <div class="devspace-sidebar-brand">
-        <span class="devspace-sidebar-brand-mark" aria-hidden="true">D</span>
-        <span class="devspace-sidebar-brand-name">DEVSPACE</span>
-      </div>
       <div class="devspace-sidebar-projects">
         <div class="devspace-sidebar-heading">
-          <span>Projects</span>
+          <span>Spaces</span>
           <span id="devspace-project-count"></span>
         </div>
         <div class="devspace-project-list" id="devspace-project-list"></div>
@@ -82,17 +78,17 @@ const DASHBOARD_MARKUP = `
     <div class="devspace-main">
       <header class="devspace-topbar">
         <nav class="devspace-breadcrumb" aria-label="Breadcrumb">
-          <span>Projects</span>
-          <img class="devspace-breadcrumb-chevron devspace-icon" src="chrome://browser/skin/zen-icons/arrow-right.svg" alt="" />
-          <button class="devspace-breadcrumb-button" id="devspace-breadcrumb-project" data-action="open-projects" type="button">Projects</button>
+          <button class="devspace-breadcrumb-button" id="devspace-breadcrumb-project" data-action="open-projects" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="devspace-project-panel">Space</button>
+          <span class="devspace-breadcrumb-separator" aria-hidden="true">/</span>
+          <span class="devspace-breadcrumb-current" aria-current="page">Overview</span>
         </nav>
         <div class="devspace-topbar-actions">
-          <button class="devspace-search-button" data-action="focus-search">
+          <label class="devspace-search">
             <span class="devspace-search-icon" aria-hidden="true"></span>
-            <span>Search</span>
+            <input id="devspace-resource-filter" type="search" placeholder="Search or enter URL…" aria-label="Search resources or enter a URL" autocomplete="off" spellcheck="false" />
             <kbd>Ctrl K</kbd>
-          </button>
-          <button class="devspace-button" data-action="toggle-ai" title="DEVSPACE AI (Ctrl+Shift+A)">
+          </label>
+          <button class="devspace-button devspace-ai-toggle" id="devspace-ai-toggle" data-action="toggle-ai" title="DEVSPACE AI (Ctrl+Shift+A)" aria-pressed="false">
             <img class="devspace-icon" src="chrome://browser/skin/zen-icons/sparkles.svg" alt="" />
             AI
           </button>
@@ -140,16 +136,39 @@ const DASHBOARD_MARKUP = `
                   <h2>Resources</h2>
                   <p id="devspace-resource-summary"></p>
                 </div>
-                <button class="devspace-button devspace-button-primary" data-action="add-resource">
+                <button class="devspace-button devspace-button-primary" id="devspace-add-resource" data-action="add-resource">
                   <img class="devspace-icon" src="chrome://browser/skin/zen-icons/plus.svg" alt="" />
                   Add resource
                 </button>
               </div>
-              <label class="devspace-inline-search">
-                <span class="devspace-search-icon" aria-hidden="true"></span>
-                <input id="devspace-resource-filter" type="search" placeholder="Filter resources" aria-label="Filter resources" />
-              </label>
-              <div class="devspace-resource-grid" id="devspace-resource-grid"></div>
+              <section class="devspace-resource-empty-state" id="devspace-resource-empty-state" aria-labelledby="devspace-resource-empty-title" hidden="true">
+                <span class="devspace-resource-empty-icon" aria-hidden="true">
+                  <img src="chrome://browser/skin/zen-icons/selectable/globe.svg" alt="" />
+                </span>
+                <div class="devspace-resource-empty-copy">
+                  <h3 id="devspace-resource-empty-title">Add your first resource</h3>
+                  <p>Pin a GitHub repo, Vercel preview, localhost port, or documentation URL to this Space.</p>
+                </div>
+                <div class="devspace-quick-connect">
+                  <button class="devspace-quick-connect-button" data-action="add-resource" data-preset="github">
+                    <img class="devspace-icon" src="chrome://browser/skin/zen-icons/selectable/code.svg" alt="" />
+                    GitHub
+                  </button>
+                  <button class="devspace-quick-connect-button" data-action="add-resource" data-preset="vercel">
+                    <img class="devspace-icon" src="chrome://browser/skin/zen-icons/selectable/globe.svg" alt="" />
+                    Vercel
+                  </button>
+                  <button class="devspace-quick-connect-button" data-action="add-resource" data-preset="localhost">
+                    <img class="devspace-icon" src="chrome://browser/skin/zen-icons/selectable/terminal.svg" alt="" />
+                    localhost
+                  </button>
+                  <button class="devspace-quick-connect-button is-primary" data-action="add-resource" data-preset="custom">
+                    <img class="devspace-icon" src="chrome://browser/skin/zen-icons/plus.svg" alt="" />
+                    Custom URL
+                  </button>
+                </div>
+              </section>
+              <div class="devspace-resource-grid" id="devspace-resource-grid" hidden="true"></div>
             </section>
             <section class="devspace-section devspace-recent-section" id="devspace-recent-section">
               <div class="devspace-section-heading">
@@ -165,7 +184,7 @@ const DASHBOARD_MARKUP = `
             <div class="devspace-section-heading">
               <div>
                 <h2>Project tools</h2>
-                <p>Everything for this project, in one place.</p>
+                <p>Everything for this Space, organized in one place.</p>
               </div>
             </div>
             <div class="devspace-tool-grid">
@@ -330,6 +349,89 @@ function projectDisplayGlyph(project) {
   return (project?.name?.trim()?.[0] || "\u2022").toUpperCase();
 }
 
+const RESOURCE_PRESETS = Object.freeze({
+  github: {
+    name: "GitHub",
+    url: "https://github.com",
+    category: "source-code",
+  },
+  vercel: {
+    name: "Vercel",
+    url: "https://vercel.com",
+    category: "deployment",
+  },
+  localhost: {
+    name: "Localhost",
+    url: "http://localhost:3000",
+    category: "local-development",
+  },
+  custom: {
+    name: "",
+    url: "",
+    category: "other",
+  },
+});
+
+function resourcePreset(id) {
+  return id ? RESOURCE_PRESETS[id] || null : null;
+}
+
+function normalizeOmniboxUrl(value) {
+  const input = String(value || "").trim();
+  if (!input || /\s/.test(input)) {
+    return null;
+  }
+  let candidate = input;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(candidate)) {
+    candidate = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(
+      candidate
+    )
+      ? `http://${candidate}`
+      : `https://${candidate}`;
+  }
+  try {
+    const url = new URL(candidate);
+    if (
+      (url.protocol !== "http:" && url.protocol !== "https:") ||
+      url.username ||
+      url.password
+    ) {
+      return null;
+    }
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function projectRailGlyphs(projects) {
+  const bases = projects.map(project => {
+    const words = String(project.name || "")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    const base =
+      words.length > 1
+        ? `${words[0][0]}${words[1][0]}`
+        : words[0]?.[0] || "\u2022";
+    return base.toUpperCase();
+  });
+  const counts = new Map();
+  for (const base of bases) {
+    counts.set(base, (counts.get(base) || 0) + 1);
+  }
+  const glyphs = new Map();
+  projects.forEach((project, index) => {
+    let glyph = bases[index];
+    if ((counts.get(glyph) || 0) > 1) {
+      const letters = String(project.name || "").replace(/[^a-z0-9]/gi, "");
+      glyph = (letters.slice(0, 2) || glyph).toUpperCase();
+    }
+    glyphs.set(project.id, glyph.slice(0, 2));
+  });
+  return glyphs;
+}
+
 function tabURI(tab) {
   try {
     return tab?.linkedBrowser?.currentURI?.spec ?? "";
@@ -378,6 +480,7 @@ export class DevSpaceWindow {
   #projectPanel = null;
   #projectPanelAnchor = null;
   #sidebarButton = null;
+  #aiSidebarButton = null;
   #outsideClickHandler = null;
   #modalState = null;
   #tabManagerState = null;
@@ -560,6 +663,7 @@ export class DevSpaceWindow {
         this.toggleAI();
       });
       footButtons.insertBefore(aiButton, createNew ?? null);
+      this.#aiSidebarButton = aiButton;
     }
 
     const tabbox = doc.getElementById("tabbrowser-tabbox");
@@ -712,7 +816,10 @@ export class DevSpaceWindow {
     this.#dashboard
       ?.querySelector("#devspace-resource-filter")
       ?.addEventListener("keydown", event => {
-        if (event.key === "Escape") {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          this.#openOmniboxValue();
+        } else if (event.key === "Escape") {
           event.currentTarget.value = "";
           event.currentTarget.blur();
           this.#renderDashboard();
@@ -901,7 +1008,11 @@ export class DevSpaceWindow {
         break;
       case "add-resource":
         if (project) {
-          this.#showResourceDialog(project);
+          this.#showResourceDialog(
+            project,
+            null,
+            button.dataset.preset || null
+          );
         }
         break;
       case "save-snapshot":
@@ -1111,8 +1222,11 @@ export class DevSpaceWindow {
       projectCount ? String(projectCount) : "";
 
     const projectList = dashboard.querySelector("#devspace-project-list");
+    const railGlyphs = projectRailGlyphs(state.projects);
     projectList.replaceChildren(
-      ...state.projects.map(item => this.#createProjectRailItem(item))
+      ...state.projects.map(item =>
+        this.#createProjectRailItem(item, railGlyphs.get(item.id))
+      )
     );
 
     const empty = dashboard.querySelector("#devspace-empty-state");
@@ -1158,10 +1272,19 @@ export class DevSpaceWindow {
       state.resources.filter(resource => resource.projectId === project.id)
     );
     const recent = this.#store.getRecentResources(project.id);
+    const hasResources = !!resources.length;
+    const resourceEmpty = dashboard.querySelector(
+      "#devspace-resource-empty-state"
+    );
+    const resourceGrid = dashboard.querySelector("#devspace-resource-grid");
+    const addResource = dashboard.querySelector("#devspace-add-resource");
+    resourceEmpty.hidden = hasResources;
+    resourceGrid.hidden = !hasResources;
+    addResource.hidden = !hasResources;
     dashboard.querySelector("#devspace-resource-summary").textContent =
-      resources.length
+      hasResources
         ? `${resources.length} resource${resources.length === 1 ? "" : "s"}`
-        : "No resources";
+        : "Connect repositories, deployments, or local servers to ground the browser agent.";
     dashboard.querySelector("#devspace-tabs-summary").textContent = tabs.length
       ? `${tabs.length} open`
       : "No tabs";
@@ -1173,10 +1296,10 @@ export class DevSpaceWindow {
     dashboard.querySelector("#devspace-snapshots-summary").textContent =
       snapshots.length ? `${snapshots.length} saved` : "No snapshots";
 
-    const filter = dashboard
+    const filterValue = dashboard
       .querySelector("#devspace-resource-filter")
-      .value.trim()
-      .toLowerCase();
+      .value.trim();
+    const filter = filterValue.toLowerCase();
     const filtered = filter
       ? resources.filter(resource => {
           const haystack =
@@ -1190,31 +1313,13 @@ export class DevSpaceWindow {
         this.#createResourceCard(resource, project, !filter)
       )
     );
-    if (!filtered.length && resources.length) {
+    if (hasResources && !filtered.length) {
       grid.append(
         createElement(this.document, "div", {
           className: "devspace-empty-inline",
-          text: "No resources match that filter.",
-        })
-      );
-    }
-    if (!resources.length) {
-      grid.append(
-        createElement(this.document, "button", {
-          className: "devspace-resource-empty",
-          attributes: { "data-action": "add-resource" },
-          children: [
-            createElement(this.document, "span", {
-              className: "devspace-resource-empty-plus",
-              children: [zenIcon(this.document, "plus", "devspace-icon")],
-            }),
-            createElement(this.document, "strong", {
-              text: "Add a resource",
-            }),
-            createElement(this.document, "span", {
-              text: "GitHub, Vercel, localhost, docs",
-            }),
-          ],
+          text: normalizeOmniboxUrl(filterValue)
+            ? "No matching resource. Press Enter to open this URL."
+            : "No resources match that filter.",
         })
       );
     }
@@ -1260,7 +1365,7 @@ export class DevSpaceWindow {
     );
   }
 
-  #createProjectRailItem(project) {
+  #createProjectRailItem(project, glyphText = null) {
     const isActive = this.#currentProject()?.id === project.id;
     const openTabs = this.#projectTabs(project).length;
     const item = createElement(this.document, "button", {
@@ -1281,7 +1386,7 @@ export class DevSpaceWindow {
     );
     const glyph = createElement(this.document, "span", {
       className: "devspace-project-item-icon",
-      text: projectDisplayGlyph(project),
+      text: glyphText || projectDisplayGlyph(project),
     });
     const text = createElement(this.document, "span", {
       className: "devspace-project-item-text",
@@ -1711,6 +1816,50 @@ export class DevSpaceWindow {
     });
   }
 
+  #openOmniboxValue() {
+    const project = this.#currentProject();
+    const input = this.#dashboard?.querySelector("#devspace-resource-filter");
+    const value = input?.value.trim();
+    if (!project || !value) {
+      return;
+    }
+    const resources = this.#store
+      .getState()
+      .resources.filter(resource => resource.projectId === project.id);
+    const needle = value.toLowerCase();
+    const exact =
+      resources.find(resource => resource.url.toLowerCase() === needle) ||
+      resources.find(resource => resource.name.toLowerCase() === needle);
+    const partial =
+      exact ||
+      resources.find(resource =>
+        `${resource.name} ${resource.url}`.toLowerCase().includes(needle)
+      );
+    if (partial) {
+      input.value = "";
+      this.#renderDashboard();
+      this.openResource(project.id, partial.id);
+      return;
+    }
+    const url = normalizeOmniboxUrl(value);
+    if (!url) {
+      this.#toast("Enter a resource name or a valid URL.", "error");
+      return;
+    }
+    const identity = this.#store.getIdentity(project.defaultIdentityId);
+    let userContextId = identity?.containerId ?? 0;
+    if (userContextId && !this.#containerExists(userContextId)) {
+      userContextId = 0;
+    }
+    this.#openTab(url, {
+      userContextId,
+      pinned: false,
+      inBackground: false,
+    });
+    input.value = "";
+    this.#renderDashboard();
+  }
+
   openCommandCenter() {
     this.#focusDashboardSearch();
   }
@@ -1739,6 +1888,27 @@ export class DevSpaceWindow {
       containerId,
       identityName: identity?.name || "Browser default",
     };
+  }
+
+  onAIStateChange(isOpen) {
+    const button = this.#dashboard?.querySelector("#devspace-ai-toggle");
+    if (button) {
+      button.classList.toggle("is-active", isOpen);
+      button.setAttribute("aria-pressed", isOpen ? "true" : "false");
+      button.setAttribute(
+        "title",
+        isOpen
+          ? "Close DEVSPACE AI (Ctrl+Shift+A)"
+          : "DEVSPACE AI (Ctrl+Shift+A)"
+      );
+    }
+    if (this.#aiSidebarButton) {
+      this.#aiSidebarButton.classList.toggle("is-active", isOpen);
+      this.#aiSidebarButton.setAttribute(
+        "aria-pressed",
+        isOpen ? "true" : "false"
+      );
+    }
   }
 
   toggleAI() {
@@ -2318,7 +2488,6 @@ export class DevSpaceWindow {
 
   openDashboard() {
     if (this.#dashboard && !this.#dashboard.hidden) {
-      this.#focusDashboardSearch();
       return;
     }
     const blankTab = Array.from(this.window.gBrowser.tabs).find(tab => {
@@ -2328,7 +2497,6 @@ export class DevSpaceWindow {
     if (blankTab) {
       this.window.gBrowser.selectedTab = blankTab;
       this.#updateDashboard();
-      this.window.setTimeout(() => this.#focusDashboardSearch(), 50);
       return;
     }
     const principal = Services.scriptSecurityManager.getSystemPrincipal();
@@ -2341,7 +2509,6 @@ export class DevSpaceWindow {
     this.window.gBrowser.selectedTab = tab;
     this.window.setTimeout(() => {
       this.#updateDashboard();
-      this.#focusDashboardSearch();
     }, 80);
   }
 
@@ -2708,13 +2875,14 @@ export class DevSpaceWindow {
     return label;
   }
 
-  #showResourceDialog(project, resourceId = null) {
+  #showResourceDialog(project, resourceId = null, presetId = null) {
     if (!project) {
       return;
     }
     const existing = resourceId
       ? this.#store.getResource(project.id, resourceId)
       : null;
+    const preset = existing ? null : resourcePreset(presetId);
     const nameInput = createElement(this.document, "input", {
       className: "devspace-input",
       attributes: {
@@ -2725,7 +2893,7 @@ export class DevSpaceWindow {
         autocomplete: "off",
       },
     });
-    nameInput.value = existing?.name || "";
+    nameInput.value = existing?.name || preset?.name || "";
     const urlInput = createElement(this.document, "input", {
       className: "devspace-input",
       attributes: {
@@ -2737,7 +2905,7 @@ export class DevSpaceWindow {
         spellcheck: "false",
       },
     });
-    urlInput.value = existing?.url || "";
+    urlInput.value = existing?.url || preset?.url || "";
     const categorySelect = createElement(this.document, "select", {
       className: "devspace-input",
     });
@@ -2746,7 +2914,8 @@ export class DevSpaceWindow {
         attributes: { value: category },
         text: resourceCategoryLabel(category),
       });
-      option.selected = (existing?.category || "other") === category;
+      option.selected =
+        (existing?.category || preset?.category || "other") === category;
       categorySelect.append(option);
     }
     const iconInput = createElement(this.document, "input", {
@@ -3887,6 +4056,7 @@ export class DevSpaceWindow {
     this.#renderProjectPanel();
     this.#projectPanel.hidden = false;
     this.#projectPanelAnchor = anchor;
+    anchor?.setAttribute("aria-expanded", "true");
     this.#positionProjectPanel(anchor);
     this.#outsideClickHandler = event => {
       if (
@@ -3966,6 +4136,7 @@ export class DevSpaceWindow {
     if (this.#projectPanel) {
       this.#projectPanel.hidden = true;
     }
+    this.#projectPanelAnchor?.setAttribute("aria-expanded", "false");
     this.#projectPanelAnchor = null;
     if (this.#outsideClickHandler) {
       this.document.removeEventListener(

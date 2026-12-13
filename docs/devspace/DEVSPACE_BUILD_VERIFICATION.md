@@ -24,7 +24,7 @@ LTO configuration.
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
 | Unit tests | `npm run test:devspace` - 21/21 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` — 72/72 passed |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` — 90/90 passed (91 checks) |
 
 ### Local environment overrides
 
@@ -45,17 +45,20 @@ LTO configuration.
 
 ```text
 mach mochitest --headless zen/tests/devspace
-Passed: 72
+Passed: 90
 Failed: 0
 Todo: 0
-Ran 73 checks (72 subtests, 1 tests) — OK
+Ran 91 checks (90 subtests, 1 tests) — OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
 resource creation, snapshot sanitization, missing-container repair, the native
 AI sidebar box/splitter/host, content-viewport shrink and restore, splitter
 visibility, the 20 px dashboard/webpage/AI radii, the 86 px shared header
-alignment, overlay token usage, and project/resource icon normalization.
+alignment, overlay token usage, project/resource icon normalization, the
+reference layout (72 px rail, 960 px centered content, 2×2 tool cards), the
+conditional resources empty state with four quick-connect presets, omnibox URL
+normalization and rejection, and the AI panel's empty/active transcript state.
 
 ## Manual acceptance checks
 
@@ -81,16 +84,27 @@ The DEVSPACE surfaces were subsequently rebuilt on one token set and the real
 Zen icon set; the light and dark dashboard, project dialog, project switcher,
 tab manager, identity manager, snapshots, and settings were inspected in the
 built browser. The UI mapping is recorded in `DEVSPACE_UI_SYSTEM.md`, and the
-browser mochitest is 72/72 after the native sidebar, header-alignment, overlay,
-and responsive passes.
+browser mochitest is 90/90 passed after the reference-layout,
+native sidebar, header-alignment, overlay, and responsive passes.
 
-The dashboard uses a 232 px sidebar, an 86 px top bar (64 px content plus a
-22 px titlebar inset), 32 px content padding, a 280 px recent column on wide
-screens, and four equal tool columns. Surfaces use one radius scale: 10 px
-cards, 8 px controls, 8–10 px rows, 14 px dialogs, and 20 px page/AI corners.
-Only semantic status pills use 999 px and only circles use 50%. The former
-global 40 px / pill rounding pass and the mixed 6/7/9/12/18 px values have been
-removed.
+The reference revamp was measured in the built browser at 1440×900: 72 px Space
+rail, 960 px centered content, 450 px tool columns in a 2×2 grid, a 360 px AI
+pane with a 1 px divider, and an empty resource card exposing GitHub, Vercel,
+localhost, and Custom URL quick-connect actions. At 985 px the rail stays
+compact and the dashboard fills the window; at 500 px the rail hides and the top
+bar wraps. Light and dark captures were checked for the same geometry and
+contrast. Evidence: `devspace-dashboard.png`, `devspace-dashboard-light.png`,
+`devspace-dashboard-tablet.png`, `devspace-dashboard-mobile.png`,
+`devspace-ai-empty.png`, `devspace-ai-light.png`, `devspace-ai-tablet.png`, and
+`devspace-ai-mobile.png`.
+
+The dashboard uses a compact 72 px Space rail, an 86 px top bar (64 px content
+plus a 22 px titlebar inset), 24 px content padding, a 960 px centered workspace,
+a 280 px recent column on wide screens, and a 2×2 tool-card grid. Surfaces use
+one radius scale: 10 px cards, 8 px controls, 8–10 px rows, 14 px dialogs, and
+20 px outer page corners. Only semantic status pills use 999 px and only circles
+use 50%. The former global 40 px / pill rounding pass and the mixed
+6/7/9/12/18 px values have been removed.
 
 The dark palette uses `#0a0d11` page, `#0e1217` sidebar, `#12171d` cards,
 `#222a33` 1 px borders, `#e8edf2` text, and `#8d98a5` muted text. The single
@@ -104,9 +118,9 @@ A browser-sidebar overlap bug was reproduced at 980 px with the Zen sidebar
 expanded: the tabbox stayed full-width under the sidebar, so the dashboard’s
 project rail was hidden and the project page was clipped. The dashboard now
 measures the tabbox and navigator-toolbox geometry, fits the actual content
-area, and uses container queries on its width. The project rail collapses to
+area, and uses container queries on its width. The Space rail stays compact at
 72 px and the page reflows without clipping or horizontal scrolling; collapsing
-the sidebar expands the dashboard automatically.
+the browser sidebar expands the dashboard automatically.
 
 The original close path was also broken because the dashboard lives on an empty
 tab, which kept `zen-has-empty-tab` on the navigator toolbox and forced the Zen
@@ -115,23 +129,23 @@ collapses an expanded sidebar, so the existing compact-mode toggle slides the
 sidebar fully to the left. Evidence:
 `docs/devspace/assets/devspace-dashboard-sidebar-open.png`.
 
-At 900 px and 680 px window widths the sidebar collapses to a 72 px icon rail,
-the recent panel stacks below resources, tool cards wrap to two then one column,
-and the resource card stacks its actions. Dashboard and content scroll widths
-matched their client widths at both sizes, so there is no horizontal scrolling
-or clipping.
+At 985 px the 72 px Space rail stays compact, the top bar keeps one row, and
+the tool cards stay 2×2. At 500 px the rail hides, the top bar wraps into two
+rows, the quick-connect grid stacks, and the tool cards become one column.
+Dashboard and content scroll widths matched their client widths at both sizes,
+so there is no horizontal scrolling or clipping.
 
 The native AI sidebar was inspected at desktop, tablet, and mobile widths. It is
 a flex sibling of the browser content area: opening it shrinks the webpage and
 dashboard over 160 ms, the splitter resizes 320–560 px and persists the width,
 tablet keeps a 300–340 px docked pane, and narrow windows switch to a
 full-screen surface. The dashboard top bar and AI header share the same 86 px
-height and 22 px inset, and the AI panel uses 20 px left corners to match the
-page. The resource overflow dialog was opened to confirm Open with another
+height and 22 px inset, and the AI panel is a flush 360 px pane with a 1 px
+divider and no internal gutter. The resource overflow dialog was opened to confirm Open with another
 identity, Move up, Move down, Edit, and Remove remained functional. Evidence:
 `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
-`devspace-dashboard-light.png` (light 1440), `devspace-dashboard-900.png`,
-`devspace-dashboard-680.png`, `devspace-dashboard-tablet.png`,
+`devspace-dashboard-light.png` (light 1440),
+`devspace-dashboard-tablet.png` (985), `devspace-dashboard-mobile.png` (500),
 `devspace-ai-empty.png`, `devspace-ai-light.png`, `devspace-ai-tablet.png`,
 `devspace-ai-mobile.png`, `devspace-project-switcher.png`,
 `devspace-new-project.png`, and `devspace-settings-data.png`.
@@ -157,7 +171,7 @@ The AI panel and local harness were exercised in the built preview:
   sidebar, and `Ctrl+Shift+A` toggled it.
 - The sidebar is a native flex sibling of the browser content area. Opening it
   reduced the browser content viewport and dashboard width; closing it restored
-  the original width. The default desktop width was 380 px, the splitter resized
+  the original width. The default desktop width was 360 px, the splitter resized
   between 320 and 560 px with the pointer and arrow keys, and the chosen width
   persisted across close/reopen.
 - The docked sidebar starts below the browser top bar. The window controls span

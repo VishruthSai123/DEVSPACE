@@ -95,19 +95,21 @@ source code from either project is vendored. See the licensing notes below.
   and dashboard instead of covering them; closing it restores the viewport.
 - The docked sidebar starts below the browser top bar, so the window controls
   remain above it. The dashboard top bar and AI header share the same 86 px
-  total height and 22 px inset. The AI panel uses 20 px left corners to match
-  the page. Opening and closing animate width and opacity over 160 ms.
+  total height and 22 px inset. The AI panel is a flush 360 px pane with a
+  1 px divider and no internal gutter. Opening and closing animate width and
+  opacity over 160 ms.
 - On desktop, drag the splitter to resize the sidebar between 320 and 560 px.
   The splitter is keyboard-resizable with Left/Right and Home/End. The chosen
   width is persisted. Tablet widths use a fixed 300–340 px pane, and narrow
   windows switch to a full-screen AI surface with safe-area handling.
 - Choose an engine and optionally a model in the composer. The model field
   accepts aliases (`sonnet`, `haiku`), provider model IDs, or an ACP model ID;
-  leave it on `Auto model` to use the provider default.
-- Ask a question or describe a task. The composer keeps provider, model, and
-  approval mode in compact dropdowns; below 380 px the controls tighten and
-  hide the provider dot so all three remain available without clipping.
-  Secondary views live in the header menu.
+  leave it on `Auto` to use the provider default.
+- Ask a question or describe a task. The composer keeps the real provider,
+  model, and approval controls in compact dropdowns; below 380 px the controls
+  tighten and hide the provider dot so all three remain available without
+  clipping. The model control displays `Auto` when unset. Secondary views live
+  in the header menu.
 - The agent sees only the current tab unless it switches tabs with approval.
 - Read-only actions run automatically. Navigation, clicks, typing, tab changes,
   resource opens, uploads, downloads, and snapshots follow the selected approval
@@ -131,7 +133,9 @@ source code from either project is vendored. See the licensing notes below.
 
 ## Ongoing-work UI
 
-The chat surface follows the same patterns as a compact agent side panel:
+The chat surface follows the same patterns as a compact agent side panel. The
+welcome block is vertically centered while the transcript is empty, and the
+quick-start actions are bordered cards rather than flat rows.
 
 - The user prompt is a right-aligned surface bubble. Assistant responses are
   plain text, not nested cards.
@@ -459,8 +463,9 @@ Automated checks:
 - `npm run typecheck`
 - `npm run test:devspace` (21/21)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 72/72, including the native AI sidebar, 160 ms transition,
-  header alignment, overlay tokens, and content-resize checks
+- Browser mochitest 90/90 passed, including the native AI sidebar, 160 ms
+  transition, header alignment, overlay tokens, content-resize checks, and the
+  AI empty/active transcript state
 
 ## Known limitations
 
