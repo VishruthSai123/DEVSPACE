@@ -305,8 +305,8 @@ add_task(async function test_ai_surface_is_mounted() {
   const dashboard = document.getElementById("devspace-dashboard");
   is(
     getComputedStyle(dashboard).borderRadius,
-    "20px",
-    "The dashboard page view uses a 20 px radius"
+    "24px",
+    "The dashboard page view uses a 24 px radius"
   );
   const browserContainer = document.querySelector(
     "#tabbrowser-tabpanels .browserSidebarContainer"
@@ -337,7 +337,7 @@ add_task(async function test_ai_surface_is_mounted() {
   );
   is(
     getComputedStyle(root.querySelector(".devspace-ai-composer")).borderRadius,
-    "10px",
+    "14px",
     "The AI composer uses the shared card radius"
   );
   is(
@@ -370,22 +370,22 @@ add_task(async function test_overlay_dialogs_use_shared_tokens() {
   );
   is(
     getComputedStyle(modal).borderRadius,
-    "14px",
+    "18px",
     "Dialogs use the shared panel radius"
   );
   is(
     getComputedStyle(modal).backgroundColor,
-    "rgb(18, 23, 29)",
+    "rgb(30, 28, 25)",
     "Dialogs use the shared card surface"
   );
   is(
     getComputedStyle(input).borderRadius,
-    "8px",
+    "10px",
     "Dialog inputs use the shared control radius"
   );
   is(
     getComputedStyle(primary).borderRadius,
-    "8px",
+    "10px",
     "Dialog primary actions use the shared control radius"
   );
   modal.querySelector(".devspace-modal-close")?.click();
@@ -490,7 +490,7 @@ add_task(async function test_ai_sidebar_resizes_browser_content() {
       () => !box.classList.contains("is-collapsed"),
       "The native AI sidebar opens"
     );
-    await new Promise(resolve => setTimeout(resolve, 260));
+    await new Promise(resolve => setTimeout(resolve, 500));
     await new Promise(resolve =>
       requestAnimationFrame(() => requestAnimationFrame(resolve))
     );
@@ -524,7 +524,7 @@ add_task(async function test_ai_sidebar_resizes_browser_content() {
           cancelable: true,
         })
       );
-      await new Promise(resolve => requestAnimationFrame(resolve));
+      await new Promise(resolve => setTimeout(resolve, 260));
       const widthAfterLeft = box.getBoundingClientRect().width;
       ok(
         widthAfterLeft > widthBeforeKey,
@@ -537,8 +537,11 @@ add_task(async function test_ai_sidebar_resizes_browser_content() {
           cancelable: true,
         })
       );
-      await new Promise(resolve => requestAnimationFrame(resolve));
+      await new Promise(resolve => setTimeout(resolve, 260));
       const widthAfterRight = box.getBoundingClientRect().width;
+      info(
+        `AI widths before=${widthBeforeKey} left=${widthAfterLeft} right=${widthAfterRight}`
+      );
       ok(
         Math.abs(widthAfterRight - widthBeforeKey) <= 1,
         "ArrowRight restores the AI sidebar width"
@@ -567,6 +570,54 @@ add_task(async function test_ai_sidebar_resizes_browser_content() {
     );
   } finally {
     panel.open = originalOpen;
+    if (!box.classList.contains("is-collapsed")) {
+      gDevSpace.ai.close();
+    }
+  }
+});
+
+add_task(async function test_ai_chat_scrolls_inside_the_panel() {
+  await waitForDevSpace();
+  const box = document.getElementById("devspace-ai-box");
+  const wrapper = document.getElementById("zen-tabbox-wrapper");
+  const panel = gDevSpace.ai.panel;
+  try {
+    gDevSpace.ai.open();
+    await TestUtils.waitForCondition(
+      () => !box.classList.contains("is-collapsed"),
+      "The AI sidebar opens for the scroll test"
+    );
+    await new Promise(resolve => setTimeout(resolve, 260));
+    panel.clearTask();
+    for (let index = 0; index < 30; index++) {
+      panel.addMessage({
+        role: "assistant",
+        text: `Scrollable transcript message ${index}. `.repeat(6),
+      });
+    }
+    await new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
+    );
+    const transcript = document.getElementById("devspace-ai-transcript");
+    const composer = document.querySelector(".devspace-ai-composer");
+    ok(
+      transcript.scrollHeight > transcript.clientHeight,
+      "A long AI chat scrolls inside its transcript"
+    );
+    const boxRect = box.getBoundingClientRect();
+    ok(
+      composer.getBoundingClientRect().bottom <= boxRect.bottom + 1,
+      "The AI composer stays inside the panel instead of extending the tab"
+    );
+    if (!box.classList.contains("is-fullscreen")) {
+      const wrapperRect = wrapper.getBoundingClientRect();
+      ok(
+        boxRect.height <= wrapperRect.height + 1,
+        "The docked AI panel stays inside the browser content height"
+      );
+    }
+  } finally {
+    panel.clearTask();
     if (!box.classList.contains("is-collapsed")) {
       gDevSpace.ai.close();
     }

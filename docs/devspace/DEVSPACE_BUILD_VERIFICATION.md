@@ -24,7 +24,7 @@ LTO configuration.
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
 | Unit tests | `npm run test:devspace` - 21/21 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` — 90/90 passed (91 checks) |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` - 93/93 passed (95 checks) |
 
 ### Local environment overrides
 
@@ -41,24 +41,39 @@ LTO configuration.
 - The local `mozconfig` still disables WASI sandboxed libraries; a production
   build requires the WASI SDK (see `DEVSPACE_BASELINE_BUILD.md`).
 
+## Build and XPCOM recovery
+
+The storage cleanup deleted the object tree and left `dist/bin` symlinks pointing
+at missing or empty generated files. That produced the `Couldn't load XPCOM`
+failure. `mach configure` regenerated `.cargo/config.toml`, and the launch
+artifacts (`dependentlibs.list`, `application.ini`, locale, and component
+manifests) were regenerated from the built `xul.dll` and install manifests. The
+browser now launches without the XPCOM error.
+
+A later full rebuild regenerated `.cargo/config.toml` and `application.ini` but
+stopped after 75 minutes with `no space on device`; the existing binary remains
+runnable. A clean full rebuild requires freeing disk space before running
+`mach build`.
+
 ## Browser tests
 
 ```text
 mach mochitest --headless zen/tests/devspace
-Passed: 90
+Passed: 93
 Failed: 0
 Todo: 0
-Ran 91 checks (90 subtests, 1 tests) — OK
+Ran 95 checks (94 subtests, 1 tests) — OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
 resource creation, snapshot sanitization, missing-container repair, the native
 AI sidebar box/splitter/host, content-viewport shrink and restore, splitter
-visibility, the 20 px dashboard/webpage/AI radii, the 86 px shared header
-alignment, overlay token usage, project/resource icon normalization, the
-reference layout (72 px rail, 960 px centered content, 2×2 tool cards), the
-conditional resources empty state with four quick-connect presets, omnibox URL
-normalization and rejection, and the AI panel's empty/active transcript state.
+visibility, the 24 px page radius, 18 px dialogs, 10 px controls, the 86 px
+shared header alignment, overlay token usage, project/resource icon
+normalization, the reference layout (72 px rail, 960 px centered content,
+2×2 tool cards), the conditional resources empty state with four quick-connect
+presets, omnibox URL normalization and rejection, the AI panel's empty/active
+transcript state, docked split geometry, and long-chat transcript scrolling.
 
 ## Manual acceptance checks
 
@@ -84,7 +99,7 @@ The DEVSPACE surfaces were subsequently rebuilt on one token set and the real
 Zen icon set; the light and dark dashboard, project dialog, project switcher,
 tab manager, identity manager, snapshots, and settings were inspected in the
 built browser. The UI mapping is recorded in `DEVSPACE_UI_SYSTEM.md`, and the
-browser mochitest is 90/90 passed after the reference-layout,
+browser mochitest is 93/93 passed after the reference-layout,
 native sidebar, header-alignment, overlay, and responsive passes.
 
 The reference revamp was measured in the built browser at 1440×900: 72 px Space
@@ -101,18 +116,19 @@ contrast. Evidence: `devspace-dashboard.png`, `devspace-dashboard-light.png`,
 The dashboard uses a compact 72 px Space rail, an 86 px top bar (64 px content
 plus a 22 px titlebar inset), 24 px content padding, a 960 px centered workspace,
 a 280 px recent column on wide screens, and a 2×2 tool-card grid. Surfaces use
-one radius scale: 10 px cards, 8 px controls, 8–10 px rows, 14 px dialogs, and
-20 px outer page corners. Only semantic status pills use 999 px and only circles
+one radius scale: 14 px cards, 10 px controls, 8–10 px rows, 18 px dialogs, and
+24 px outer page corners. Only semantic status pills use 999 px and only circles
 use 50%. The former global 40 px / pill rounding pass and the mixed
 6/7/9/12/18 px values have been removed.
 
-The dark palette uses `#0a0d11` page, `#0e1217` sidebar, `#12171d` cards,
-`#222a33` 1 px borders, `#e8edf2` text, and `#8d98a5` muted text. The single
-teal highlight (`#7dd3c7`) is reserved for active, focus, and semantic status
-states. Primary actions use a high-contrast neutral fill, and project colors are
-theme-aware so light-mode icons keep sufficient contrast. The light presentation
-uses the same structure, spacing, and type scale. Surfaces are flat: no
-gradients, glass, blur, glow, or translucent panels.
+The dark palette uses a warm `#121110` page, `#181614` sidebar, `#1e1c19`
+cards, `#302b25` 1 px borders, `#f2eee7` text, and `#a69e92` muted text. The
+muted sage highlight (`#8fb8ad`) is reserved for selection, focus, and semantic
+status states. Primary actions are neutral bordered cards; creation and AI send
+actions use terracotta. Project colors are theme-aware so light-mode icons keep
+sufficient contrast. The light presentation uses the same warm structure,
+spacing, and heavier type scale. Surfaces are flat: no gradients, glass, blur,
+glow, or translucent panels.
 
 A browser-sidebar overlap bug was reproduced at 980 px with the Zen sidebar
 expanded: the tabbox stayed full-width under the sidebar, so the dashboard’s
@@ -176,7 +192,7 @@ The AI panel and local harness were exercised in the built preview:
   persisted across close/reopen.
 - The docked sidebar starts below the browser top bar. The window controls span
   above it, the AI header uses a 22 px top inset to clear them, and the webpage
-  view and dashboard use a 20 px outer radius.
+  view and dashboard use a 24 px outer radius.
 - Tablet widths kept the sidebar docked at 300–340 px and reflowed the dashboard
   to its narrow layout. Narrow windows switched to a full-screen AI surface with
   safe-area padding.

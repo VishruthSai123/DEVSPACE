@@ -98,10 +98,15 @@ source code from either project is vendored. See the licensing notes below.
   total height and 22 px inset. The AI panel is a flush 360 px pane with a
   1 px divider and no internal gutter. Opening and closing animate width and
   opacity over 160 ms.
+- The docked panel is height-constrained by the browser content area. The
+  transcript owns the scroll, the composer stays pinned at the bottom, and a
+  long agent run cannot grow the tab or push the composer off-screen.
 - On desktop, drag the splitter to resize the sidebar between 320 and 560 px.
-  The splitter is keyboard-resizable with Left/Right and Home/End. The chosen
-  width is persisted. Tablet widths use a fixed 300–340 px pane, and narrow
-  windows switch to a full-screen AI surface with safe-area handling.
+  Pointer movement is coalesced into one animation frame, transitions are
+  disabled while dragging, and the final width is applied from the pointer
+  position and persisted. The splitter is keyboard-resizable with Left/Right
+  and Home/End. Tablet widths use a fixed 300–340 px pane, and narrow windows
+  switch to a full-screen AI surface with safe-area handling.
 - Choose an engine and optionally a model in the composer. The model field
   accepts aliases (`sonnet`, `haiku`), provider model IDs, or an ACP model ID;
   leave it on `Auto` to use the provider default.
@@ -463,7 +468,7 @@ Automated checks:
 - `npm run typecheck`
 - `npm run test:devspace` (21/21)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 90/90 passed, including the native AI sidebar, 160 ms
+- Browser mochitest 93/93 passed, including the native AI sidebar, 160 ms
   transition, header alignment, overlay tokens, content-resize checks, and the
   AI empty/active transcript state
 

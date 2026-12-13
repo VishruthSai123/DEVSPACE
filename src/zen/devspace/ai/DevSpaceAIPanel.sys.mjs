@@ -532,12 +532,15 @@ export class DevSpaceAIPanel {
     if (!this.#root) {
       return;
     }
+    const wasOpen = !this.#root.hidden;
     this.#root.hidden = false;
     this.#callbacks.onOpen?.();
     if (this.#state.busy) {
       this.#ensureTimer();
     }
-    this.focusComposer();
+    if (wasOpen) {
+      this.focusComposer();
+    }
   }
 
   close() {

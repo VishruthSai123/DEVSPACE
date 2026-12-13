@@ -22,51 +22,52 @@ project switcher, dialogs, lists, AI sidebar, and action buttons.
 
 | Purpose | Token |
 | --- | --- |
-| Page background | `--devspace-bg` (`#0a0d11` dark, `#f7f8fa` light) |
-| Sidebar / fields | `--devspace-sidebar` (`#0e1217` dark, `#f1f3f6` light) |
+| Page background | `--devspace-bg` (`#121110` dark, `#f5f3ef` light) |
+| Sidebar / fields | `--devspace-sidebar` (`#181614` dark, `#efece5` light) |
 | Card surface / hover | `--devspace-card`, `--devspace-card-hover` |
 | Border / strong border | `--devspace-border`, `--devspace-border-strong` |
 | Accent / accent ink | `--devspace-accent`, `--devspace-accent-ink` |
-| Active/focus highlight | `--devspace-highlight` (`#7dd3c7`) |
-| Creation CTA | `--devspace-create`, `--devspace-create-hover`, `--devspace-create-ink` |
+| Selection / focus highlight | `--devspace-highlight` (`#8fb8ad` dark, `#6f9a8f` light) |
+| Creation / AI action | `--devspace-create`, `--devspace-create-hover`, `--devspace-create-ink` |
 | Typography | Inter, Segoe UI Variable Text, Segoe UI, system-ui |
-| Type scale | 10.5 / 11.5 / 12.5 / 13 / 15 / 18 / 24 px; weights 400/500/600 |
+| Type scale | 11 / 12 / 13.5 / 14 / 16 / 20 / 26 px; weights 450/550/600 |
 | Spacing | 4 / 8 / 12 / 16 / 24 / 32 px (`--devspace-space-1` … `--devspace-space-6`) |
-| Radii | 4 / 6 / 8 / 10 / 14 / 20 px (`--devspace-radius-xs` … `--devspace-radius-page`); 999 px only for semantic status pills, 50% only for circles |
+| Radii | 6 / 8 / 10 / 14 / 18 / 24 px (`--devspace-radius-xs` … `--devspace-radius-page`); 999 px only for semantic status pills and composer controls, 50% only for circles |
 | Sidebar width | 72 px compact Space rail (`--devspace-sidebar-width`) |
 | Top bar height | 64 px content + 22 px titlebar inset = 86 px (`--devspace-topbar-height`, `--devspace-titlebar-inset`) |
 | Center width | 960 px max, auto margins (`--devspace-content-max`) |
 | Recent column | 280 px on wide screens |
-| Shadow | one `--devspace-shadow-popover` for menus, dialogs, and toasts |
+| Shadow | `--devspace-shadow-card` for surfaces and `--devspace-shadow-popover` for menus, dialogs, and toasts |
 | Motion | 120 ms popovers/dialogs, 160 ms AI sidebar, one functional spinner |
-| Muted text | `--devspace-muted` (`#8d98a5` dark, `#66717d` light) |
+| Muted text | `--devspace-muted` (`#a69e92` dark, `#706a60` light) |
 
 One token block defines the `--devspace-*` aliases with `light-dark()` for the
-dashboard, overlays, and the AI sidebar. The dark side uses `#0a0d11` page,
-`#0e1217` sidebar, `#12171d` cards, `#222a33` borders, `#e8edf2` text, and
-`#8d98a5` muted text. The light side uses the equivalent neutral scale. Primary
-actions use the reference's high-contrast neutral fill (dark ink on light, light
-ink on dark). The single cool teal highlight (`#7dd3c7`) is reserved for active,
-focus, and semantic status states; primary actions stay neutral. Surfaces are
-flat: no gradients, glass, blur, glow, or translucent panels.
+dashboard, overlays, and the AI sidebar. The dark side uses a warm charcoal
+`#121110` page, `#181614` sidebar, `#1e1c19` cards, `#302b25` borders,
+`#f2eee7` text, and `#a69e92` muted text. The light side is a warm ivory
+`#f5f3ef` page, `#efece5` sidebar, `#fcfbf8` cards, `#e5e0d6` borders,
+`#211e19` text, and `#706a60` muted text. Selection and focus use a muted sage,
+not a neon cyan. Creation and AI send actions use terracotta; general primary
+buttons are neutral bordered cards. Surfaces use soft card shadows and flat
+fills: no gradients, glass, blur, glow, or translucent panels.
 
 ## Component mapping
 
 | DEVSPACE surface | Zen pattern |
 | --- | --- |
 | Dashboard top bar | 86 px total: 22 px titlebar inset + 64 px row with `Space / Overview`, omnibox, AI action, primary action |
-| Project sidebar | 72 px compact rail: 44 px Space tiles with initials, active 1 px teal border, add tile, Local lock |
-| Project header | 36 px project glyph beside a 24 px title; badges beneath; actions align right |
+| Project sidebar | 72 px compact rail: 44 px Space tiles with initials, active 1 px sage border, add tile, Local lock |
+| Project header | 36 px project glyph beside a 26 px title; badges beneath; actions align right |
 | Content area | 24 px padding, 960 px max width, auto margins; flexible resources column + 280 px recent panel on wide screens |
-| Resources empty | single solid 14 px card with globe tile, copy, and GitHub / Vercel / localhost / Custom URL actions |
-| Resource cards | flat 10 px card, 28 px neutral category tile, URL and identity rows, Open button |
+| Resources empty | single solid 18 px card with globe tile, copy, and GitHub / Vercel / localhost / Custom URL actions |
+| Resource cards | flat 14 px card, 28 px neutral category tile, URL and identity rows, Open button |
 | Resource menu | pin and overflow actions in the card header; overflow opens an action dialog |
-| Tool grid | 2×2 bordered cards on wide screens, one column at 760 px |
-| Buttons | 8 px controls at 32 px height; primary actions use the high-contrast neutral fill |
-| Icon buttons | 26–30 px controls, 6–8 px radius, contrast hover, 14–16 px icon |
-| AI sidebar | native flex sibling, 360 px default (320–560 px draggable), 300–340 px tablet, full-screen narrow; flush 1 px divider; 160 ms width/opacity transition |
-| Project switcher | 300 px anchored popup, 14 px panel radius, 8 px rows, native select |
-| Dialogs | 14 px card surface; 520 px standard, 680 px wide; 8 px fields/buttons; hairline header/footer |
+| Tool grid | 2×2 14 px bordered cards with a soft card shadow on wide screens, one column at 760 px |
+| Buttons | 10 px controls at 32–34 px height; general primary actions are neutral bordered cards, creation and AI send use terracotta |
+| Icon buttons | 26–30 px controls, 8–10 px radius, contrast hover, 14–16 px icon |
+| AI sidebar | native flex sibling, 360 px default (320–560 px draggable), 300–340 px tablet, full-screen narrow; flush 1 px divider; fixed content height with an internal transcript scroller and a pinned composer; 160 ms width/opacity transition |
+| Project switcher | 300 px anchored popup, 18 px panel radius, 10 px rows, native select |
+| Dialogs | 18 px card surface; 520 px standard, 680 px wide; 10 px fields/buttons; soft header/footer hairline |
 | Lists | 1 px rows with hover tint |
 | Toasts | flat card with the shared popover shadow |
 
@@ -89,8 +90,9 @@ presentation.
 
 ## Implementation
 
-- `src/zen/devspace/devspace.css` contains the legacy rules followed by the
-  compact refinement layer. The final layer is the authoritative visual system.
+- `src/zen/devspace/devspace.css` defines the authoritative token block first.
+  Component rules consume those tokens; there is no second palette or radius
+  theme layered on top of the dashboard.
 - `src/zen/devspace/DevSpaceWindow.sys.mjs` uses `DOMParser` for static chrome
   fragments, `zenIcon()` for action icons, and `projectDisplayGlyph()` for
   initials. The resource overflow button reuses the existing action dialog and
@@ -99,6 +101,12 @@ presentation.
   `#devspace-ai-box` at runtime and appends them to the top-level `#browser`
   flex row. The panel is mounted in `#devspace-ai-host`, so it participates in
   the native layout instead of floating over the page.
+- The AI box uses one width variable. Pointer resizing is coalesced into one
+  animation frame, transitions are disabled while dragging, and the width is
+  clamped to 320–560 px. Open and close animations only run on state changes.
+- When docked, the AI box is height-constrained by
+  `#zen-tabbox-wrapper.devspace-ai-open`; the transcript owns the scroll and the
+  composer stays pinned at the bottom, so a long task cannot grow the tab.
 - Dashboard and overlay markup are XHTML-safe and keep their expected ids for
   tests and toolbar integration.
 - Layout containers use `box-sizing: border-box`, so the 72 px rail, 86 px
@@ -142,13 +150,13 @@ presentation.
 - The radius scale was inspected on the dashboard, resource/tool rows, project
   rows, buttons, fields, badges, project switcher, edit dialog, settings dialog,
   and confirmation surfaces. The former global 40 px / pill rounding pass is
-  gone, and every remaining radius is on the 4/6/8/10/14/20 px scale or is a
+  gone, and every remaining radius is on the 6/8/10/14/18/24 px scale or is a
   semantic 999 px status pill / 50% circle.
 - The resource overflow menu was opened in the built browser and exposes Open
   with another identity, Move up, Move down, Edit, and Remove.
 - Project dialog, project switcher, tab manager, identity manager, resource
   cards, and tool cards were inspected after the revamp.
-- `zen/tests/devspace` is green: 90/90 passed (91 checks).
+- `zen/tests/devspace` is green: 93/93 passed (95 checks).
 - Screenshots: `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
   `devspace-dashboard-light.png` (light 1440),
   `devspace-dashboard-tablet.png` (985), `devspace-dashboard-mobile.png` (500),
@@ -172,15 +180,15 @@ high-contrast/forced-colors pass, and keyboard-only acceptance of every dialog.
   15 px section heading, 13 px body, 12.5 px compact body, 11.5 px meta, and
   10.5 px captions. Weights are limited to 400/500/600, copy is sentence case,
   and tracking is neutral.
-- Surfaces use one radius scale: 4 / 6 / 8 / 10 / 14 / 20 px. Cards use 10 px,
-  controls 8 px, rows 8–10 px, dialogs 14 px, and the page and AI panel use
-  20 px. Only semantic status pills use 999 px; circles use 50%. The former
-  global 40 px / pill rounding pass and the mixed 6/7/9/12/18 px values have
-  been removed.
-- The dark palette uses `#0a0d11` background, `#0e1217` sidebar, `#12171d`
-  cards, `#222a33` borders, `#e8edf2` text, `#8d98a5` muted text, and one cool
-  teal highlight (`#7dd3c7`) for active and focus states. Primary actions stay
-  neutral and high-contrast.
+- Surfaces use one radius scale: 6 / 8 / 10 / 14 / 18 / 24 px. Cards use 14 px,
+  14 px cards, 10 px controls, 8–10 px rows, 18 px dialogs, and a 24 px page.
+  Only semantic status pills use 999 px; circles use 50%. The former global
+  40 px / pill rounding pass and the mixed 6/7/9/12/18 px values have been
+  removed.
+- The dark palette uses a warm `#121110` background, `#181614` sidebar,
+  `#1e1c19` cards, `#302b25` borders, `#f2eee7` text, `#a69e92` muted text, and
+  a muted sage (`#8fb8ad`) selection highlight. Primary actions are neutral
+  bordered cards; creation and AI send actions use terracotta.
 - Project colors are theme-aware: darker slate/teal/amber/blue/purple/rose/
   green/orange values in light mode and the original pastels in dark mode.
 - The top bar omnibox filters resources as you type and opens a normalized

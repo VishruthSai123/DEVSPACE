@@ -69,8 +69,8 @@ Updated: 2026-12-13
       glyph beside a 24 px title, metadata under the title, right-aligned
       actions, flexible resource column + 280 px recent panel.
 - [x] One scale: 10.5/11.5/12.5/13/15/18/24 px type, 4/8/12/16/24/32 px
-      spacing, 4/6/8/10/14/20 px radii, 10 px cards, 8 px controls, 8–10 px
-      rows, 14 px dialogs, 20 px outer page corners, 2×2 tool cards, and a
+      spacing, 6/8/10/14/18/24 px radii, 14 px cards, 10 px controls, 8-10 px
+      rows, 18 px dialogs, 24 px outer page corners, 2x2 tool cards, and a
       flush 1 px AI divider.
 - [x] Rebuilt the first-resource state as one solid card with real GitHub,
       Vercel, localhost, and Custom URL quick-connect actions; the header Add
@@ -93,10 +93,10 @@ Updated: 2026-12-13
       flush with a 1 px divider, has no internal gutter, and shares the 86 px
       header inset with the dashboard. The welcome block is vertically centered
       and quick starts are bordered cards.
-- [x] Compact dark palette (`#0a0d11`, `#0e1217`, `#12171d`, `#222a33`) with
-      `#e8edf2` text, `#8d98a5` muted text, one `#7dd3c7` highlight, theme-aware
-      project colors, high-contrast neutral primary actions, and an adaptive
-      light presentation.
+- [x] Warm neutral palette (`#121110`, `#181614`, `#1e1c19`, `#302b25`) with
+      `#f2eee7` text, `#a69e92` muted text, a muted sage `#8fb8ad` selection
+      highlight, theme-aware project colors, neutral bordered primary actions,
+      terracotta creation/send actions, and an adaptive ivory light theme.
 - [x] Resource card pin and overflow-menu actions; 1280/1100/760/560/380 px
       responsive behavior verified at 985 px and 500 px window widths. The Space
       rail stays compact at 72 px and hides at 560 px; the breadcrumb opens the
@@ -200,7 +200,7 @@ Updated: 2026-12-13
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 90/90 passed (91 checks, headless), including the reference layout, omnibox, quick-connect, AI empty/active state, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
+| Browser mochitests | Passed: `zen/tests/devspace` 93/93 passed (95 checks, headless), including the reference layout, omnibox, quick-connect, AI empty/active state, AI docked split geometry, long-chat transcript scrolling, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -251,7 +251,7 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   `devspace-settings-data.png` and `devspace-compatibility.png`.
 - Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
 - Final verification: lint 0, unit 21/21, typecheck passed, browser mochitest
-  90/90 passed (91 checks). Evidence: `devspace-dashboard.png`,
+  93/93 passed (95 checks). Evidence: `devspace-dashboard.png`,
   `devspace-dashboard-light.png`, `devspace-dashboard-tablet.png`,
   `devspace-dashboard-mobile.png`, `devspace-ai-empty.png`,
   `devspace-ai-light.png`, `devspace-ai-tablet.png`, `devspace-ai-mobile.png`,

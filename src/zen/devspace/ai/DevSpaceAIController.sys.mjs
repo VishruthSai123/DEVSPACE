@@ -36,6 +36,8 @@ export class DevSpaceAIController {
   #layoutSettledAt = 0;
   #previousFocus = null;
   #resizeState = null;
+  #resizeFrame = 0;
+  #focusTimer = 0;
   #splitterAbort = null;
   #history = [];
   #eventHandlers = {
@@ -61,8 +63,8 @@ export class DevSpaceAIController {
       if (!this.#busy) {
         return;
       }
+      this.open();
       this.#panel?.addApproval(event);
-      this.#panel?.open();
       this.#panel?.setStatus("waiting", "Waiting for approval");
     },
     approval_resolved: event => {
@@ -196,6 +198,14 @@ export class DevSpaceAIController {
       this.#window.clearTimeout(this.#transitionTimer);
       this.#transitionTimer = 0;
     }
+    if (this.#focusTimer) {
+      this.#window.clearTimeout(this.#focusTimer);
+      this.#focusTimer = 0;
+    }
+    if (this.#resizeFrame) {
+      this.#window.cancelAnimationFrame(this.#resizeFrame);
+      this.#resizeFrame = 0;
+    }
     this.#widthObserver?.disconnect();
     this.#widthObserver = null;
     this.#splitterAbort?.abort();
@@ -224,16 +234,18 @@ export class DevSpaceAIController {
     this.#open = true;
     this.#host?.onAIStateChange?.(true);
     this.#layoutSettledAt = Date.now() + 250;
+    this.#panel.open();
+    this.#syncSidebarMode();
     this.#beginTransition();
     if (this.#widthSaveTimer) {
       this.#window.clearTimeout(this.#widthSaveTimer);
       this.#widthSaveTimer = 0;
     }
+    this.#box?.getBoundingClientRect();
     this.#window.requestAnimationFrame(() => {
       this.#box?.classList.remove("is-collapsed");
     });
-    this.#syncSidebarMode();
-    this.#panel.open();
+    this.#scheduleComposerFocus();
     this.refreshContext();
   }
 
@@ -244,6 +256,10 @@ export class DevSpaceAIController {
     this.#open = false;
     this.#host?.onAIStateChange?.(false);
     this.#layoutSettledAt = Date.now() + 250;
+    if (this.#focusTimer) {
+      this.#window.clearTimeout(this.#focusTimer);
+      this.#focusTimer = 0;
+    }
     this.#beginTransition();
     if (this.#widthSaveTimer) {
       this.#window.clearTimeout(this.#widthSaveTimer);
@@ -256,6 +272,9 @@ export class DevSpaceAIController {
     if (this.#splitter) {
       this.#splitter.collapsed = true;
     }
+    this.#window.document
+      .getElementById("zen-tabbox-wrapper")
+      ?.classList.remove("devspace-ai-open");
     this.#window.document
       .getElementById("tabbrowser-tabbox")
       ?.removeAttribute("devspace-ai-open");
@@ -507,6 +526,14 @@ export class DevSpaceAIController {
     return wrapper?.getBoundingClientRect().width || this.#window.innerWidth;
   }
 
+  #clampPanelWidth(width) {
+    const maxWidth = Math.max(
+      320,
+      Math.min(560, this.#availableContentWidth() - 320)
+    );
+    return Math.max(320, Math.min(maxWidth, Number(width) || 360));
+  }
+
   #bindSplitter() {
     this.#splitterAbort?.abort();
     this.#splitterAbort = new this.#window.AbortController();
@@ -523,9 +550,15 @@ export class DevSpaceAIController {
         }
         event.preventDefault();
         this.#resizeState = {
+          pointerId: event.pointerId,
           startX: event.clientX,
           startWidth: this.#box.getBoundingClientRect().width,
+          lastX: event.clientX,
         };
+        try {
+          this.#splitter.setPointerCapture?.(event.pointerId);
+        } catch {}
+        this.#box.classList.add("is-resizing");
         this.#splitter.setAttribute("devspace-ai-resizing", "true");
       },
       { signal }
@@ -536,23 +569,24 @@ export class DevSpaceAIController {
         if (!this.#resizeState) {
           return;
         }
-        const maxWidth = Math.max(
-          320,
-          Math.min(560, this.#availableContentWidth() - 320)
-        );
-        const width = Math.max(
-          320,
-          Math.min(
-            maxWidth,
-            this.#resizeState.startWidth +
-              this.#resizeState.startX -
-              event.clientX
-          )
-        );
-        this.#box.style.setProperty(
-          "--devspace-ai-width",
-          `${Math.round(width)}px`
-        );
+        this.#resizeState.lastX = event.clientX;
+        if (this.#resizeFrame) {
+          return;
+        }
+        this.#resizeFrame = this.#window.requestAnimationFrame(() => {
+          this.#resizeFrame = 0;
+          const state = this.#resizeState;
+          if (!state || !this.#box) {
+            return;
+          }
+          const width = this.#clampPanelWidth(
+            state.startWidth + state.startX - state.lastX
+          );
+          this.#box.style.setProperty(
+            "--devspace-ai-width",
+            `${Math.round(width)}px`
+          );
+        });
       },
       { signal }
     );
@@ -560,9 +594,21 @@ export class DevSpaceAIController {
       if (!this.#resizeState) {
         return;
       }
-      const width = Math.round(this.#box.getBoundingClientRect().width);
+      const { pointerId, startWidth, startX, lastX } = this.#resizeState;
+      if (this.#resizeFrame) {
+        this.#window.cancelAnimationFrame(this.#resizeFrame);
+        this.#resizeFrame = 0;
+      }
+      const width = Math.round(
+        this.#clampPanelWidth(startWidth + startX - lastX)
+      );
+      this.#box.style.setProperty("--devspace-ai-width", `${width}px`);
       this.#resizeState = null;
+      this.#box?.classList.remove("is-resizing");
       this.#splitter.removeAttribute("devspace-ai-resizing");
+      try {
+        this.#splitter.releasePointerCapture?.(pointerId);
+      } catch {}
       this.#setWidth(width);
     };
     this.#window.addEventListener("pointerup", endResize, { signal });
@@ -592,11 +638,24 @@ export class DevSpaceAIController {
           return;
         }
         event.preventDefault();
+        this.#beginTransition();
         this.#box.style.setProperty("--devspace-ai-width", `${next}px`);
         this.#setWidth(next);
       },
       { signal }
     );
+  }
+
+  #scheduleComposerFocus() {
+    if (this.#focusTimer) {
+      this.#window.clearTimeout(this.#focusTimer);
+    }
+    this.#focusTimer = this.#window.setTimeout(() => {
+      this.#focusTimer = 0;
+      if (this.#open) {
+        this.#panel?.focusComposer();
+      }
+    }, 180);
   }
 
   #beginTransition() {
@@ -614,7 +673,7 @@ export class DevSpaceAIController {
   }
 
   #setWidth(width) {
-    const next = Math.max(320, Math.min(560, Number(width) || 360));
+    const next = this.#clampPanelWidth(width);
     if (next === this.#settings.panelWidth) {
       return;
     }
@@ -628,10 +687,8 @@ export class DevSpaceAIController {
       return;
     }
     if (!fullscreen && this.#window.innerWidth > 1100) {
-      this.#box.style.setProperty(
-        "--devspace-ai-width",
-        `${this.#settings.panelWidth}px`
-      );
+      const width = this.#clampPanelWidth(this.#settings.panelWidth);
+      this.#box.style.setProperty("--devspace-ai-width", `${width}px`);
     } else {
       this.#box.style.removeProperty("--devspace-ai-width");
     }
@@ -667,6 +724,7 @@ export class DevSpaceAIController {
     this.#applyWidth(fullscreen);
     const browser = doc.getElementById("browser");
     const wrapper = doc.getElementById("zen-tabbox-wrapper");
+    wrapper?.classList.toggle("devspace-ai-open", this.#open && !fullscreen);
     if (fullscreen) {
       if (browser && this.#box.parentElement !== browser) {
         browser.append(this.#box);
