@@ -105,9 +105,9 @@ source code from either project is vendored. See the licensing notes below.
   accepts aliases (`sonnet`, `haiku`), provider model IDs, or an ACP model ID;
   leave it on `Auto model` to use the provider default.
 - Ask a question or describe a task. The composer keeps provider, model, and
-  approval mode in compact dropdowns; at panel widths below 360 px the provider
-  and model controls collapse so the approval mode and send action stay
-  unclipped. Secondary views live in the header menu.
+  approval mode in compact dropdowns; below 380 px the controls tighten and
+  hide the provider dot so all three remain available without clipping.
+  Secondary views live in the header menu.
 - The agent sees only the current tab unless it switches tabs with approval.
 - Read-only actions run automatically. Navigation, clicks, typing, tab changes,
   resource opens, uploads, downloads, and snapshots follow the selected approval

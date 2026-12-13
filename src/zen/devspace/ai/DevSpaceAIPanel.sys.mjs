@@ -1215,10 +1215,7 @@ export class DevSpaceAIPanel {
     if (!this.#state.health) {
       select.replaceChildren(
         createElement(this.#document, "option", {
-          text:
-            this.#state.harness === "starting"
-              ? "Starting harness…"
-              : "Checking engines…",
+          text: this.#state.harness === "starting" ? "Starting…" : "Checking…",
           attributes: { value: "" },
         })
       );

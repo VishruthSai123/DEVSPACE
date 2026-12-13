@@ -6217,7 +6217,7 @@
   }
 }
 
-@container devspace-ai (max-width: 360px) {
+@container devspace-ai (max-width: 380px) {
   .devspace-ai-status-pill {
     width: 26px;
     padding: 0;
@@ -6228,17 +6228,38 @@
     display: none;
   }
 
-  .devspace-ai-control-engine,
-  .devspace-ai-control-model {
+  .devspace-ai-provider-dot {
     display: none;
   }
 
+  .devspace-ai-control-engine {
+    flex: 1 1 90px;
+    max-width: 132px;
+    padding-inline: 4px;
+  }
+
+  .devspace-ai-control-engine select {
+    width: 100%;
+    max-width: none;
+  }
+
+  .devspace-ai-control-model {
+    flex: 1 1 70px;
+    max-width: 96px;
+  }
+
+  .devspace-ai-control-model input {
+    width: 100%;
+  }
+
   .devspace-ai-control-mode {
-    max-width: 72px;
+    flex: 0 0 auto;
+    max-width: 48px;
+    padding-inline: 4px;
   }
 
   .devspace-ai-control-mode select {
-    max-width: 44px;
+    max-width: 40px;
   }
 }
 
