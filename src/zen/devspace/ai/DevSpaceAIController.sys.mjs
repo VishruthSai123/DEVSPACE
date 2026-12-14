@@ -8,6 +8,18 @@ import { DevSpaceAIPanel } from "resource:///modules/zen/devspace/ai/DevSpaceAIP
 
 const SETTINGS_FILE = "settings.json";
 
+function normalizeOrigin(value) {
+  try {
+    const url = new URL(String(value || "").trim());
+    if (url.protocol === "http:" || url.protocol === "https:") {
+      return url.origin;
+    }
+  } catch {
+    // Not a URL.
+  }
+  return "";
+}
+
 export class DevSpaceAIController {
   #window;
   #host;
@@ -18,7 +30,7 @@ export class DevSpaceAIController {
     engine: "claude-code",
     approvalMode: "ask",
     panelWidth: 360,
-    allowedDomains: [],
+    sitePolicies: [],
     models: {},
   };
   #context = null;
@@ -70,7 +82,7 @@ export class DevSpaceAIController {
     approval_resolved: event => {
       this.#panel?.resolveApproval(event.id);
       if (event.decision === "allow_domain" && event.domain) {
-        this.addAllowedDomain(event.domain).catch(() => {});
+        this.addSitePolicy(event.domain, "allow", "persistent").catch(() => {});
       }
     },
     plan: event => this.#panel?.setPlan(event.entries ?? []),
@@ -94,6 +106,7 @@ export class DevSpaceAIController {
     task_finished: () => {
       this.#activeTaskId = null;
       this.#busy = false;
+      this.#clearAgentHighlight();
       this.#bridge?.setTaskTab(null);
       this.#panel?.finishAssistantStream();
       this.#panel?.setBusy(false);
@@ -118,6 +131,14 @@ export class DevSpaceAIController {
 
   get dataDir() {
     return PathUtils.join(PathUtils.profileDir, "devspace", "ai");
+  }
+
+  get sitePolicies() {
+    return this.#settings.sitePolicies.map(policy => ({ ...policy }));
+  }
+
+  #clearAgentHighlight() {
+    this.#bridge?.clearHighlight?.().catch(() => {});
   }
 
   async init() {
@@ -146,6 +167,7 @@ export class DevSpaceAIController {
       onRequestClose: () => this.close(),
       onSend: prompt => this.startTask(prompt),
       onStop: () => this.stopTask(),
+      onTakeOver: () => this.takeOver(),
       onNewTask: () => this.#newTask(),
       onApproval: (id, decision) => this.approve(id, decision),
       onRefreshContext: () => this.refreshContext(),
@@ -153,6 +175,9 @@ export class DevSpaceAIController {
       onEngineChange: engine => this.#setEngine(engine),
       onModeChange: mode => this.#setMode(mode),
       onOpenDataFolder: () => this.#openDataFolder(),
+      onAddSitePolicy: (origin, decision, scope) =>
+        this.addSitePolicy(origin, decision, scope),
+      onRemoveSitePolicy: origin => this.removeSitePolicy(origin),
       onAddDomain: domain => this.addAllowedDomain(domain),
       onRemoveDomain: domain => this.removeAllowedDomain(domain),
       onRefreshAudit: () => this.refreshAudit(),
@@ -167,7 +192,7 @@ export class DevSpaceAIController {
     this.#panel.setMode(this.#settings.approvalMode);
     this.#panel.setEngine(this.#settings.engine);
     this.#panel.setModel(this.#settings.models[this.#settings.engine] || "");
-    this.#panel.setAllowedDomains(this.#settings.allowedDomains);
+    this.#panel.setSitePolicies(this.#settings.sitePolicies);
     this.#panel.setHarness("stopped");
     this.#panel.setContext(this.#host.getAIContext?.() ?? null);
     this.#applyWidth();
@@ -403,7 +428,7 @@ export class DevSpaceAIController {
           targetTitle: context.tabTitle,
           projectName: context.projectName,
           projectId: context.projectId,
-          allowedDomains: this.#settings.allowedDomains,
+          sitePolicies: this.sitePolicies,
           model: this.#panel?.model || "",
         },
       });
@@ -425,10 +450,36 @@ export class DevSpaceAIController {
       // The harness may have already stopped.
     }
     this.#busy = false;
+    this.#clearAgentHighlight();
     this.#bridge?.setTaskTab(null);
     this.#panel?.setBusy(false);
     this.#panel?.setStatus("idle", "Stopped");
     this.#panel?.setHarness("running");
+  }
+
+  async takeOver() {
+    if (this.#harness?.running) {
+      try {
+        await this.#harness.request("/stop", { method: "POST" });
+      } catch {
+        // The harness may have already stopped.
+      }
+    }
+    this.#busy = false;
+    this.#clearAgentHighlight();
+    this.#bridge?.setTaskTab(null);
+    this.#panel?.finishAssistantStream();
+    this.#panel?.setBusy(false);
+    this.#panel?.setStatus("idle", "You have control");
+    this.#panel?.addMessage({
+      role: "assistant",
+      text: "You have control. The agent stopped and the page is ready for you to use. Start a new task whenever you want.",
+    });
+    this.#window.gBrowser?.selectedBrowser?.focus();
+    this.#window.focus?.();
+    if (this.#box?.classList.contains("is-fullscreen")) {
+      this.close();
+    }
   }
 
   async approve(id, decision) {
@@ -451,6 +502,7 @@ export class DevSpaceAIController {
     if (this.#busy) {
       await this.stopTask();
     }
+    this.#clearAgentHighlight();
     this.#bridge?.setTaskTab(null);
     this.#busy = false;
     this.#panel?.setBusy(false);
@@ -459,6 +511,7 @@ export class DevSpaceAIController {
 
   async #onHarnessExit(stderr) {
     this.#busy = false;
+    this.#clearAgentHighlight();
     this.#bridge?.setTaskTab(null);
     this.#panel?.setBusy(false);
     this.#panel?.setHarness("stopped");
@@ -796,49 +849,54 @@ export class DevSpaceAIController {
     this.#window.gBrowser?.selectedBrowser?.focus();
   }
 
-  async addAllowedDomain(value) {
-    let origin = "";
-    try {
-      const url = new URL(String(value || "").trim());
-      if (url.protocol === "http:" || url.protocol === "https:") {
-        origin = url.origin;
-      }
-    } catch {
-      return false;
-    }
+  async addSitePolicy(value, decision = "allow", scope = "persistent") {
+    const origin = normalizeOrigin(value);
     if (!origin) {
       return false;
     }
-    if (!this.#settings.allowedDomains.includes(origin)) {
-      this.#settings.allowedDomains.push(origin);
-    }
-    this.#panel?.setAllowedDomains(this.#settings.allowedDomains);
+    const nextDecision = decision === "deny" ? "deny" : "allow";
+    const nextScope = scope === "session" ? "session" : "persistent";
+    this.#settings.sitePolicies = this.#settings.sitePolicies.filter(
+      policy => policy.origin !== origin
+    );
+    this.#settings.sitePolicies.push({
+      origin,
+      decision: nextDecision,
+      scope: nextScope,
+    });
+    this.#panel?.setSitePolicies(this.sitePolicies);
     await this.#saveSettings();
-    if (this.#harness?.running) {
-      await this.#harness
-        .request("/policy", {
-          method: "POST",
-          body: { allowedDomains: this.#settings.allowedDomains },
-        })
-        .catch(() => {});
-    }
+    await this.#syncPolicy();
     return true;
   }
 
-  async removeAllowedDomain(domain) {
-    this.#settings.allowedDomains = this.#settings.allowedDomains.filter(
-      item => item !== domain
+  async removeSitePolicy(origin) {
+    this.#settings.sitePolicies = this.#settings.sitePolicies.filter(
+      policy => policy.origin !== origin
     );
-    this.#panel?.setAllowedDomains(this.#settings.allowedDomains);
+    this.#panel?.setSitePolicies(this.sitePolicies);
     await this.#saveSettings();
-    if (this.#harness?.running) {
-      await this.#harness
-        .request("/policy", {
-          method: "POST",
-          body: { allowedDomains: this.#settings.allowedDomains },
-        })
-        .catch(() => {});
+    await this.#syncPolicy();
+  }
+
+  async #syncPolicy() {
+    if (!this.#harness?.running) {
+      return;
     }
+    await this.#harness
+      .request("/policy", {
+        method: "POST",
+        body: { sitePolicies: this.sitePolicies },
+      })
+      .catch(() => {});
+  }
+
+  async addAllowedDomain(value) {
+    return this.addSitePolicy(value, "allow", "persistent");
+  }
+
+  async removeAllowedDomain(domain) {
+    await this.removeSitePolicy(domain);
   }
 
   async refreshAudit() {
@@ -955,6 +1013,42 @@ export class DevSpaceAIController {
       if (await IOUtils.exists(path)) {
         const raw = await IOUtils.readJSON(path);
         if (raw && typeof raw === "object") {
+          const storedPolicies = [];
+          const upsertPolicy = (value, decision, scope) => {
+            const origin = normalizeOrigin(value);
+            if (!origin) {
+              return;
+            }
+            const entry = {
+              origin,
+              decision: decision === "deny" ? "deny" : "allow",
+              scope: scope === "session" ? "session" : "persistent",
+            };
+            const index = storedPolicies.findIndex(
+              policy => policy.origin === origin
+            );
+            if (index >= 0) {
+              storedPolicies[index] = entry;
+            } else {
+              storedPolicies.push(entry);
+            }
+          };
+          if (Array.isArray(raw.sitePolicies)) {
+            for (const item of raw.sitePolicies) {
+              if (!item || typeof item !== "object") {
+                continue;
+              }
+              if (item.scope === "session") {
+                continue;
+              }
+              upsertPolicy(item.origin, item.decision, "persistent");
+            }
+          }
+          if (!storedPolicies.length && Array.isArray(raw.allowedDomains)) {
+            for (const domain of raw.allowedDomains) {
+              upsertPolicy(domain, "allow", "persistent");
+            }
+          }
           this.#settings = {
             engine: typeof raw.engine === "string" ? raw.engine : "claude-code",
             approvalMode: ["ask", "auto", "readonly"].includes(raw.approvalMode)
@@ -964,11 +1058,7 @@ export class DevSpaceAIController {
               320,
               Math.min(560, Number(raw.panelWidth) || 360)
             ),
-            allowedDomains: Array.isArray(raw.allowedDomains)
-              ? raw.allowedDomains.filter(
-                  domain => typeof domain === "string" && domain.trim()
-                )
-              : [],
+            sitePolicies: storedPolicies,
             models:
               raw.models &&
               typeof raw.models === "object" &&
@@ -995,7 +1085,20 @@ export class DevSpaceAIController {
         ignoreExisting: true,
       });
       const path = PathUtils.join(this.dataDir, SETTINGS_FILE);
-      await IOUtils.writeUTF8(path, JSON.stringify(this.#settings, null, 2), {
+      const persistent = this.#settings.sitePolicies.filter(
+        policy => policy.scope === "persistent"
+      );
+      const payload = {
+        engine: this.#settings.engine,
+        approvalMode: this.#settings.approvalMode,
+        panelWidth: this.#settings.panelWidth,
+        sitePolicies: persistent,
+        allowedDomains: persistent
+          .filter(policy => policy.decision === "allow")
+          .map(policy => policy.origin),
+        models: this.#settings.models,
+      };
+      await IOUtils.writeUTF8(path, JSON.stringify(payload, null, 2), {
         tmpPath: `${path}.tmp`,
       });
     } catch (error) {

@@ -206,9 +206,13 @@ export class DevSpaceAIBridge {
     return this.#query(tab, "DevSpace:Describe", { ref });
   }
 
-  async click({ ref }) {
+  async click({ ref = "", x, y } = {}) {
     const tab = this.#targetTab();
-    const result = await this.#query(tab, "DevSpace:Click", { ref });
+    const result = await this.#query(tab, "DevSpace:Click", {
+      ref,
+      x,
+      y,
+    });
     await this.#settle(tab.linkedBrowser);
     this.#adoptTab(tab);
     return this.#pageResult(tab, { action: result });
@@ -246,18 +250,26 @@ export class DevSpaceAIBridge {
     return this.#pageResult(tab, { action: result });
   }
 
-  async hover({ ref }) {
+  async hover({ ref = "", x, y } = {}) {
     const tab = this.#targetTab();
-    const result = await this.#query(tab, "DevSpace:Hover", { ref });
+    const result = await this.#query(tab, "DevSpace:Hover", {
+      ref,
+      x,
+      y,
+    });
     await this.#settle(tab.linkedBrowser, 120);
     return this.#pageResult(tab, { action: result });
   }
 
-  async drag({ fromRef, toRef }) {
+  async drag({ fromRef = "", toRef = "", fromX, fromY, toX, toY } = {}) {
     const tab = this.#targetTab();
     const result = await this.#query(tab, "DevSpace:Drag", {
       fromRef,
       toRef,
+      fromX,
+      fromY,
+      toX,
+      toY,
     });
     await this.#settle(tab.linkedBrowser, 180);
     return this.#pageResult(tab, { action: result });
@@ -436,6 +448,70 @@ export class DevSpaceAIBridge {
     return selected ? this.#pageResult(selected) : { closed: true };
   }
 
+  #redactSensitiveAreas(
+    context,
+    rects,
+    originX,
+    originY,
+    canvasWidth,
+    canvasHeight
+  ) {
+    let redacted = 0;
+    const seen = new Set();
+    for (const rect of rects) {
+      const left = Math.max(0, Math.round(Number(rect.x) - originX));
+      const top = Math.max(0, Math.round(Number(rect.y) - originY));
+      const right = Math.min(
+        canvasWidth,
+        Math.round(Number(rect.x) + Number(rect.width) - originX)
+      );
+      const bottom = Math.min(
+        canvasHeight,
+        Math.round(Number(rect.y) + Number(rect.height) - originY)
+      );
+      const width = right - left;
+      const height = bottom - top;
+      if (width < 1 || height < 1) {
+        continue;
+      }
+      const key = `${left},${top},${width},${height}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      redacted += 1;
+      context.save();
+      context.beginPath();
+      const inset = 0.5;
+      const radius = Math.max(
+        0,
+        Math.min(6, (width - inset * 2) / 2, (height - inset * 2) / 2)
+      );
+      context.roundRect(
+        left + inset,
+        top + inset,
+        Math.max(0, width - inset * 2),
+        Math.max(0, height - inset * 2),
+        radius
+      );
+      context.fillStyle = "#111827";
+      context.fill();
+      context.strokeStyle = "rgba(255, 255, 255, 0.45)";
+      context.lineWidth = 1;
+      context.stroke();
+      if (width >= 76 && height >= 20) {
+        context.fillStyle = "rgba(255, 255, 255, 0.86)";
+        context.font =
+          '600 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.fillText("REDACTED", left + width / 2, top + height / 2 + 0.5);
+      }
+      context.restore();
+    }
+    return redacted;
+  }
+
   async screenshot({ fullPage = false, ref = "" } = {}) {
     const tab = this.#targetTab();
     const browser = tab.linkedBrowser;
@@ -443,23 +519,38 @@ export class DevSpaceAIBridge {
     if (!global) {
       throw new Error("This tab does not have a page to capture.");
     }
+    await this.#query(tab, "DevSpace:ClearHighlight", undefined, 1).catch(
+      () => {}
+    );
+    const sensitiveInfo = await this.#query(tab, "DevSpace:SensitiveRects");
+    const sensitiveRects = Array.isArray(sensitiveInfo?.rects)
+      ? sensitiveInfo.rects
+      : [];
     browser.getBoundingClientRect();
     let mode = "viewport";
     let width = Math.max(1, browser.clientWidth || 1280);
     let height = Math.max(1, browser.clientHeight || 800);
     let rect = new DOMRect(0, 0, width, height);
     let pageHeight = height;
+    let originX = 0;
+    let originY = 0;
+    const scrollX = Number(sensitiveInfo?.scrollX) || 0;
+    const scrollY = Number(sensitiveInfo?.scrollY) || 0;
     if (ref) {
       const box = await this.#query(tab, "DevSpace:Rect", { ref });
       width = Math.max(1, Math.min(4000, Math.round(box.width)));
       height = Math.max(1, Math.min(4000, Math.round(box.height)));
       rect = new DOMRect(Math.round(box.x), Math.round(box.y), width, height);
+      originX = box.x - scrollX;
+      originY = box.y - scrollY;
       mode = "element";
     } else if (fullPage) {
       const info = await this.#query(tab, "DevSpace:PageInfo");
       pageHeight = Math.max(1, Math.round(info.height || height));
       width = Math.max(1, Math.min(1280, Math.round(info.width || width)));
       height = Math.max(1, Math.min(6000, pageHeight));
+      originX = -scrollX;
+      originY = -scrollY;
       mode = "full_page";
     }
     const canvas = this.#window.document.createElementNS(
@@ -501,6 +592,14 @@ export class DevSpaceAIBridge {
       context.drawImage(bitmap, 0, 0);
       bitmap.close();
     }
+    const redactedFields = this.#redactSensitiveAreas(
+      context,
+      sensitiveRects,
+      originX,
+      originY,
+      canvas.width,
+      canvas.height
+    );
     const dataUrl = canvas.toDataURL("image/png");
     return {
       mimeType: "image/png",
@@ -511,7 +610,30 @@ export class DevSpaceAIBridge {
       truncated: mode === "full_page" && pageHeight > height,
       url: browser.currentURI?.spec || "",
       title: browser.contentTitle || "",
+      coordinateSpace: "viewport-css-px",
+      viewport: {
+        width: Math.round(Number(sensitiveInfo?.viewportWidth) || width),
+        height: Math.round(Number(sensitiveInfo?.viewportHeight) || height),
+      },
+      privacy: {
+        sensitiveFieldRedaction: true,
+        detectedFields: sensitiveRects.length,
+        redactedFields,
+      },
     };
+  }
+
+  async clearHighlight() {
+    const tab = this.#taskTabId
+      ? this.#findTab(this.#taskTabId)
+      : this.#window.gBrowser.selectedTab;
+    if (!tab || tab.closing) {
+      return { ok: true };
+    }
+    await this.#query(tab, "DevSpace:ClearHighlight", undefined, 1).catch(
+      () => {}
+    );
+    return { ok: true };
   }
 
   #mimeFor(path) {
@@ -532,44 +654,47 @@ export class DevSpaceAIBridge {
     return types[extension] || "application/octet-stream";
   }
 
-  #isRestrictedUploadPath(path) {
-    const normalized = String(path).toLowerCase().replace(/\//g, "\\");
-    const profile = PathUtils.profileDir.toLowerCase().replace(/\//g, "\\");
-    if (normalized === profile || normalized.startsWith(`${profile}\\`)) {
-      return true;
-    }
-    if (
-      normalized.includes("\\appdata\\") ||
-      normalized.includes("\\library\\application support\\")
-    ) {
-      return true;
-    }
-    if (
-      /(^|\\)\.(ssh|gnupg|aws|azure|kube|docker|npmrc|netrc|config)(\\|$)/i.test(
-        normalized
-      )
-    ) {
-      return true;
-    }
-    return /(^|\\)(id_rsa|id_ed25519|id_ecdsa|id_dsa|\.env|credentials|secrets?\.json)(\.|$)/i.test(
-      normalized
-    );
-  }
-
-  async upload({ ref, path, mimeType = "" }) {
+  async upload({ ref, suggestedName = "", path = "", mimeType = "" }) {
     const tab = this.#targetTab();
-    const filePath = String(path || "").trim();
-    if (!filePath) {
-      throw new Error("A file path is required for upload.");
+    const description = await this.#query(tab, "DevSpace:Describe", { ref });
+    if (description.tag !== "input" || description.type !== "file") {
+      throw new Error("That element is not a file input.");
     }
-    if (this.#isRestrictedUploadPath(filePath)) {
-      throw new Error(
-        "That file is in a protected location and cannot be uploaded by the agent."
-      );
+    const requested = String(suggestedName || path || "").trim();
+    let fileNameHint = "";
+    if (requested) {
+      try {
+        fileNameHint = PathUtils.filename(requested);
+      } catch {
+        fileNameHint = "";
+      }
     }
+    const picker = Cc["@mozilla.org/filepicker;1"].createInstance(
+      Ci.nsIFilePicker
+    );
+    picker.init(
+      this.#window.browsingContext,
+      fileNameHint
+        ? `Choose a file to upload with DEVSPACE (requested: ${fileNameHint})`
+        : "Choose a file to upload with DEVSPACE",
+      Ci.nsIFilePicker.modeOpen
+    );
+    try {
+      picker.appendFilter("All files", "*");
+    } catch {
+      // Some platforms only allow filters in save mode.
+    }
+    const pickerResult = await new Promise(resolve => picker.open(resolve));
+    if (pickerResult !== Ci.nsIFilePicker.returnOK || !picker.file) {
+      return this.#pageResult(tab, {
+        canceled: true,
+        action: { ok: false, canceled: true },
+      });
+    }
+    const filePath = picker.file.path;
     const info = await IOUtils.stat(filePath).catch(() => null);
     if (!info || info.type !== "regular") {
-      throw new Error("That file does not exist.");
+      throw new Error("That file is not readable.");
     }
     if (info.size > 5 * 1024 * 1024) {
       throw new Error("Uploads are limited to 5 MB.");
@@ -579,13 +704,18 @@ export class DevSpaceAIBridge {
     for (let offset = 0; offset < bytes.length; offset += 0x8000) {
       binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
     }
+    const name = picker.file.leafName || PathUtils.filename(filePath);
     const result = await this.#query(tab, "DevSpace:Upload", {
       ref,
-      name: PathUtils.filename(filePath),
+      name,
       mimeType: mimeType || this.#mimeFor(filePath),
       data: btoa(binary),
     });
-    return this.#pageResult(tab, { action: result });
+    return this.#pageResult(tab, {
+      action: result,
+      selectedFile: name,
+      canceled: false,
+    });
   }
 
   async download({ url, fileName = "" }) {
@@ -726,6 +856,8 @@ export class DevSpaceAIBridge {
         return this.describe(params);
       case "screenshot":
         return this.screenshot(params);
+      case "clearHighlight":
+        return this.clearHighlight();
       case "tabs":
         return this.tabs();
       case "click":

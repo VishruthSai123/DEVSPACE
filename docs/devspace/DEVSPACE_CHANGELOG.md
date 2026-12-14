@@ -1,5 +1,27 @@
 # DEVSPACE Changelog
 
+## Unreleased — 2026-12-14 — Agent control and privacy
+
+### Added
+
+- Graphics-surface discovery for canvas, large SVG, embed, and object regions.
+- Coordinate browser click, hover, and drag for canvas/WebGL/game/chart pages.
+- Visible agent cursor/target overlay and a `Take over` stop-and-focus control.
+- Per-site `Allow`/`Deny` policies with session or persistent scope.
+- Native file-picker uploads after approval; 5 MB read limit and clean cancel.
+- Screenshot redaction for detected password, payment, and sensitive fields.
+- Unit/browser coverage and evidence for coordinate input, takeover, site policy,
+  native picker open/cancel, and viewport/full-page screenshot redaction.
+
+### Changed
+
+- Agent uploads no longer accept a local path as the file source.
+- Sensitive approvals no longer offer action or site memory shortcuts.
+- Tab ownership and overlay cleanup now clear before task/tab ownership is
+  released.
+- Saved-resource opens honor the target origin's deny policy.
+- Browser mochitest count is 122/122 (124 checks); unit tests are 22/22.
+
 ## Unreleased — 2026-12-09 — DEVSPACE foundation
 
 ### Added

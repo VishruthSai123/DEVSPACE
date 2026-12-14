@@ -131,6 +131,11 @@ const PANEL_MARKUP = `
             <button class="devspace-ai-button" data-ai-action="refresh-engines">Check again</button>
           </div>
         </div>
+        <div class="devspace-ai-takeover" id="devspace-ai-takeover" hidden>
+          <span class="devspace-ai-takeover-dot" aria-hidden="true"></span>
+          <span class="devspace-ai-takeover-text">Agent is controlling this tab</span>
+          <button class="devspace-ai-button devspace-ai-button-small devspace-ai-takeover-button" data-ai-action="take-over" title="Stop the agent and control the page yourself">Take over</button>
+        </div>
         <div class="devspace-ai-approval" id="devspace-ai-approval" hidden>
           <div class="devspace-ai-approval-head">
             <span class="devspace-ai-approval-dot" aria-hidden="true"></span>
@@ -198,11 +203,27 @@ const PANEL_MARKUP = `
             <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="open-data-folder">Data folder</button>
             <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="clear-task">Clear task</button>
           </div>
-          <p class="devspace-ai-policy-note" id="devspace-ai-policy-note">Auto approves actions on the starting site and allowed sites. Uploads, downloads, resource opens, snapshots, tab changes, and sensitive fields still ask.</p>
+          <p class="devspace-ai-policy-note" id="devspace-ai-policy-note">Auto approves non-sensitive actions on the starting site and allowed sites. Denied sites are blocked from the agent. Uploads, downloads, resource opens, snapshots, tab changes, and sensitive fields still ask; screenshots redact sensitive fields.</p>
           <div class="devspace-ai-domain-editor">
-            <div class="devspace-ai-domain-heading">Allowed sites</div>
+            <div class="devspace-ai-domain-heading">Site policies</div>
             <div class="devspace-ai-domain-add">
-              <input id="devspace-ai-domain-input" type="text" placeholder="https://example.com" aria-label="Allowed site" />
+              <input id="devspace-ai-domain-input" type="text" placeholder="https://example.com" aria-label="Site origin" />
+            </div>
+            <div class="devspace-ai-policy-controls">
+              <label class="devspace-ai-policy-field" title="Allow actions or block the site">
+                <span>Action</span>
+                <select id="devspace-ai-policy-decision" aria-label="Site policy action">
+                  <option value="allow">Allow</option>
+                  <option value="deny">Deny</option>
+                </select>
+              </label>
+              <label class="devspace-ai-policy-field" title="Session policies clear when DEVSPACE closes">
+                <span>Scope</span>
+                <select id="devspace-ai-policy-scope" aria-label="Site policy scope">
+                  <option value="persistent">Always</option>
+                  <option value="session">This session</option>
+                </select>
+              </label>
               <button class="devspace-ai-button" data-ai-action="add-domain">Add</button>
             </div>
             <div class="devspace-ai-domain-list" id="devspace-ai-domain-list"></div>
@@ -322,6 +343,8 @@ function decisionLabel(value) {
     allowed: "Allowed",
     remembered_task: "Action memory",
     remembered_domain: "Site memory",
+    site_policy: "Site allow",
+    blocked_by_policy: "Blocked by site policy",
     pending: "Pending",
     denied: "Denied",
   };
@@ -364,9 +387,25 @@ function toolSummary(name, input) {
   if (
     base === "browser_click" ||
     base === "browser_type" ||
-    base === "browser_select"
+    base === "browser_select" ||
+    base === "browser_hover"
   ) {
-    return input.ref ? `ref ${input.ref}` : "";
+    if (input.ref) {
+      return `ref ${input.ref}`;
+    }
+    if (input.x !== undefined && input.y !== undefined) {
+      return `(${input.x}, ${input.y})`;
+    }
+    return "";
+  }
+  if (base === "browser_drag") {
+    if (input.fromRef || input.toRef) {
+      return `${input.fromRef || "?"} → ${input.toRef || "?"}`;
+    }
+    if (input.fromX !== undefined && input.toX !== undefined) {
+      return `(${input.fromX}, ${input.fromY}) → (${input.toX}, ${input.toY})`;
+    }
+    return "";
   }
   if (base === "browser_tab_switch" || base === "browser_tab_close") {
     return input.tabId ? `tab ${input.tabId}` : "";
@@ -386,14 +425,6 @@ function hostFromUrl(value) {
   } catch {
     return String(value || "");
   }
-}
-
-function fileNameFromPath(value) {
-  return (
-    String(value || "")
-      .split(/[\\/]/)
-      .pop() || "a file"
-  );
 }
 
 function normalizePlanStatus(status) {
@@ -439,7 +470,13 @@ function traceLabel(tool) {
     case "browser_tab_open":
       return `Opened a tab at ${hostFromUrl(input.url)}`;
     case "browser_click":
-      return input.ref ? `Clicked ${input.ref}` : "Clicked an element";
+      if (input.ref) {
+        return `Clicked ${input.ref}`;
+      }
+      if (input.x !== undefined && input.y !== undefined) {
+        return `Clicked (${input.x}, ${input.y})`;
+      }
+      return "Clicked an element";
     case "browser_select":
       return input.value
         ? `Selected ${input.value}`
@@ -447,8 +484,22 @@ function traceLabel(tool) {
     case "browser_scroll":
       return input.direction === "up" ? "Scrolled up" : "Scrolled down";
     case "browser_hover":
-      return input.ref ? `Hovered ${input.ref}` : "Hovered an element";
+      if (input.ref) {
+        return `Hovered ${input.ref}`;
+      }
+      if (input.x !== undefined && input.y !== undefined) {
+        return `Hovered (${input.x}, ${input.y})`;
+      }
+      return "Hovered an element";
     case "browser_drag":
+      if (
+        input.fromX !== undefined &&
+        input.fromY !== undefined &&
+        input.toX !== undefined &&
+        input.toY !== undefined
+      ) {
+        return `Dragged (${input.fromX}, ${input.fromY}) to (${input.toX}, ${input.toY})`;
+      }
       return `Dragged ${input.fromRef || "an element"} to ${
         input.toRef || "a target"
       }`;
@@ -463,7 +514,9 @@ function traceLabel(tool) {
       }
       return "Captured the viewport";
     case "browser_upload":
-      return `Uploaded ${fileNameFromPath(input.path)}`;
+      return input.suggestedName
+        ? `Chose ${input.suggestedName}`
+        : "Chose a file to upload";
     case "browser_download":
       return `Downloaded ${input.fileName || hostFromUrl(input.url)}`;
     default:
@@ -489,7 +542,7 @@ export class DevSpaceAIPanel {
     engine: "claude-code",
     mode: "ask",
     error: null,
-    allowedDomains: [],
+    sitePolicies: [],
     audit: [],
     plan: [],
     history: [],
@@ -594,9 +647,33 @@ export class DevSpaceAIPanel {
     this.#renderContextList();
   }
 
-  setAllowedDomains(domains) {
-    this.#state.allowedDomains = Array.isArray(domains) ? domains : [];
+  setSitePolicies(policies) {
+    this.#state.sitePolicies = Array.isArray(policies)
+      ? policies
+          .filter(
+            policy =>
+              policy &&
+              typeof policy.origin === "string" &&
+              policy.origin.trim()
+          )
+          .map(policy => ({
+            origin: policy.origin.trim(),
+            decision: policy.decision === "deny" ? "deny" : "allow",
+            scope: policy.scope === "session" ? "session" : "persistent",
+          }))
+      : [];
     this.#renderAllowedDomains();
+    this.#renderContextList();
+  }
+
+  setAllowedDomains(domains) {
+    this.setSitePolicies(
+      (Array.isArray(domains) ? domains : []).map(origin => ({
+        origin,
+        decision: "allow",
+        scope: "persistent",
+      }))
+    );
   }
 
   get model() {
@@ -681,6 +758,26 @@ export class DevSpaceAIPanel {
     }
     this.#renderStatus();
     this.#renderComposer();
+    this.#renderTakeover();
+  }
+
+  #renderTakeover() {
+    const row = this.#root?.querySelector("#devspace-ai-takeover");
+    if (!row) {
+      return;
+    }
+    const active =
+      this.#state.busy ||
+      this.#state.status === "working" ||
+      this.#state.status === "waiting";
+    row.hidden = !active;
+    const text = row.querySelector(".devspace-ai-takeover-text");
+    if (text) {
+      text.textContent =
+        this.#state.status === "waiting"
+          ? "Agent is waiting for your approval"
+          : "Agent is controlling this tab";
+    }
   }
 
   addMessage(message) {
@@ -842,6 +939,7 @@ export class DevSpaceAIPanel {
     this.#renderStatus();
     this.#renderComposer();
     this.#renderActivityCount();
+    this.#renderTakeover();
   }
 
   setBusy(busy) {
@@ -864,6 +962,7 @@ export class DevSpaceAIPanel {
     }
     this.#renderComposer();
     this.#renderStatus();
+    this.#renderTakeover();
   }
 
   setView(view) {
@@ -1045,7 +1144,12 @@ export class DevSpaceAIPanel {
       }
       const removeDomain = event.target.closest("[data-ai-domain-remove]");
       if (removeDomain) {
-        this.#callbacks.onRemoveDomain?.(removeDomain.dataset.aiDomainRemove);
+        const origin = removeDomain.dataset.aiDomainRemove;
+        if (this.#callbacks.onRemoveSitePolicy) {
+          this.#callbacks.onRemoveSitePolicy(origin);
+        } else {
+          this.#callbacks.onRemoveDomain?.(origin);
+        }
         return;
       }
       const resume = event.target.closest("[data-ai-resume]");
@@ -1156,15 +1260,12 @@ export class DevSpaceAIPanel {
       case "open-data-folder":
         this.#callbacks.onOpenDataFolder?.();
         break;
-      case "add-domain": {
-        const input = this.#root?.querySelector("#devspace-ai-domain-input");
-        const value = input?.value.trim();
-        if (value) {
-          this.#callbacks.onAddDomain?.(value);
-          input.value = "";
-        }
+      case "add-domain":
+        this.#addSitePolicyFromForm();
         break;
-      }
+      case "take-over":
+        this.#callbacks.onTakeOver?.();
+        break;
       case "export-audit":
         this.#callbacks.onExportAudit?.();
         break;
@@ -1181,6 +1282,31 @@ export class DevSpaceAIPanel {
       default:
         break;
     }
+  }
+
+  #addSitePolicyFromForm() {
+    const input = this.#root?.querySelector("#devspace-ai-domain-input");
+    const value = input?.value.trim();
+    if (!value) {
+      return;
+    }
+    const decision =
+      this.#root?.querySelector("#devspace-ai-policy-decision")?.value ||
+      "allow";
+    const scope =
+      this.#root?.querySelector("#devspace-ai-policy-scope")?.value ||
+      "persistent";
+    if (this.#callbacks.onAddSitePolicy) {
+      this.#callbacks.onAddSitePolicy(value, decision, scope);
+    } else {
+      this.#callbacks.onAddDomain?.(value);
+    }
+    input.value = "";
+  }
+
+  #sitePolicySummary() {
+    const count = this.#state.sitePolicies.length;
+    return count ? `${count} configured` : "None";
   }
 
   #sendFromComposer() {
@@ -1212,6 +1338,7 @@ export class DevSpaceAIPanel {
     this.#renderTranscript();
     this.#renderEmpty();
     this.#renderComposer();
+    this.#renderTakeover();
     this.#renderApproval();
     this.#renderActivity();
     this.#renderContextList();
@@ -1895,10 +2022,22 @@ export class DevSpaceAIPanel {
       : "";
     card.querySelector("#devspace-ai-approval-reason").textContent =
       `${reason}${elementText}`;
+    const allowButton = card.querySelector('[data-ai-approval="allow"]');
+    if (allowButton) {
+      allowButton.textContent =
+        approval.tool === "browser_upload" ? "Choose file…" : "Allow once";
+    }
+    const allowTaskButton = card.querySelector(
+      '[data-ai-approval="allow_task"]'
+    );
+    if (allowTaskButton) {
+      allowTaskButton.hidden = !!approval.sensitive;
+    }
     const domainButton = card.querySelector(
       '[data-ai-approval="allow_domain"]'
     );
     if (domainButton) {
+      domainButton.hidden = !!approval.sensitive;
       domainButton.disabled = !approval.domain;
       domainButton.title = approval.domain
         ? `Always allow ${approval.domain}`
@@ -1929,6 +2068,7 @@ export class DevSpaceAIPanel {
     this.#ensureTimer();
     this.#renderStatus();
     this.#renderComposer();
+    this.#renderTakeover();
   }
 
   #renderHistory() {
@@ -1988,26 +2128,47 @@ export class DevSpaceAIPanel {
       return;
     }
     list.replaceChildren();
-    if (!this.#state.allowedDomains.length) {
+    if (!this.#state.sitePolicies.length) {
       list.append(
         createElement(this.#document, "p", {
           className: "devspace-ai-domain-empty",
-          text: "No allowed sites yet.",
+          text: "No site policies yet.",
         })
       );
       return;
     }
-    for (const domain of this.#state.allowedDomains) {
+    for (const policy of this.#state.sitePolicies) {
+      const policyDecisionLabel = policy.decision === "deny" ? "Deny" : "Allow";
+      const scopeLabel = policy.scope === "session" ? "Session" : "Always";
       const row = createElement(this.#document, "div", {
-        className: "devspace-ai-domain-row",
+        className: `devspace-ai-domain-row is-${policy.decision}`,
+        attributes: { "data-ai-policy-row": policy.origin },
         children: [
-          createElement(this.#document, "span", { text: domain }),
+          createElement(this.#document, "span", {
+            className: "devspace-ai-domain-origin",
+            text: policy.origin,
+            attributes: { title: policy.origin },
+          }),
+          createElement(this.#document, "span", {
+            className: `devspace-ai-policy-badge is-${policy.decision}`,
+            text: policyDecisionLabel,
+          }),
+          createElement(this.#document, "span", {
+            className: "devspace-ai-policy-scope",
+            text: scopeLabel,
+            attributes: {
+              title:
+                policy.scope === "session"
+                  ? "Clears when DEVSPACE closes"
+                  : "Saved across restarts",
+            },
+          }),
           createElement(this.#document, "button", {
             className: "devspace-ai-button devspace-ai-button-small",
             text: "Remove",
             attributes: {
-              "data-ai-domain-remove": domain,
-              "aria-label": `Remove ${domain}`,
+              "data-ai-domain-remove": policy.origin,
+              "aria-label": `Remove ${policyDecisionLabel.toLowerCase()} policy for ${policy.origin}`,
             },
           }),
         ],
@@ -2195,6 +2356,9 @@ export class DevSpaceAIPanel {
       ["Auth", engine?.authMethod || "—"],
       ["Engine status", engineStatus],
       ["Approval mode", modeLabel(this.#state.mode)],
+      ["Screenshot privacy", "Sensitive fields redacted"],
+      ["Uploads", "Native file picker"],
+      ["Site policies", this.#sitePolicySummary()],
       ["Harness", capitalize(this.#state.harness)],
       ["Data folder", health?.dataDir || "Profile/devspace/ai"],
     ];

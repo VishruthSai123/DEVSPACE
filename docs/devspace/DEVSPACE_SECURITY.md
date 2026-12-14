@@ -112,6 +112,41 @@ concatenated into executable HTML. JSON persistence is parsed by `IOUtils`, not
 validation. Store IDs and references are length-limited and checked. Container
 IDs come from Firefox's service and are revalidated before use.
 
+## AI browser-agent controls
+
+The AI sidebar adds a privileged action broker around a local provider process:
+
+- Browser actions resolve the live page origin at action time. Approvals show
+  that origin plus the target URL and element. Missing live context falls back to
+  an approval rather than trusting the task's starting URL.
+- Site policies are per-origin and support `Allow`/`Deny` with
+  `This session`/`Always` scope. `Deny` blocks page tools, downloads, tab
+  targets, and saved-resource opens, and records `blocked_by_policy`; `Allow`
+  only auto-approves non-sensitive actions.
+  Sensitive actions (uploads, downloads, tab changes, resource opens, snapshots,
+  sensitive-field typing) always ask, and sensitive approval cards do not offer
+  memory shortcuts.
+- Coordinate click/hover/drag actions synthesize pointer input only in the task
+  tab. A closed shadow-root overlay with `pointer-events: none` shows the agent
+  cursor and target; it is removed on stop, takeover, or completion. The tool
+  surface still has no arbitrary JavaScript evaluation.
+- `Take over` stops the harness task, rejects pending approvals, removes the
+  overlay, and focuses page content. It does not leave the agent attached to a
+  different tab.
+- Uploads do not accept an agent-selected file path as the source of truth.
+  After approval, `nsIFilePicker` opens; the chosen regular file is read once,
+  capped at 5 MB, and injected into the file input. Cancellation reads nothing.
+  Audit records the ref and an optional filename hint, never the selected path or
+  file bytes.
+- Screenshots query sensitive field rectangles immediately before capture and
+  paint opaque masks into the returned bitmap for viewport, full-page, and
+  element screenshots. The capture fails if the sensitive-field query fails.
+  This is field-level redaction: secrets painted into canvas/image/PDF/video or
+  embedded in cross-origin frames are not detected.
+- The task tab follows top-level navigation and explicit tab/resource opens.
+  Tab discovery and switching are scoped by identity container and workspace.
+  A closed task tab fails the next action.
+
 ## Dependency audit
 
 At the time of this build:
@@ -149,14 +184,17 @@ privacy review, explicit user disclosure, and opt-in behavior where applicable.
 Engine-independent checks that passed during development:
 
 ```text
-npm run test:devspace   21/21 passed
+npm run test:devspace   22/22 passed
 npm run typecheck       passed
 npm audit               1 low (build-time @babel/core)
 npx prettier --check    passed for DEVSPACE new files after formatting
 ```
 
 A local Windows verification build and the `zen/tests/devspace` browser
-mochitest (104/104 passed, 106 checks) passed; see
-`DEVSPACE_BUILD_VERIFICATION.md`.
+mochitest (122/122 passed, 124 checks) passed; see
+`DEVSPACE_BUILD_VERIFICATION.md`. Coordinate canvas input, the takeover overlay,
+site-policy controls, native-picker open/cancel, and sensitive screenshot
+redaction were also exercised in the running browser; evidence is recorded in
+`DEVSPACE_AI.md`.
 The release LTO build, signed installer, update path, and full upstream test
 suite remain release gates.

@@ -103,8 +103,15 @@ Updated: 2026-12-13
 - [x] Production AI hardening: live-origin approval cards, scoped Auto (site),
       sensitive-action confirmation (uploads, downloads, tab changes, resource
       opens, snapshots, sensitive fields), tab ownership refresh after
-      navigation, container/workspace-scoped tab lists, protected upload paths,
-      provider model validation, 5 MB audit/history rotation, and clear history.
+      navigation, container/workspace-scoped tab lists, provider model
+      validation, 5 MB audit/history rotation, and clear history.
+- [x] Agent canvas/desktop control and privacy: viewport-coordinate click, hover,
+      and drag; visible cursor/target overlay for coordinate actions; `Take
+      over` stop-and-focus control; per-site Allow/Deny policies with
+      session/persistent scope; native file-picker uploads; screenshot
+      redaction of password/payment/sensitive fields. Canvas pointer events,
+      overlay rendering, viewport/full-page redaction, and picker open/cancel
+      were verified in the built browser.
 - [x] Resource card pin and overflow-menu actions; 1280/1100/760/560/380 px
       responsive behavior verified at 985 px and 500 px window widths. The Space
       rail stays compact at 72 px and hides at 560 px; the breadcrumb opens the
@@ -199,7 +206,7 @@ Updated: 2026-12-13
 | Check | Result |
 | --- | --- |
 | `npm ci` | Passed |
-| `npm run test:devspace` | 21/21 passed |
+| `npm run test:devspace` | 22/22 passed |
 | `npm run typecheck` | Passed |
 | `npm run tokens -- --check` | Passed |
 | Targeted `mach lint zen/devspace` | 0 code errors; only clang-format setup failure |
@@ -208,7 +215,7 @@ Updated: 2026-12-13
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 104/104 passed (106 checks, headless), including the reference layout, omnibox, quick-connect, AI empty/active state, approval origin/sensitive UI, AI docked split geometry, long-chat transcript scrolling, live Zen theme inheritance, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
+| Browser mochitests | Passed: `zen/tests/devspace` 122/122 passed (124 checks, headless), including the reference layout, omnibox, quick-connect, AI empty/active state, approval origin/sensitive UI, coordinate takeover controls, site-policy controls, AI docked split geometry, long-chat transcript scrolling, live Zen theme inheritance, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -258,8 +265,21 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   close. A normal application quit kept the crash counter unchanged. Evidence:
   `devspace-settings-data.png` and `devspace-compatibility.png`.
 - Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
-- Final verification: lint 0, unit 21/21, typecheck passed, browser mochitest
-  104/104 passed (106 checks). Evidence: `devspace-dashboard.png`,
+- Canvas control evidence: a live sandbox canvas received synthesized
+  pointerdown/move/up and click events from coordinate actions, with the agent
+  cursor/target overlay visible. Evidence:
+  `devspace-agent-canvas-overlay.png`.
+- Screenshot privacy evidence: viewport and full-page captures detected three
+  sensitive fields and returned three opaque masks. Evidence:
+  `devspace-screenshot-redaction.png`,
+  `devspace-screenshot-redaction-full.png`.
+- Agent control evidence: a real Codex task used a viewport screenshot and
+  coordinate click at `(265, 279)`; the canvas received matching pointer events.
+  An `Ask`-mode canvas click showed the approval and takeover row; `Take over`
+  stopped the task with `You have control`. A session `Deny` site policy blocked
+  a read-only page query with the expected policy error.
+- Final verification: lint 0, unit 22/22, typecheck passed, browser mochitest
+  122/122 passed (124 checks). Evidence: `devspace-dashboard.png`,
   `devspace-dashboard-light.png`, `devspace-dashboard-tablet.png`,
   `devspace-dashboard-tablet-light.png`, `devspace-dashboard-mobile.png`,
   `devspace-dashboard-mobile-light.png`, `devspace-ai-empty.png`,
@@ -273,7 +293,10 @@ Still unverified: project rename/delete, two-container login separation,
 snapshot restore, park/unload, duplicate grouping actions, OAuth, extensions,
 downloads, bookmarks/history, private windows, light/dark review of every
 secondary sheet, manual export/import/restore/reset, forced-crash recovery, and
-release packaging. The hardening implementation is recorded in
+release packaging. Native-picker open and cancel are verified; choosing and
+uploading a real file remains a manual acceptance step. Screenshot redaction is
+field-level and does not cover secrets painted into canvas/image/PDF/video or
+cross-origin frames. The hardening implementation is recorded in
 `DEVSPACE_HARDENING_PLAN.md`.
 
 ## Owner actions required

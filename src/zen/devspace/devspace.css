@@ -7097,3 +7097,125 @@
 #devspace-ai-box.is-collapsed .devspace-ai-root {
   pointer-events: none;
 }
+
+.devspace-ai-takeover {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 7px 8px 7px 11px;
+  border: 1px solid var(--devspace-ai-border);
+  border-radius: var(--devspace-radius-lg);
+  background: var(--devspace-ai-card);
+  color: var(--devspace-ai-muted);
+  font-size: var(--devspace-font-caption);
+}
+
+.devspace-ai-takeover-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: var(--devspace-ai-teal);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--devspace-ai-teal) 22%, transparent);
+  animation: devspace-ai-takeover-pulse 1.5s ease-in-out infinite;
+}
+
+.devspace-ai-takeover-text {
+  min-width: 0;
+  flex: 1;
+  color: var(--devspace-ai-text);
+}
+
+.devspace-ai-takeover-button {
+  flex: 0 0 auto;
+}
+
+@keyframes devspace-ai-takeover-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.devspace-ai-policy-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.devspace-ai-policy-field {
+  min-width: 0;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--devspace-ai-muted);
+  font-size: var(--devspace-font-caption);
+  white-space: nowrap;
+}
+
+.devspace-ai-policy-field select {
+  min-width: 0;
+  flex: 1;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--devspace-ai-border);
+  border-radius: var(--devspace-radius-sm);
+  background: var(--devspace-ai-card-hover);
+  color: var(--devspace-ai-text);
+  font: inherit;
+  font-size: var(--devspace-font-caption);
+  outline: none;
+}
+
+.devspace-ai-policy-field select:focus {
+  border-color: var(--devspace-ai-border-strong);
+}
+
+.devspace-ai-domain-row .devspace-ai-domain-origin {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.devspace-ai-domain-row .devspace-ai-policy-badge,
+.devspace-ai-domain-row .devspace-ai-policy-scope {
+  flex: 0 0 auto;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.devspace-ai-policy-badge {
+  padding: 1px 6px;
+  border: 1px solid var(--devspace-ai-border);
+  border-radius: var(--devspace-radius-pill);
+  font-weight: 600;
+}
+
+.devspace-ai-policy-badge.is-allow {
+  border-color: color-mix(in srgb, var(--devspace-ai-teal) 38%, var(--devspace-ai-border));
+  background: color-mix(in srgb, var(--devspace-ai-teal) 12%, var(--devspace-ai-card));
+}
+
+.devspace-ai-policy-badge.is-deny {
+  border-color: color-mix(in srgb, var(--devspace-ai-danger) 38%, var(--devspace-ai-border));
+  background: var(--devspace-ai-danger-bg);
+}
+
+.devspace-ai-policy-scope {
+  color: var(--devspace-ai-muted);
+  font-size: var(--devspace-font-caption);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .devspace-ai-takeover-dot {
+    animation: none;
+  }
+}

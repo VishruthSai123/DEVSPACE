@@ -495,8 +495,125 @@ add_task(async function test_ai_approval_surfaces_origin_and_sensitive() {
     !card.querySelector("#devspace-ai-approval-sensitive").hidden,
     "The approval card marks a sensitive field"
   );
+  ok(
+    card.querySelector('[data-ai-approval="allow_task"]').hidden,
+    "Sensitive approvals do not offer misleading action memory"
+  );
+  ok(
+    card.querySelector('[data-ai-approval="allow_domain"]').hidden,
+    "Sensitive approvals do not offer site memory"
+  );
+  is(
+    card.querySelector('[data-ai-approval="allow"]').textContent,
+    "Allow once",
+    "Regular approvals allow once"
+  );
   panel.resolveApproval("test-approval");
+  panel.addApproval({
+    id: "upload-approval",
+    tool: "browser_upload",
+    domain: "https://example.com",
+    sensitive: true,
+    reason: "Choose a local file in the native picker.",
+    target: { url: "https://example.com/upload" },
+  });
+  is(
+    card.querySelector('[data-ai-approval="allow"]').textContent,
+    "Choose file…",
+    "Upload approvals open the native picker after consent"
+  );
+  ok(
+    card
+      .querySelector("#devspace-ai-approval-reason")
+      .textContent.includes("native picker"),
+    "Upload approvals explain the native file picker"
+  );
+  panel.resolveApproval("upload-approval");
   panel.clearTask();
+});
+
+add_task(async function test_ai_takeover_and_site_policy_controls() {
+  await waitForDevSpace();
+  const panel = gDevSpace.ai.panel;
+  const root = document.getElementById("devspace-ai-root");
+  const takeover = document.getElementById("devspace-ai-takeover");
+  panel.clearTask();
+  panel.setBusy(true);
+  ok(
+    takeover && !takeover.hidden,
+    "Take over appears while the agent is active"
+  );
+  is(
+    takeover.querySelector('[data-ai-action="take-over"]').textContent,
+    "Take over",
+    "Take over names its action"
+  );
+  panel.setBusy(false);
+  ok(takeover.hidden, "Take over hides when the agent is idle");
+
+  panel.setSitePolicies([
+    {
+      origin: "https://docs.example",
+      decision: "allow",
+      scope: "session",
+    },
+    {
+      origin: "https://bank.example",
+      decision: "deny",
+      scope: "persistent",
+    },
+  ]);
+  const rows = root.querySelectorAll("[data-ai-policy-row]");
+  is(rows.length, 2, "Site policies render one row per origin");
+  ok(
+    rows[0].classList.contains("is-allow"),
+    "Allowed site policies are marked allow"
+  );
+  ok(
+    rows[1].classList.contains("is-deny"),
+    "Blocked site policies are marked deny"
+  );
+  is(
+    rows[0].querySelector(".devspace-ai-policy-scope").textContent,
+    "Session",
+    "Session-scoped site policies are labeled"
+  );
+  is(
+    rows[1].querySelector(".devspace-ai-policy-scope").textContent,
+    "Always",
+    "Persistent site policies are labeled"
+  );
+  ok(
+    root.querySelector("#devspace-ai-policy-decision"),
+    "The policy form chooses allow or deny"
+  );
+  ok(
+    root.querySelector("#devspace-ai-policy-scope"),
+    "The policy form chooses session or persistent scope"
+  );
+  ok(
+    document
+      .getElementById("devspace-ai-policy-note")
+      ?.textContent.includes("Denied sites"),
+    "The policy note explains blocked sites"
+  );
+  panel.setSitePolicies([]);
+  panel.clearTask();
+  panel.setHarness("running");
+  await gDevSpace.ai.takeOver();
+  is(
+    document.getElementById("devspace-ai-status").textContent,
+    "You have control",
+    "Take over hands control back to the user"
+  );
+  ok(
+    document
+      .getElementById("devspace-ai-transcript")
+      .textContent.includes("You have control"),
+    "Take over confirms the handoff in the transcript"
+  );
+  panel.clearTask();
+  panel.setHarness("stopped");
 });
 
 add_task(async function test_dashboard_reference_layout_and_quick_connect() {

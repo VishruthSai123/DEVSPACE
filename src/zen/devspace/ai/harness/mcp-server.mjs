@@ -28,18 +28,18 @@ function tool(toolName, description, properties = {}, required = []) {
 const TOOLS = [
   tool(
     "browser_snapshot",
-    "Read the current DEVSPACE tab as a DOM snapshot with stable element refs. Always call this before clicking or typing, and again after the page changes.",
+    "Read the current DEVSPACE tab as a DOM snapshot with stable element refs, plus visible graphics surfaces (canvas, large SVG, embed, object). Always call this before clicking or typing, and again after the page changes.",
     {
       maxElements: { type: "number", description: "Maximum elements (1-200)." },
     }
   ),
   tool(
     "browser_page_info",
-    "Read the current tab URL, title, and selected text."
+    "Read the current tab URL, title, selected text, and viewport size."
   ),
   tool(
     "browser_screenshot",
-    "Capture a PNG screenshot of the current tab. Use fullPage for the whole document or ref for one element.",
+    "Capture a PNG screenshot of the current tab. Viewport screenshots use CSS pixels matching browser_click/browser_hover/browser_drag coordinates. Use fullPage for the whole document or ref for one element. Sensitive fields are redacted before capture.",
     {
       fullPage: { type: "boolean", description: "Capture the full page." },
       ref: { type: "string", description: "Capture one snapshot element." },
@@ -48,9 +48,20 @@ const TOOLS = [
   tool("browser_tabs", "List open browser tabs and the agent's task tab."),
   tool(
     "browser_click",
-    "Click an element by its snapshot ref. Requires user approval unless the task is in auto mode.",
-    { ref: { type: "string", description: "Snapshot ref such as e12." } },
-    ["ref"]
+    "Click a DOM element by snapshot ref, or click viewport coordinates (x, y) on canvas/WebGL/game/chart surfaces with no ref. Coordinates are CSS pixels from the top-left of the page viewport as shown in a viewport screenshot. Requires user approval unless allowed.",
+    {
+      ref: { type: "string", description: "Snapshot ref such as e12." },
+      x: {
+        type: "number",
+        description:
+          "Viewport x coordinate in CSS pixels (from a viewport screenshot).",
+      },
+      y: {
+        type: "number",
+        description:
+          "Viewport y coordinate in CSS pixels (from a viewport screenshot).",
+      },
+    }
   ),
   tool(
     "browser_type",
@@ -74,25 +85,46 @@ const TOOLS = [
   }),
   tool(
     "browser_hover",
-    "Hover over an element by snapshot ref. Requires user approval unless the task is in auto mode.",
-    { ref: { type: "string" } },
-    ["ref"]
+    "Hover over a DOM element by snapshot ref, or hover at viewport coordinates (x, y) for canvas/WebGL/game/chart surfaces. Requires user approval unless allowed.",
+    {
+      ref: { type: "string", description: "Snapshot ref such as e12." },
+      x: {
+        type: "number",
+        description: "Viewport x coordinate in CSS pixels.",
+      },
+      y: {
+        type: "number",
+        description: "Viewport y coordinate in CSS pixels.",
+      },
+    }
   ),
   tool(
     "browser_drag",
-    "Drag one element onto another by snapshot refs. Requires user approval unless the task is in auto mode.",
+    "Drag between viewport coordinates (fromX/fromY to toX/toY) for canvas/WebGL/game/chart surfaces such as sliding puzzles or drawing tools, or between DOM elements by snapshot refs. Requires user approval unless allowed.",
     {
-      fromRef: { type: "string" },
-      toRef: { type: "string" },
-    },
-    ["fromRef", "toRef"]
+      fromRef: {
+        type: "string",
+        description: "Starting element snapshot ref.",
+      },
+      toRef: {
+        type: "string",
+        description: "Destination element snapshot ref.",
+      },
+      fromX: { type: "number", description: "Start x in viewport CSS pixels." },
+      fromY: { type: "number", description: "Start y in viewport CSS pixels." },
+      toX: { type: "number", description: "End x in viewport CSS pixels." },
+      toY: { type: "number", description: "End y in viewport CSS pixels." },
+    }
   ),
   tool(
     "browser_key",
     "Send a keyboard key to the page or to an element. Requires user approval unless the task is in auto mode.",
     {
       ref: { type: "string" },
-      key: { type: "string", description: "Key name such as Enter or a single character." },
+      key: {
+        type: "string",
+        description: "Key name such as Enter or a single character.",
+      },
       modifiers: {
         type: "object",
         properties: {
@@ -107,13 +139,16 @@ const TOOLS = [
   ),
   tool(
     "browser_upload",
-    "Upload a local file to a file input by snapshot ref. Requires user approval unless the task is in auto mode.",
+    "Upload a file to a file input by snapshot ref. The user approves the action and then chooses the actual file in a native file picker. Never pass or read local file paths yourself; an optional suggestedName only gives the picker a hint.",
     {
-      ref: { type: "string" },
-      path: { type: "string", description: "Absolute path of the file to upload." },
-      mimeType: { type: "string" },
+      ref: { type: "string", description: "File input snapshot ref." },
+      suggestedName: {
+        type: "string",
+        description:
+          "Optional filename hint the user may choose in the picker.",
+      },
     },
-    ["ref", "path"]
+    ["ref"]
   ),
   tool(
     "browser_download",
@@ -181,7 +216,7 @@ async function callHarness(toolName, args) {
     throw new Error("The DEVSPACE harness environment is missing.");
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 180000);
+  const timer = setTimeout(() => controller.abort(), 300000);
   try {
     const response = await fetch(`${HARNESS_URL}/tool`, {
       method: "POST",
@@ -206,12 +241,29 @@ async function callHarness(toolName, args) {
 
 function formatResult(result) {
   if (result?.kind === "image") {
+    const width = result.width ?? 0;
+    const height = result.height ?? 0;
+    const viewportNote = result.viewport
+      ? ` Visible viewport: ${result.viewport.width}×${result.viewport.height} CSS px.`
+      : "";
+    const mode = result.mode || "viewport";
+    const coordinateHint =
+      mode === "viewport"
+        ? "Coordinates from this viewport screenshot map 1:1 to browser_click/browser_hover/browser_drag x/y (CSS pixels from the viewport top-left)."
+        : "Coordinate actions use viewport CSS pixels, so take a viewport screenshot (without fullPage/ref) before clicking or dragging by x/y.";
+    const privacy = result.privacy?.redactedFields
+      ? ` Sensitive fields redacted: ${result.privacy.redactedFields}.`
+      : "";
     return {
       content: [
         {
           type: "image",
           data: result.data,
           mimeType: result.mimeType || "image/png",
+        },
+        {
+          type: "text",
+          text: `Screenshot captured (${width}×${height} ${mode}).${viewportNote} ${coordinateHint}${privacy}`,
         },
       ],
     };

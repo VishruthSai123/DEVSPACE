@@ -106,6 +106,72 @@ test("policy normalizes and stores allowed origins", async () => {
     "https://example.com",
     "http://localhost:8787",
   ]);
+  assert.deepEqual(data.sitePolicies, [
+    {
+      origin: "https://example.com",
+      decision: "allow",
+      scope: "persistent",
+    },
+    {
+      origin: "http://localhost:8787",
+      decision: "allow",
+      scope: "persistent",
+    },
+  ]);
+});
+
+test("site policies keep allow/deny and session/persistent scope", async () => {
+  const response = await request("/policy", {
+    method: "POST",
+    body: JSON.stringify({
+      sitePolicies: [
+        {
+          origin: "https://bank.example/account",
+          decision: "deny",
+          scope: "persistent",
+        },
+        {
+          origin: "https://docs.example/path",
+          decision: "allow",
+          scope: "session",
+        },
+        { origin: "not a url", decision: "allow", scope: "session" },
+        { origin: "https://odd.example", decision: "other", scope: "other" },
+      ],
+    }),
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.deepEqual(data.allowedDomains, [
+    "https://docs.example",
+    "https://odd.example",
+  ]);
+  assert.deepEqual(data.sitePolicies, [
+    {
+      origin: "https://bank.example",
+      decision: "deny",
+      scope: "persistent",
+    },
+    {
+      origin: "https://docs.example",
+      decision: "allow",
+      scope: "session",
+    },
+    {
+      origin: "https://odd.example",
+      decision: "allow",
+      scope: "persistent",
+    },
+  ]);
+  const health = await (await request("/health")).json();
+  assert.equal(health.policy.screenshotPrivacy, "sensitive-fields-redacted");
+  assert.equal(health.policy.uploadMode, "native-file-picker");
+  assert.deepEqual(health.policy.coordinateActions, [
+    "browser_click",
+    "browser_hover",
+    "browser_drag",
+  ]);
+  assert.equal(health.policy.sitePolicies.length, 3);
 });
 
 test("invalid approval modes are rejected", async () => {

@@ -1,6 +1,6 @@
 # DEVSPACE AI Browser
 
-Updated: 2026-12-13
+Updated: 2026-12-14
 
 ## Status
 
@@ -22,9 +22,17 @@ The working vertical slice covers:
   same-origin frames), clicks, typing, selection, scrolling, hover, drag,
   keyboard input, navigation, tabs, viewport/full-page/element screenshots,
   uploads, downloads, project/resource access, and snapshots.
-- Live-origin approval memory for the current task and allowed sites, with a
-  domain allowlist editor, scoped Auto mode, and an audit viewer with export and
-  clear. History can be resumed or cleared.
+- Coordinate-aware input for canvas, WebGL, SVG, image maps, games, and charts:
+  click, hover, and drag can target viewport CSS pixels when no DOM ref exists.
+- A visible agent cursor and target outline on the live page, plus a clear
+  `Take over` action that stops the agent and returns keyboard focus to the page.
+- Live-origin approval memory for the current task and site policies (allow or
+  deny, session or persistent), scoped Auto mode, and an audit viewer with export
+  and clear. History can be resumed or cleared.
+- Privacy-aware screenshots that paint opaque `REDACTED` masks over detected
+  password, payment, and `data-sensitive` fields before returning the image.
+- Native file-picker uploads: the agent can target a file input, but the user
+  chooses the actual local file in the browser's own picker.
 - Claude Code through the user's existing CLI login.
 - OpenAI Codex through the user's ChatGPT plan and `codex login`.
 - Google Antigravity through the user's Google account and `agy acp`.
@@ -131,12 +139,21 @@ source code from either project is vendored. See the licensing notes below.
 - Approval cards show the live origin, target URL, element, and a `Sensitive`
   badge. They offer `Allow once`, `Always this action`, `Always this site`, and
   `Deny`. `Always this action` scopes to the tool and origin for the task;
-  `Always this site` stores the origin in the allowed-sites list.
+  `Always this site` stores a persistent allow policy for the origin. Sensitive
+  actions show only `Allow once`/`Choose file…` and `Deny`.
+- While the agent is working or waiting for approval, a `Take over` control is
+  shown above the composer. It stops the agent, removes the page cursor/target
+  overlay, focuses the page for manual use (login, CAPTCHA, or correction), and
+  keeps the transcript. The `Stop` button remains available for a plain stop.
+- Clicking, hovering, or dragging on a canvas/game/chart page shows the
+  `DEVSPACE · action` cursor and target outline on the page. The overlay is not
+  page content and cannot intercept clicks.
 - The header menu opens `Plan & activity`, `Context & sites`, `History`, and
   `Audit log` sheets. Each sheet has a back button; `Escape` also returns to
   chat. The context strip under the header opens the Context sheet directly.
-- The `Context` sheet edits allowed sites, refreshes the page context, checks
-  engines, and opens the data folder.
+- The `Context` sheet edits site policies, refreshes the page context, checks
+  engines, and opens the data folder. The policy form selects `Allow` or `Deny`,
+  and `Always` or `This session`, then adds or removes the normalized origin.
 - The `History` sheet lists recent tasks with engine, time, status, and a
   `Resume` action that starts a fresh task with the same prompt. It can clear
   the local history.
@@ -305,9 +322,12 @@ The Context sheet lists every provider with its setup hint.
 
 Read-only:
 
-- `browser_snapshot` — includes open shadow DOM and same-origin frames.
-- `browser_page_info`
-- `browser_screenshot` — viewport, `fullPage`, or an element `ref`.
+- `browser_snapshot` — includes open shadow DOM, same-origin frames, viewport
+  size, and visible graphics surfaces (`canvas`, large SVG, `embed`, `object`).
+- `browser_page_info` — URL, title, selection, viewport, scroll, and page size.
+- `browser_screenshot` — viewport, `fullPage`, or an element `ref`. Viewport
+  screenshots are CSS-pixel coordinate maps for pointer actions. Sensitive
+  fields are redacted before the image leaves the browser process.
 - `browser_tabs`
 - `browser_downloads`
 - `devspace_projects`
@@ -315,13 +335,17 @@ Read-only:
 
 Approval-gated:
 
-- `browser_click`
+- `browser_click` — a snapshot `ref`, or `x`/`y` viewport CSS coordinates for
+  canvas/WebGL/game/chart/image-based controls.
 - `browser_type`
 - `browser_select`
-- `browser_hover`
-- `browser_drag`
-- `browser_key`
-- `browser_upload` — local file to a file input, 5 MB limit.
+- `browser_hover` — a snapshot `ref`, or viewport `x`/`y`.
+- `browser_drag` — `fromRef`/`toRef`, or `fromX`/`fromY` and `toX`/`toY` for
+  canvas dragging, drawing, sliders, and puzzle pieces.
+- `browser_key` — keyboard-driven pages, including canvas and game surfaces.
+- `browser_upload` — file input `ref` plus an optional `suggestedName`. The user
+  chooses the actual file in a native picker; 5 MB limit. No path is read by the
+  agent.
 - `browser_download` — HTTP(S) URL to the system Downloads folder.
 - `browser_navigate`
 - `browser_back`
@@ -332,6 +356,15 @@ Approval-gated:
 - `browser_tab_close`
 - `devspace_open_resource`
 - `devspace_save_snapshot`
+
+For pages where a game board or chart is one opaque canvas, the intended loop is:
+read the snapshot's graphics surface, take a viewport screenshot, identify the
+target in the image, then use `x`/`y` coordinates (or a coordinate drag). Scroll
+and take a fresh screenshot when the target is off-screen or the visual state
+changes. The agent is told never to guess coordinates.
+
+The implementation sequence, policy matrix, references, and verification record
+are in `DEVSPACE_AGENT_CONTROL_PLAN.md`.
 
 Explicitly not available:
 
@@ -355,26 +388,41 @@ Explicitly not available:
   page information is unavailable, the action falls back to an approval instead
   of trusting a stale origin.
 - `Allow once` approves only that action. `Always this action` remembers the
-  tool plus its exact origin for the task. `Always this site` stores the
-  normalized HTTP(S) origin in `settings.json`; allowed origins can be removed
-  in the Context sheet.
+  tool plus its exact origin for the task. `Always this site` stores a persistent
+  allow policy for the normalized HTTP(S) origin in `settings.json`. Memory
+  choices are hidden for sensitive actions, which always ask again.
+- Site policies support `Allow` or `Deny` and `Always` or `This session` scope.
+  A denied origin is blocked for the agent, including read-only page tools and
+  saved-resource opens, and the attempt is audited as `blocked_by_policy`.
+  Session policies clear when the browser closes; persistent policies survive
+  restarts.
 - Auto mode is scoped to the starting site and explicitly allowed sites. A new
   origin requires approval even in Auto. Uploads, downloads, tab switches, tab
   closes, resource opens, snapshot saves, and typing into sensitive fields
   always require confirmation, regardless of mode.
 - Click, type, and select approvals resolve the target element and show its
-  tag and text. Sensitive fields are redacted before the approval card is
-  rendered.
-- Upload approvals show the full local path that will be read. Uploads are
-  capped at 5 MB and protected locations (the profile, AppData/Application
-  Support, `.ssh`/`.aws`/`.config`-style directories, and private key or
-  credential files) are rejected.
+  tag and text. Coordinate actions are approved with their viewport `x`/`y`
+  values. Sensitive fields are redacted before the approval card is rendered.
+- Coordinate click, hover, and drag requests show a visible agent cursor and a
+  target outline on the page. The overlay is isolated in a closed shadow root,
+  ignores pointer input, and clears automatically or on stop/takeover.
+- `Take over` stops the running task, rejects pending approvals, removes the
+  page overlay, focuses the browser content, and leaves the page under the
+  user's control. It does not silently hand the task to another tab.
+- Upload approvals do not expose or read local paths. After consent, the native
+  file picker opens and the chosen file is read once, capped at 5 MB, and
+  injected into the target file input. The audit records only the ref and any
+  filename hint.
+- Screenshot capture queries sensitive field rectangles immediately before the
+  snapshot and paints opaque `REDACTED` masks over password, payment, and
+  `data-sensitive` fields in viewport, full-page, and element images. The image
+  result reports the number of redacted fields.
 - Password and payment-like fields are redacted from snapshots.
 - Typed text and uploaded file contents are not written to the audit log.
-- The agent tab follows explicit `tab_open`, `tab_switch`, and resource opens.
-  A closed task tab fails the next action instead of silently acting on another
-  tab. The tab list is scoped to the task tab's identity container and
-  workspace.
+- The agent tab follows explicit `tab_open`, `tab_switch`, resource opens, and
+  top-level navigation. A closed task tab fails the next action instead of
+  silently acting on another tab. The tab list is scoped to the task tab's
+  identity container and workspace.
 - Page text is treated as untrusted. The system prompt tells the agent to
   ignore conflicting instructions from pages, and approvals are the hard
   backstop.
@@ -393,7 +441,7 @@ Explicitly not available:
 
 ```text
 <profile>/devspace/ai/
-  settings.json        engine, approval mode, panel width, allowed sites, models
+  settings.json        engine, approval mode, panel width, site policies, models
   acp-engines.json     optional custom ACP command definitions
   tasks.ndjson         redacted audit events
   history.ndjson       task prompts, status, timing, and short results
@@ -421,6 +469,24 @@ Production security smoke tests:
   After `Allow once`, the navigation succeeded and a follow-up
   `browser_page_info` worked on the same task tab, confirming the tab-id refresh
   after top-level navigation.
+- A local canvas sandbox reported its canvas as a graphics surface and received
+  real pointer events from `browser_click` at viewport coordinates, a coordinate
+  hover, and a 10-step coordinate drag. The page recorded `pointerdown`,
+  `pointermove`, `pointerup`, and `click`; the visible agent cursor and target
+  outline were captured in `devspace-agent-canvas-overlay.png`.
+- The same sandbox's viewport and full-page screenshots detected three sensitive
+  fields and returned three opaque `REDACTED` masks. Evidence:
+  `devspace-screenshot-redaction.png` and
+  `devspace-screenshot-redaction-full.png`.
+- The native upload picker opened for a file input and returned a clean
+  `canceled: true` result when the user dismissed it. No file was read before
+  selection.
+- In `Ask` mode, a coordinate click raised an approval card. Clicking `Take over`
+  stopped the task, rendered `You have control`, removed the takeover row and
+  approval, and focused the page.
+- A session `Deny` policy for the sandbox origin blocked a read-only Codex
+  `browser_page_info` call and returned a site-policy error; removing the policy
+  restored access.
 
 Evidence:
 
@@ -437,6 +503,9 @@ Evidence:
 - `docs/devspace/assets/devspace-ai-tablet.png`
 - `docs/devspace/assets/devspace-ai-mobile.png`
 - `docs/devspace/assets/devspace-dashboard-tablet.png`
+- `docs/devspace/assets/devspace-agent-canvas-overlay.png`
+- `docs/devspace/assets/devspace-screenshot-redaction.png`
+- `docs/devspace/assets/devspace-screenshot-redaction-full.png`
 
 Earlier provider-validation screenshots (`devspace-ai-codex.png`,
 `devspace-ai-antigravity.png`, `devspace-ai-providers.png`) remain in the assets
@@ -505,9 +574,10 @@ Validated flows:
 Automated checks:
 
 - `npm run typecheck`
-- `npm run test:devspace` (21/21)
+- `npm run test:devspace` (22/22)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 104/104 passed, including the native AI sidebar, 160 ms
+- Browser mochitest 122/122 passed (124 checks), including coordinate actions,
+  the takeover control, site-policy controls, the native AI sidebar, 160 ms
   transition, header alignment, overlay tokens, content-resize checks, and the
   AI empty/active transcript state
 
@@ -528,10 +598,17 @@ Automated checks:
 - Local models must support tool calling.
 - Snapshots traverse open shadow roots and same-origin iframes. Closed shadow
   roots and cross-origin frames are not readable; their controls cannot be
-  referenced.
-- JavaScript alert/confirm/prompt dialogs and native file pickers are not
-  automated. Uploads use a file path approved by the user; downloads go to the
-  system Downloads folder.
+  referenced. Coordinate actions can still operate on what is visible over them
+  in a viewport screenshot, but the DOM inside those frames is not inspected.
+- JavaScript alert/confirm/prompt dialogs are not automated. Native file pickers
+  are intentionally user-driven: after approval, the user chooses the actual
+  file; the agent cannot choose a path or automate the dialog. Downloads go to
+  the system Downloads folder.
+- Screenshot redaction covers detected password, payment/autocomplete, and
+  `data-sensitive` fields in the top document, open shadow roots, and
+  same-origin frames. It cannot detect secrets painted into a canvas, image, PDF,
+  video, or a cross-origin frame, and it is not a full visual DLP scanner. Treat
+  screenshots as potentially sensitive even after field redaction.
 - Full-page screenshots are capped at 1280×6000 CSS pixels; larger pages are
   truncated and the result is marked as truncated.
 - ACP agents bring their own tools and permission behavior. DEVSPACE supplies
@@ -548,9 +625,10 @@ Automated checks:
 
 1. Bundle the harness as a signed helper (or embed a small Rust helper) and
    remove the external Node requirement.
-2. Add a scoped WebDriver BiDi fallback for JavaScript dialogs and native file
-   pickers without making BiDi the primary control layer.
-3. Add a prompt-injection test corpus and secret-redaction regression tests.
+2. Add a scoped WebDriver BiDi fallback for JavaScript dialogs without making
+   BiDi the primary control layer. Keep file selection in the native picker.
+3. Add a prompt-injection test corpus and pixel-level secret-redaction
+   regression tests for canvas/image/PDF content.
 4. Run accessibility, forced-colors, and localization review.
 5. Include the AI panel in the release signing, installer, and update checks.
 
@@ -560,8 +638,11 @@ Automated checks:
   reviewed as architectural references for agent loops and browser tooling. No
   code is vendored.
 - `milind-soni/OpenMausBot` (Apache 2.0) was reviewed as a reference for local
-  engine drivers, a loopback harness, and approval brokering. No code is
-  vendored, and its cloud/API-key integrations are intentionally excluded.
+  engine drivers, a loopback harness, approval brokering, embedded-browser
+  control, and the user-takeover pattern. The coordinate-plus-screenshot action
+  loop and visible target/cursor feedback also follow patterns documented by
+  browser-use and Playwright MCP. No code is vendored, and OpenMausBot's
+  cloud/API-key integrations are intentionally excluded.
 - The Agent Client Protocol and Model Context Protocol are open protocols.
 - Provider CLIs remain subject to their own terms. DEVSPACE only invokes the
   official local CLI and the user's existing login.

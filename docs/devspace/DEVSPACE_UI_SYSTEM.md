@@ -70,7 +70,8 @@ neutral bordered cards.
 | Tool grid | 2×2 14 px bordered cards with a soft card shadow on wide screens, one column at 760 px |
 | Buttons | 10 px controls at 32–34 px height; general primary actions are neutral bordered cards, creation and AI send use Zen's accent button |
 | Icon buttons | 26–30 px controls, 8–10 px radius, contrast hover, 14–16 px icon |
-| AI sidebar | native flex sibling, 360 px default (320-560 px draggable), 300-340 px tablet, full-screen narrow; flush 1 px divider; outer right corners rounded to the page radius; fixed content height with an internal transcript scroller and a pinned composer; approval cards show the live origin and a sensitive-action badge; 160 ms width/opacity transition |
+| AI sidebar | native flex sibling, 360 px default (320-560 px draggable), 300-340 px tablet, full-screen narrow; flush 1 px divider; outer right corners rounded to the page radius; fixed content height with an internal transcript scroller and a pinned composer; approval cards show the live origin and a sensitive-action badge; a `Take over` row appears while the agent is active; site policies use the same bordered card/row radius and caption type; 160 ms width/opacity transition |
+| Agent page overlay | closed-shadow fixed overlay above page content; magenta pointer arrow, target outline, and `DEVSPACE · action` pill; `pointer-events: none`; 1700 ms auto-clear; no page CSS inheritance |
 | Project switcher | 300 px anchored popup, 18 px panel radius, 10 px rows, native select |
 | Dialogs | 18 px card surface; 520 px standard, 680 px wide; 10 px fields/buttons; soft header/footer hairline |
 | Lists | 1 px rows with hover tint |
@@ -170,7 +171,13 @@ presentation.
   with another identity, Move up, Move down, Edit, and Remove.
 - Project dialog, project switcher, tab manager, identity manager, resource
   cards, and tool cards were inspected after the revamp.
-- `zen/tests/devspace` is green: 104/104 passed (106 checks).
+- `zen/tests/devspace` is green: 122/122 passed (124 checks).
+- The agent page cursor/target overlay and screenshot redaction were inspected on
+  a live canvas sandbox. Evidence:
+  `devspace-agent-canvas-overlay.png`, `devspace-screenshot-redaction.png`, and
+  `devspace-screenshot-redaction-full.png`.
+- The `Take over` row, site-policy add form, allow/deny badges, and session/
+  persistent scope labels were inspected in the docked AI panel.
 - Screenshots: `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
   `devspace-dashboard-light.png` (light 1440),
   `devspace-dashboard-tablet.png` (985),
@@ -245,6 +252,11 @@ high-contrast/forced-colors pass, and keyboard-only acceptance of every dialog.
 - The AI welcome block is vertically centered when the transcript is empty.
   Quick-start actions are bordered cards, and the composer keeps the real
   provider, model, and approval controls on one line without clipping.
+- While an agent task runs, a 14 px `Take over` row sits above the composer with
+  a pulsing accent dot and a bordered 8 px action. The Context sheet's policy
+  card uses a 20 px outer radius, 8 px controls, and the same caption type as
+  the rest of the panel. Sensitive approvals hide the memory actions, so the
+  only choices are `Allow once`/`Choose file…` and `Deny`.
 - Inter is first in the font stack with Segoe UI Variable/Segoe UI/system
   fallbacks; no webfont is downloaded and no global UI scaling is applied.
 - The final dashboard evidence is the 1440×900 dark capture in

@@ -22,9 +22,9 @@ LTO configuration.
 | Engine library | `dist/bin/xul.dll` (186,833,920 bytes) |
 | Configure | `mach configure` passed against SDK 26100 |
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
-| Unit tests | `npm run test:devspace` - 21/21 passed |
+| Unit tests | `npm run test:devspace` - 22/22 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` - 104/104 passed (106 checks) |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` - 122/122 passed (124 checks) |
 
 ### Local environment overrides
 
@@ -62,10 +62,10 @@ libffi preprocess path and freeing disk space before running `mach build`.
 
 ```text
 mach mochitest --headless zen/tests/devspace
-Passed: 93
+Passed: 122
 Failed: 0
 Todo: 0
-Ran 106 checks (105 subtests, 1 tests) — OK
+Ran 124 checks (123 subtests, 1 tests) — OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
@@ -76,8 +76,10 @@ shared header alignment, overlay token usage, project/resource icon
 normalization, the reference layout (72 px rail, 960 px centered content,
 2×2 tool cards), the conditional resources empty state with four quick-connect
 presets, omnibox URL normalization and rejection, the AI panel's empty/active
-transcript state, docked split geometry, long-chat transcript scrolling, and
-live Zen theme inheritance for the canvas, toolbar, cards, and creation actions.
+transcript state, docked split geometry, long-chat transcript scrolling, live
+Zen theme inheritance for the canvas, toolbar, cards, and creation actions, the
+takeover row, site-policy controls and allow/deny/scope labels, and sensitive
+approval button behavior.
 
 ## Manual acceptance checks
 
@@ -96,6 +98,17 @@ Marionette chrome context:
 - Restarted the browser with the same profile; projects, resources, identities,
   snapshots, and the active project survived. `state.json` and
   `state.backup.json` were present.
+- On a local canvas sandbox, coordinate `browser_click`, `browser_hover`, and a
+  10-step `browser_drag` produced real pointerdown/move/up and click events at
+  the requested viewport CSS pixels. The visible agent cursor, target outline,
+  and `DEVSPACE · Drag` label rendered above the page. Evidence:
+  `devspace-agent-canvas-overlay.png`.
+- Viewport and full-page screenshots detected three password/payment/sensitive
+  fields and returned three opaque `REDACTED` masks with matching pixel
+  positions. Evidence: `devspace-screenshot-redaction.png` and
+  `devspace-screenshot-redaction-full.png`.
+- The native upload picker opened for a file input and cancellation returned
+  `canceled: true` without reading a file.
 
 Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
 
@@ -103,8 +116,9 @@ The DEVSPACE surfaces were subsequently rebuilt on one token set and the real
 Zen icon set; the light and dark dashboard, project dialog, project switcher,
 tab manager, identity manager, snapshots, and settings were inspected in the
 built browser. The UI mapping is recorded in `DEVSPACE_UI_SYSTEM.md`, and the
-browser mochitest is 104/104 passed after the reference-layout,
-native sidebar, header-alignment, overlay, and responsive passes.
+browser mochitest is 122/122 passed after the reference-layout,
+native sidebar, header-alignment, overlay, responsive, coordinate-action,
+takeover, site-policy, and screenshot-privacy passes.
 
 The reference revamp was measured in the built browser at 1440×900: 72 px Space
 rail, 960 px centered content, 450 px tool columns in a 2×2 grid, a 360 px AI
@@ -244,8 +258,9 @@ The AI panel and local harness were exercised in the built preview:
 - Hover changed real page state (`not hovered` to `hovered`), keyboard input was
   delivered to a focused element, and viewport, full-page, and element
   screenshots completed.
-- A local file was uploaded into a real `<input type="file">`; a later snapshot
-  listed `upload-test.txt` in the input's files.
+- The native upload picker opened from a file input and cancellation returned
+  `canceled: true` without reading a file. Choosing and injecting a real file is
+  a manual acceptance step.
 - `browser_download` wrote a fixture file to the system Downloads folder and
   `browser_downloads` listed the completed download.
 - A local `browser_navigate` action produced an approval card. `Allow once`
@@ -253,10 +268,12 @@ The AI panel and local harness were exercised in the built preview:
   resized content area beside the sidebar, and the task completed.
 - `Always this task` remembered `browser_navigate`; a second navigation in the
   same task ran as `remembered_task` without a card.
-- `Always this site` stored `https://example.com` in settings; the next task
-  navigated without a card and the audit recorded `remembered_domain`.
-- The Context tab added and removed `https://example.org`; the Audit tab
-  exported a 7 KB NDJSON file to Downloads and cleared the visible records.
+- `Always this site` stored a persistent allow policy for `https://example.com`;
+  non-sensitive actions on that origin run as `site_policy`, while sensitive
+  actions still ask.
+- The Context sheet added and removed a session site policy for
+  `https://example.org`; the Audit tab exported a 7 KB NDJSON file to Downloads
+  and cleared the visible records.
 - The History tab listed completed tasks and `Resume` started a fresh task with
   the same prompt.
 - Auto mode executed the same navigation without an approval card.

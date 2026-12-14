@@ -40,13 +40,13 @@ not a design review.
 ## Static/unit checks already executed
 
 ```text
-npm run test:devspace                 21/21 passed
+npm run test:devspace                 22/22 passed
 npm run typecheck                     passed
 npm run tokens -- --check             passed
 mach configure                        passed (Windows SDK 10.0.26100)
 mach build -j4                        passed (local non-LTO verification build)
 mach mochitest --headless zen/tests/devspace
-                                      104/104 passed (106 checks)
+                                      122/122 passed (124 checks)
 mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace
                                       0 errors, 0 warnings
 ```
@@ -60,6 +60,13 @@ mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace
 - Duplicate workspace mapping and dangling identity refs repaired.
 - Project and resource deletion semantics documented.
 - Container deletion warning/count path exercises native container APIs.
+- Canvas coordinate click/hover/drag generated trusted pointer and click events
+  on a live canvas; the agent overlay rendered above page content.
+- Viewport and full-page screenshots redacted all three detected sensitive fields.
+- Native upload picker opened for a file input and cancellation returned
+  `canceled: true` without reading a file.
+- Site policies normalize origin allow/deny and session/persistent scope and
+  report screenshot/upload/coordinate policy capabilities.
 
 ## Outstanding test blockers
 
