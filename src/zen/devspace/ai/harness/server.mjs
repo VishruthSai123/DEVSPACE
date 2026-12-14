@@ -15,7 +15,9 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -106,6 +108,34 @@ const ACTION_TOOLS = new Set([
   "devspace_open_resource",
   "devspace_save_snapshot",
 ]);
+
+const PAGE_TOOLS = new Set([
+  "browser_snapshot",
+  "browser_page_info",
+  "browser_screenshot",
+  "browser_click",
+  "browser_type",
+  "browser_select",
+  "browser_scroll",
+  "browser_hover",
+  "browser_drag",
+  "browser_key",
+  "browser_upload",
+  "browser_back",
+  "browser_forward",
+  "browser_reload",
+]);
+
+const SENSITIVE_ACTIONS = new Set([
+  "browser_upload",
+  "browser_download",
+  "browser_tab_switch",
+  "browser_tab_close",
+  "devspace_open_resource",
+  "devspace_save_snapshot",
+]);
+
+const SAFE_MODEL = /^[A-Za-z0-9._:/-]{1,120}$/;
 
 const TOOL_TO_BRIDGE = {
   browser_snapshot: "snapshot",
@@ -768,28 +798,32 @@ function redactArgs(name, args = {}) {
   return {};
 }
 
-function audit(record) {
+const MAX_LOG_BYTES = 5 * 1024 * 1024;
+
+function appendBounded(file, line) {
   try {
-    appendFileSync(
-      join(DATA_DIR, "tasks.ndjson"),
-      JSON.stringify({ ts: new Date().toISOString(), ...record }) + "\n",
-      "utf8"
-    );
+    if (existsSync(file) && statSync(file).size > MAX_LOG_BYTES) {
+      rmSync(`${file}.1`, { force: true });
+      renameSync(file, `${file}.1`);
+    }
+    appendFileSync(file, line, "utf8");
   } catch (error) {
-    log("audit write failed", error.message);
+    log("log write failed", error.message);
   }
 }
 
+function audit(record) {
+  appendBounded(
+    join(DATA_DIR, "tasks.ndjson"),
+    JSON.stringify({ ts: new Date().toISOString(), ...record }) + "\n"
+  );
+}
+
 function appendHistory(record) {
-  try {
-    appendFileSync(
-      join(DATA_DIR, "history.ndjson"),
-      JSON.stringify({ ts: new Date().toISOString(), ...record }) + "\n",
-      "utf8"
-    );
-  } catch (error) {
-    log("history write failed", error.message);
-  }
+  appendBounded(
+    join(DATA_DIR, "history.ndjson"),
+    JSON.stringify({ ts: new Date().toISOString(), ...record }) + "\n"
+  );
 }
 
 function readHistory(limit = 30) {
@@ -830,7 +864,9 @@ function actionReason(name, args) {
     case "browser_click":
       return "Click an element in the page.";
     case "browser_type":
-      return "Type into a form field.";
+      return args.submit
+        ? "Type into a form field and submit the form."
+        : "Type into a form field.";
     case "browser_select":
       return `Change a select control to "${args.value}".`;
     case "browser_hover":
@@ -864,18 +900,52 @@ function normalizeDomain(value) {
   return "";
 }
 
-function currentTaskDomain() {
-  return normalizeDomain(currentTask?.targetUrl);
+async function livePageInfo(timeout = 5000) {
+  try {
+    return await browserRequest("pageInfo", {}, timeout);
+  } catch {
+    return null;
+  }
 }
 
-function actionDomain(tool, args = {}) {
+async function describeElement(tool, args = {}) {
   if (
-    (tool === "browser_navigate" || tool === "browser_tab_open") &&
+    !args.ref ||
+    !["browser_click", "browser_type", "browser_select"].includes(tool)
+  ) {
+    return null;
+  }
+  try {
+    return await browserRequest("describe", { ref: args.ref }, 15000);
+  } catch {
+    return null;
+  }
+}
+
+function actionDomain(tool, args = {}, live = null) {
+  if (
+    (tool === "browser_navigate" ||
+      tool === "browser_tab_open" ||
+      tool === "browser_download") &&
     args.url
   ) {
     return normalizeDomain(args.url);
   }
-  return currentTaskDomain();
+  return normalizeDomain(live?.url || currentTask?.targetUrl);
+}
+
+function approvalTarget(live = null) {
+  if (live) {
+    return { tabId: live.tabId, url: live.url, title: live.title };
+  }
+  if (!currentTask) {
+    return null;
+  }
+  return {
+    tabId: currentTask.targetTabId,
+    url: currentTask.targetUrl,
+    title: currentTask.targetTitle,
+  };
 }
 
 async function requestApproval({
@@ -885,6 +955,8 @@ async function requestApproval({
   element: providedElement,
   target: providedTarget,
   domain: providedDomain,
+  live = null,
+  sensitive: providedSensitive,
 }) {
   if (!clients.size) {
     throw new Error(
@@ -892,19 +964,14 @@ async function requestApproval({
     );
   }
   let element = providedElement ?? null;
-  if (
-    !providedElement &&
-    ["browser_click", "browser_type", "browser_select"].includes(tool) &&
-    args.ref
-  ) {
-    try {
-      element = await browserRequest("describe", { ref: args.ref }, 15000);
-    } catch {
-      element = null;
-    }
+  if (!providedElement) {
+    element = await describeElement(tool, args);
   }
   const id = randomUUID();
-  const domain = providedDomain ?? actionDomain(tool, args);
+  const domain = providedDomain ?? actionDomain(tool, args, live);
+  const target = providedTarget ?? approvalTarget(live);
+  const sensitive =
+    providedSensitive ?? !!(element?.sensitive || SENSITIVE_ACTIONS.has(tool));
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       pendingApprovals.delete(id);
@@ -916,18 +983,12 @@ async function requestApproval({
       taskId: currentTask?.id,
       tool,
       domain,
+      origin: domain,
+      sensitive,
       args: redactArgs(tool, args),
       element,
       reason: providedReason || actionReason(tool, args),
-      target:
-        providedTarget ??
-        (currentTask
-          ? {
-              tabId: currentTask.targetTabId,
-              url: currentTask.targetUrl,
-              title: currentTask.targetTitle,
-            }
-          : null),
+      target,
     });
   });
 }
@@ -940,7 +1001,7 @@ function resolveApproval(id, decision) {
   pendingApprovals.delete(id);
   clearTimeout(waiter.timer);
   if (decision === "allow_task") {
-    currentTask?.allowedTools.add(waiter.tool);
+    currentTask?.allowedTools.add(`${waiter.tool}@${waiter.domain}`);
     waiter.resolve(true);
   } else if (decision === "allow_domain") {
     if (waiter.domain) {
@@ -970,6 +1031,78 @@ function rejectApprovals(reason) {
   }
 }
 
+async function actionContext(name, args) {
+  let live = PAGE_TOOLS.has(name) ? await livePageInfo() : null;
+  if (["browser_tab_switch", "browser_tab_close"].includes(name)) {
+    const tabList = await browserRequest("tabs", {}, 5000).catch(() => null);
+    const target = tabList?.tabs?.find(tab => tab.id === String(args.tabId));
+    if (target) {
+      live = { tabId: target.id, url: target.url, title: target.title };
+    }
+  }
+  const element = await describeElement(name, args);
+  const domain = actionDomain(name, args, live);
+  const sensitive =
+    SENSITIVE_ACTIONS.has(name) ||
+    (name === "browser_type" && (element ? !!element.sensitive : true));
+  let verified = false;
+  if (PAGE_TOOLS.has(name)) {
+    verified = !!live;
+  } else if (
+    ["browser_navigate", "browser_tab_open", "browser_download"].includes(name)
+  ) {
+    verified = !!domain;
+  } else if (["browser_tab_switch", "browser_tab_close"].includes(name)) {
+    verified = !!live;
+  }
+  return { live, element, domain, sensitive, verified };
+}
+
+async function actionDecision(name, args, context) {
+  if (!ACTION_TOOLS.has(name)) {
+    return "not_required";
+  }
+  if (currentTask.approvalMode === "readonly") {
+    throw new Error(
+      "Browser actions are disabled for this task. Change the approval mode in the DEVSPACE AI panel to allow actions."
+    );
+  }
+  const { live, element, domain, sensitive, verified } = context;
+  const toolScope = `${name}@${domain}`;
+  if (verified && currentTask.allowedTools.has(toolScope)) {
+    return "remembered_task";
+  }
+  if (
+    verified &&
+    !sensitive &&
+    domain &&
+    currentTask.allowedDomains.has(domain)
+  ) {
+    return "remembered_domain";
+  }
+  if (
+    verified &&
+    currentTask.approvalMode === "auto" &&
+    !sensitive &&
+    domain &&
+    (domain === currentTask.origin || currentTask.allowedDomains.has(domain))
+  ) {
+    return "auto";
+  }
+  await requestApproval({
+    tool: name,
+    args,
+    domain,
+    live,
+    element,
+    sensitive,
+    reason: sensitive
+      ? `${actionReason(name, args)} This action is restricted and always requires confirmation.`
+      : undefined,
+  });
+  return "allowed";
+}
+
 async function callTool(name, args = {}, source = "panel") {
   if (!TOOL_NAMES.includes(name)) {
     throw new Error(`Unknown DEVSPACE tool: ${name}`);
@@ -983,25 +1116,11 @@ async function callTool(name, args = {}, source = "panel") {
   }
   const started = Date.now();
   let decision = "not_required";
+  let context = null;
   try {
     if (ACTION_TOOLS.has(name)) {
-      if (currentTask.approvalMode === "readonly") {
-        throw new Error(
-          "Browser actions are disabled for this task. Change the approval mode in the DEVSPACE AI panel to allow actions."
-        );
-      }
-      const domain = actionDomain(name, args);
-      if (currentTask.allowedTools.has(name)) {
-        decision = "remembered_task";
-      } else if (domain && currentTask.allowedDomains.has(domain)) {
-        decision = "remembered_domain";
-      } else if (currentTask.approvalMode === "ask") {
-        decision = "pending";
-        await requestApproval({ tool: name, args, domain });
-        decision = "allowed";
-      } else {
-        decision = "auto";
-      }
+      context = await actionContext(name, args);
+      decision = await actionDecision(name, args, context);
     }
     const bridgeMethod = TOOL_TO_BRIDGE[name];
     const result = await browserRequest(bridgeMethod, args);
@@ -1012,6 +1131,20 @@ async function callTool(name, args = {}, source = "panel") {
       if (result.title) {
         currentTask.targetTitle = result.title;
       }
+      if (result.tabId) {
+        currentTask.targetTabId = result.tabId;
+      }
+      if (
+        result.url &&
+        [
+          "browser_navigate",
+          "browser_tab_open",
+          "browser_tab_switch",
+          "devspace_open_resource",
+        ].includes(name)
+      ) {
+        currentTask.origin = normalizeDomain(result.url) || currentTask.origin;
+      }
     }
     audit({
       taskId: currentTask.id,
@@ -1019,6 +1152,8 @@ async function callTool(name, args = {}, source = "panel") {
       tool: name,
       args: redactArgs(name, args),
       decision,
+      sensitive: context?.sensitive,
+      domain: context?.domain,
       ok: true,
       url: result?.url || "",
       tabId: result?.tabId || "",
@@ -1035,6 +1170,8 @@ async function callTool(name, args = {}, source = "panel") {
       tool: name,
       args: redactArgs(name, args),
       decision,
+      sensitive: context?.sensitive,
+      domain: context?.domain,
       ok: false,
       error: error.message,
       durationMs: Date.now() - started,
@@ -2241,6 +2378,9 @@ async function startTask(body) {
   if (!prompt) {
     throw new Error("Enter a task.");
   }
+  if (body.model && !SAFE_MODEL.test(String(body.model))) {
+    throw new Error("That model name contains unsupported characters.");
+  }
   const engines = await detectEngines();
   const provider =
     engines.providers.find(item => item.id === body.engine) ||
@@ -2267,6 +2407,7 @@ async function startTask(body) {
     targetTabId: body.targetTabId ?? null,
     targetUrl: String(body.targetUrl || ""),
     targetTitle: String(body.targetTitle || ""),
+    origin: normalizeDomain(body.targetUrl),
     projectName: String(body.projectName || ""),
     projectId: body.projectId ?? null,
     prompt: String(body.prompt || ""),
@@ -2516,6 +2657,8 @@ const server = createServer(async (request, response) => {
         engines: engineInfo.engines,
         providers: engineInfo.providers,
         policy: {
+          autoScope: "starting-site-and-allowed-sites",
+          sensitiveActions: [...SENSITIVE_ACTIONS],
           readOnly: [
             "snapshot",
             "pageInfo",
@@ -2600,11 +2743,18 @@ const server = createServer(async (request, response) => {
     }
     if (url.pathname === "/audit" && request.method === "DELETE") {
       rmSync(join(DATA_DIR, "tasks.ndjson"), { force: true });
+      rmSync(join(DATA_DIR, "tasks.ndjson.1"), { force: true });
       json(response, 200, { ok: true });
       return;
     }
     if (url.pathname === "/history" && request.method === "GET") {
       handleHistoryRequest(response, url);
+      return;
+    }
+    if (url.pathname === "/history" && request.method === "DELETE") {
+      rmSync(join(DATA_DIR, "history.ndjson"), { force: true });
+      rmSync(join(DATA_DIR, "history.ndjson.1"), { force: true });
+      json(response, 200, { ok: true });
       return;
     }
     if (url.pathname === "/tool" && request.method === "POST") {

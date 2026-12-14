@@ -90,12 +90,29 @@ export class DevSpaceAIBridge {
       if (tab) {
         return tab;
       }
+      throw new Error(
+        "The task tab was closed. Start a new task or reopen the tab."
+      );
     }
     const selected = this.#window.gBrowser.selectedTab;
     if (!selected) {
       throw new Error("There is no active browser tab.");
     }
     return selected;
+  }
+
+  #setTaskTab(tab) {
+    this.#taskTabId = tab ? this.#tabId(tab) || null : null;
+  }
+
+  #syncTaskTab(tab) {
+    if (!this.#taskTabId) {
+      return;
+    }
+    const id = this.#tabId(tab);
+    if (id) {
+      this.#taskTabId = id;
+    }
   }
 
   #actor(tab = this.#targetTab()) {
@@ -159,6 +176,7 @@ export class DevSpaceAIBridge {
 
   #pageResult(tab, extra = {}) {
     const browser = tab.linkedBrowser;
+    this.#syncTaskTab(tab);
     return {
       tabId: this.#tabId(tab),
       url: browser?.currentURI?.spec || "",
@@ -172,12 +190,14 @@ export class DevSpaceAIBridge {
     const result = await this.#query(tab, "DevSpace:Snapshot", {
       maxElements: params.maxElements,
     });
+    this.#syncTaskTab(tab);
     return { ...result, tabId: this.#tabId(tab) };
   }
 
   async pageInfo() {
     const tab = this.#targetTab();
     const result = await this.#query(tab, "DevSpace:PageInfo");
+    this.#syncTaskTab(tab);
     return { ...result, tabId: this.#tabId(tab) };
   }
 
@@ -318,33 +338,58 @@ export class DevSpaceAIBridge {
   async tabs() {
     const active = this.#window.gBrowser.selectedTab;
     const taskTab = this.#taskTabId ? this.#findTab(this.#taskTabId) : null;
+    const scopeTab = taskTab || active;
+    const containerId = Number(scopeTab?.getAttribute("usercontextid")) || 0;
+    const workspaceId = scopeTab?.getAttribute("zen-workspace-id") || "";
+    const allTabs = Array.from(this.#window.gBrowser.tabs).filter(
+      tab => !tab.closing
+    );
+    const visible = allTabs.filter(tab => {
+      if (tab === scopeTab) {
+        return true;
+      }
+      const tabContainer = Number(tab.getAttribute("usercontextid")) || 0;
+      if (tabContainer !== containerId) {
+        return false;
+      }
+      if (!workspaceId) {
+        return true;
+      }
+      return (tab.getAttribute("zen-workspace-id") || "") === workspaceId;
+    });
     return {
       activeTabId: this.#tabId(active),
       taskTabId: taskTab ? this.#tabId(taskTab) : null,
-      tabs: Array.from(this.#window.gBrowser.tabs)
-        .filter(tab => !tab.closing)
-        .map(tab => ({
-          id: this.#tabId(tab),
-          title: tab.label || "",
-          url: tab.linkedBrowser?.currentURI?.spec || "",
-          active: tab === active,
-          pinned: !!tab.pinned,
-          loading: !!tab.linkedBrowser?.webProgress?.isLoadingDocument,
-          containerId: Number(tab.getAttribute("usercontextid")) || 0,
-          workspaceId: tab.getAttribute("zen-workspace-id") || "",
-        })),
+      scope: { containerId, workspaceId },
+      hiddenCount: allTabs.length - visible.length,
+      tabs: visible.map(tab => ({
+        id: this.#tabId(tab),
+        title: tab.label || "",
+        url: tab.linkedBrowser?.currentURI?.spec || "",
+        active: tab === active,
+        pinned: !!tab.pinned,
+        loading: !!tab.linkedBrowser?.webProgress?.isLoadingDocument,
+        containerId: Number(tab.getAttribute("usercontextid")) || 0,
+        workspaceId: tab.getAttribute("zen-workspace-id") || "",
+      })),
     };
   }
 
   async tabOpen({ url = "about:blank" }) {
     const target = normalizeUrl(url);
+    const current = this.#taskTabId
+      ? this.#findTab(this.#taskTabId)
+      : this.#window.gBrowser.selectedTab;
     const tab = this.#window.gBrowser.addTab(target, {
       triggeringPrincipal: systemPrincipal(),
       inBackground: false,
       relatedToCurrent: true,
+      userContextId: Number(current?.getAttribute("usercontextid")) || 0,
       skipAnimation: true,
     });
     this.#window.gBrowser.selectedTab = tab;
+    this.#setTaskTab(tab);
+    this.#adoptTab(tab);
     await this.#settle(tab.linkedBrowser, 400);
     return this.#pageResult(tab);
   }
@@ -354,8 +399,26 @@ export class DevSpaceAIBridge {
     if (!tab) {
       throw new Error("That browser tab no longer exists.");
     }
+    const taskTab = this.#taskTabId ? this.#findTab(this.#taskTabId) : null;
+    if (taskTab) {
+      const taskContainer = Number(taskTab.getAttribute("usercontextid")) || 0;
+      const tabContainer = Number(tab.getAttribute("usercontextid")) || 0;
+      if (taskContainer !== tabContainer) {
+        throw new Error(
+          "The agent cannot switch to a tab in another identity container."
+        );
+      }
+      const taskWorkspace = taskTab.getAttribute("zen-workspace-id") || "";
+      const tabWorkspace = tab.getAttribute("zen-workspace-id") || "";
+      if (taskWorkspace && tabWorkspace && taskWorkspace !== tabWorkspace) {
+        throw new Error(
+          "The agent cannot switch to a tab in another workspace."
+        );
+      }
+    }
     this.#window.gBrowser.selectedTab = tab;
     tab.linkedBrowser.focus();
+    this.#setTaskTab(tab);
     return this.#pageResult(tab);
   }
 
@@ -469,11 +532,40 @@ export class DevSpaceAIBridge {
     return types[extension] || "application/octet-stream";
   }
 
+  #isRestrictedUploadPath(path) {
+    const normalized = String(path).toLowerCase().replace(/\//g, "\\");
+    const profile = PathUtils.profileDir.toLowerCase().replace(/\//g, "\\");
+    if (normalized === profile || normalized.startsWith(`${profile}\\`)) {
+      return true;
+    }
+    if (
+      normalized.includes("\\appdata\\") ||
+      normalized.includes("\\library\\application support\\")
+    ) {
+      return true;
+    }
+    if (
+      /(^|\\)\.(ssh|gnupg|aws|azure|kube|docker|npmrc|netrc|config)(\\|$)/i.test(
+        normalized
+      )
+    ) {
+      return true;
+    }
+    return /(^|\\)(id_rsa|id_ed25519|id_ecdsa|id_dsa|\.env|credentials|secrets?\.json)(\.|$)/i.test(
+      normalized
+    );
+  }
+
   async upload({ ref, path, mimeType = "" }) {
     const tab = this.#targetTab();
     const filePath = String(path || "").trim();
     if (!filePath) {
       throw new Error("A file path is required for upload.");
+    }
+    if (this.#isRestrictedUploadPath(filePath)) {
+      throw new Error(
+        "That file is in a protected location and cannot be uploaded by the agent."
+      );
     }
     const info = await IOUtils.stat(filePath).catch(() => null);
     if (!info || info.type !== "regular") {
@@ -605,6 +697,8 @@ export class DevSpaceAIBridge {
     await this.#host.openResource(projectId, resourceId, identityId);
     const tab = this.#window.gBrowser.selectedTab;
     await this.#waitForLoad(tab.linkedBrowser);
+    this.#setTaskTab(tab);
+    this.#adoptTab(tab);
     return this.#pageResult(tab, { opened: true });
   }
 

@@ -22,8 +22,9 @@ The working vertical slice covers:
   same-origin frames), clicks, typing, selection, scrolling, hover, drag,
   keyboard input, navigation, tabs, viewport/full-page/element screenshots,
   uploads, downloads, project/resource access, and snapshots.
-- Approval memory for the current task and for allowed sites, with a domain
-  allowlist editor and an audit viewer with export and clear.
+- Live-origin approval memory for the current task and allowed sites, with a
+  domain allowlist editor, scoped Auto mode, and an audit viewer with export and
+  clear. History can be resumed or cleared.
 - Claude Code through the user's existing CLI login.
 - OpenAI Codex through the user's ChatGPT plan and `codex login`.
 - Google Antigravity through the user's Google account and `agy acp`.
@@ -124,17 +125,21 @@ source code from either project is vendored. See the licensing notes below.
   resource opens, uploads, downloads, and snapshots follow the selected approval
   mode:
   - `Ask` (default)
-  - `Auto`
+  - `Auto (site)` — auto-approve on the starting site and allowed sites; a new
+    origin asks, and sensitive actions always ask
   - `Read-only`
-- Approval cards offer `Allow once`, `Always this task`, `Always this site`, and
-  `Deny`. `Always this site` stores the origin in the allowed-sites list.
+- Approval cards show the live origin, target URL, element, and a `Sensitive`
+  badge. They offer `Allow once`, `Always this action`, `Always this site`, and
+  `Deny`. `Always this action` scopes to the tool and origin for the task;
+  `Always this site` stores the origin in the allowed-sites list.
 - The header menu opens `Plan & activity`, `Context & sites`, `History`, and
   `Audit log` sheets. Each sheet has a back button; `Escape` also returns to
   chat. The context strip under the header opens the Context sheet directly.
 - The `Context` sheet edits allowed sites, refreshes the page context, checks
   engines, and opens the data folder.
 - The `History` sheet lists recent tasks with engine, time, status, and a
-  `Resume` action that starts a fresh task with the same prompt.
+  `Resume` action that starts a fresh task with the same prompt. It can clear
+  the local history.
 - The `Audit` sheet shows recent browser actions and decisions, with `Export`
   (NDJSON to Downloads) and `Clear`.
 - Closing the sidebar stops an active task, restores focus to the page or the
@@ -345,23 +350,42 @@ Explicitly not available:
 - The panel and the harness communicate over loopback HTTP and a stdio JSON
   bridge. No CDP endpoint or public debugging port is used.
 - Browser actions are approval-gated by default.
-- Approval cards offer one-time, per-task, and per-site memory. Allowed sites are
-  stored as normalized HTTP(S) origins in `settings.json` and can be removed in
-  the Context sheet.
+- Approval cards show the **live page origin**, the target URL, the resolved
+  element, and a `Sensitive` badge for password/payment-like fields. When live
+  page information is unavailable, the action falls back to an approval instead
+  of trusting a stale origin.
+- `Allow once` approves only that action. `Always this action` remembers the
+  tool plus its exact origin for the task. `Always this site` stores the
+  normalized HTTP(S) origin in `settings.json`; allowed origins can be removed
+  in the Context sheet.
+- Auto mode is scoped to the starting site and explicitly allowed sites. A new
+  origin requires approval even in Auto. Uploads, downloads, tab switches, tab
+  closes, resource opens, snapshot saves, and typing into sensitive fields
+  always require confirmation, regardless of mode.
 - Click, type, and select approvals resolve the target element and show its
   tag and text. Sensitive fields are redacted before the approval card is
   rendered.
 - Upload approvals show the full local path that will be read. Uploads are
-  capped at 5 MB. Download approvals show the source URL.
+  capped at 5 MB and protected locations (the profile, AppData/Application
+  Support, `.ssh`/`.aws`/`.config`-style directories, and private key or
+  credential files) are rejected.
 - Password and payment-like fields are redacted from snapshots.
 - Typed text and uploaded file contents are not written to the audit log.
+- The agent tab follows explicit `tab_open`, `tab_switch`, and resource opens.
+  A closed task tab fails the next action instead of silently acting on another
+  tab. The tab list is scoped to the task tab's identity container and
+  workspace.
 - Page text is treated as untrusted. The system prompt tells the agent to
   ignore conflicting instructions from pages, and approvals are the hard
   backstop.
+- Model names are validated before provider commands are spawned.
 - Audit records are written to `tasks.ndjson` with redacted arguments. The audit
   viewer can export the last 500 records or clear the file.
 - Task history is written to `history.ndjson` with the prompt, engine, model,
-  target, status, and a short result. The History sheet can resume a prompt.
+  target, status, and a short result. The History sheet can resume a prompt or
+  clear the history.
+- Audit and history files rotate at 5 MB, keeping the current file and one
+  previous segment.
 - Every task is limited to 80 browser tool calls and 15 minutes.
 - Private windows do not initialize DEVSPACE AI.
 
@@ -386,6 +410,17 @@ stored here.
 The implementation was exercised in the built browser with the real browser
 bridge, the user's real Claude Code login, the user's real ChatGPT/Codex plan,
 the user's real Google Antigravity account, and a local tool-calling model loop.
+
+Production security smoke tests:
+
+- A Codex task on `https://example.com/` used `browser_page_info` and
+  `browser_snapshot` and reported the correct title and URL with no approval
+  needed for read-only context.
+- In `Auto (site)` mode, navigating from `example.com` to `https://www.iana.org/`
+  raised an approval card showing `https://www.iana.org` as the live origin.
+  After `Allow once`, the navigation succeeded and a follow-up
+  `browser_page_info` worked on the same task tab, confirming the tab-id refresh
+  after top-level navigation.
 
 Evidence:
 
@@ -472,7 +507,7 @@ Automated checks:
 - `npm run typecheck`
 - `npm run test:devspace` (21/21)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 98/98 passed, including the native AI sidebar, 160 ms
+- Browser mochitest 104/104 passed, including the native AI sidebar, 160 ms
   transition, header alignment, overlay tokens, content-resize checks, and the
   AI empty/active transcript state
 

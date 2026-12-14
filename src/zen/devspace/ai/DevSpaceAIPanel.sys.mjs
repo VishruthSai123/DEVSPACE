@@ -137,10 +137,14 @@ const PANEL_MARKUP = `
             <strong>Approval needed</strong>
           </div>
           <p id="devspace-ai-approval-reason"></p>
+          <div class="devspace-ai-approval-meta">
+            <span id="devspace-ai-approval-domain"></span>
+            <span class="devspace-ai-approval-badge" id="devspace-ai-approval-sensitive" hidden>Sensitive</span>
+          </div>
           <code id="devspace-ai-approval-target"></code>
           <div class="devspace-ai-approval-actions">
             <button class="devspace-ai-button devspace-ai-button-primary" data-ai-approval="allow">Allow once</button>
-            <button class="devspace-ai-button" data-ai-approval="allow_task">Always this task</button>
+            <button class="devspace-ai-button" data-ai-approval="allow_task">Always this action</button>
             <button class="devspace-ai-button" data-ai-approval="allow_domain">Always this site</button>
             <button class="devspace-ai-button" data-ai-approval="deny">Deny</button>
           </div>
@@ -194,6 +198,7 @@ const PANEL_MARKUP = `
             <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="open-data-folder">Data folder</button>
             <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="clear-task">Clear task</button>
           </div>
+          <p class="devspace-ai-policy-note" id="devspace-ai-policy-note">Auto approves actions on the starting site and allowed sites. Uploads, downloads, resource opens, snapshots, tab changes, and sensitive fields still ask.</p>
           <div class="devspace-ai-domain-editor">
             <div class="devspace-ai-domain-heading">Allowed sites</div>
             <div class="devspace-ai-domain-add">
@@ -207,6 +212,9 @@ const PANEL_MARKUP = `
       </section>
       <section class="devspace-ai-view devspace-ai-sheet" data-ai-view="history" hidden>
         <div class="devspace-ai-sheet-scroll">
+          <div class="devspace-ai-sheet-actions">
+            <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="clear-history">Clear history</button>
+          </div>
           <div class="devspace-ai-history" id="devspace-ai-history"></div>
           <div class="devspace-ai-history-empty" id="devspace-ai-history-empty">No tasks yet.</div>
         </div>
@@ -312,7 +320,7 @@ function decisionLabel(value) {
     not_required: "Automatic",
     auto: "Auto",
     allowed: "Allowed",
-    remembered_task: "Task memory",
+    remembered_task: "Action memory",
     remembered_domain: "Site memory",
     pending: "Pending",
     denied: "Denied",
@@ -323,7 +331,7 @@ function decisionLabel(value) {
 function modeLabel(value) {
   const labels = {
     ask: "Ask before actions",
-    auto: "Auto-allow",
+    auto: "Auto (site)",
     readonly: "Read-only",
   };
   return labels[value] || value;
@@ -648,6 +656,7 @@ export class DevSpaceAIPanel {
     const select = this.#root?.querySelector("#devspace-ai-mode");
     if (select) {
       select.value = mode;
+      select.title = modeLabel(mode);
     }
   }
 
@@ -1094,6 +1103,7 @@ export class DevSpaceAIPanel {
     this.#root
       .querySelector("#devspace-ai-mode")
       ?.addEventListener("change", event => {
+        event.currentTarget.title = modeLabel(event.currentTarget.value);
         this.#callbacks.onModeChange?.(event.currentTarget.value);
       });
     this.#root
@@ -1160,6 +1170,9 @@ export class DevSpaceAIPanel {
         break;
       case "clear-audit":
         this.#callbacks.onClearAudit?.();
+        break;
+      case "clear-history":
+        this.#callbacks.onClearHistory?.();
         break;
       case "clear-task":
         this.clearTask();
@@ -1902,6 +1915,15 @@ export class DevSpaceAIPanel {
       navigation && destination
         ? `${target?.title || "Current tab"} → ${destination}`
         : destination;
+    const domain = card.querySelector("#devspace-ai-approval-domain");
+    if (domain) {
+      domain.textContent = approval.domain || "";
+      domain.hidden = !approval.domain;
+    }
+    const sensitive = card.querySelector("#devspace-ai-approval-sensitive");
+    if (sensitive) {
+      sensitive.hidden = !approval.sensitive;
+    }
     this.#state.status = "waiting";
     this.#state.busy = true;
     this.#ensureTimer();

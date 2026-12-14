@@ -24,7 +24,7 @@ LTO configuration.
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
 | Unit tests | `npm run test:devspace` - 21/21 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` - 98/98 passed (100 checks) |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` - 104/104 passed (106 checks) |
 
 ### Local environment overrides
 
@@ -65,7 +65,7 @@ mach mochitest --headless zen/tests/devspace
 Passed: 93
 Failed: 0
 Todo: 0
-Ran 100 checks (99 subtests, 1 tests) — OK
+Ran 106 checks (105 subtests, 1 tests) — OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
@@ -103,7 +103,7 @@ The DEVSPACE surfaces were subsequently rebuilt on one token set and the real
 Zen icon set; the light and dark dashboard, project dialog, project switcher,
 tab manager, identity manager, snapshots, and settings were inspected in the
 built browser. The UI mapping is recorded in `DEVSPACE_UI_SYSTEM.md`, and the
-browser mochitest is 98/98 passed after the reference-layout,
+browser mochitest is 104/104 passed after the reference-layout,
 native sidebar, header-alignment, overlay, and responsive passes.
 
 The reference revamp was measured in the built browser at 1440×900: 72 px Space

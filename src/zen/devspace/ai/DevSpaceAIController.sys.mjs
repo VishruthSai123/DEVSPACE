@@ -160,6 +160,7 @@ export class DevSpaceAIController {
       onClearAudit: () => this.clearAudit(),
       onModelChange: model => this.#setModel(model),
       onRefreshHistory: () => this.refreshHistory(),
+      onClearHistory: () => this.clearHistory(),
       onResumeTask: id => this.resumeTask(id),
     });
     this.#panel.mount(host);
@@ -907,6 +908,21 @@ export class DevSpaceAIController {
       const data = await this.#harness.request("/history?limit=30");
       this.#history = Array.isArray(data.tasks) ? data.tasks : [];
       this.#panel?.setHistory(this.#history);
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async clearHistory() {
+    if (!this.#harness?.running) {
+      this.#history = [];
+      this.#panel?.setHistory([]);
+      return;
+    }
+    try {
+      await this.#harness.request("/history", { method: "DELETE" });
+      this.#history = [];
+      this.#panel?.setHistory([]);
     } catch (error) {
       this.#panel?.addError(error.message || String(error));
     }

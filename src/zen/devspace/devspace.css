@@ -6954,6 +6954,42 @@
   color: var(--devspace-amber);
 }
 
+.devspace-ai-approval-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 2px;
+  color: var(--devspace-ai-muted);
+  font-size: var(--devspace-font-caption);
+}
+
+.devspace-ai-approval-meta #devspace-ai-approval-domain {
+  overflow: hidden;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  text-overflow: ellipsis;
+}
+
+.devspace-ai-approval-badge {
+  padding: 1px 6px;
+  border: 1px solid var(--devspace-amber-border);
+  border-radius: var(--devspace-radius-pill);
+  background: var(--devspace-amber-bg);
+  color: var(--devspace-ai-text);
+  font-weight: 600;
+}
+
+.devspace-ai-policy-note {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--devspace-ai-border);
+  border-radius: var(--devspace-radius-md);
+  background: var(--devspace-ai-card);
+  color: var(--devspace-ai-muted);
+  font-size: var(--devspace-font-caption);
+  line-height: 1.45;
+}
+
 .devspace-ai-trace-spinner {
   border-color: var(--devspace-border);
   border-top-color: var(--devspace-highlight);

@@ -339,15 +339,18 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
 
   #describe({ ref }) {
     const element = this.#resolve(ref);
+    const sensitive = this.#isSensitive(element);
     return {
       tag: element.tagName.toLowerCase(),
-      text: this.#textOf(element, this.#isSensitive(element)),
+      type: element.getAttribute("type") || "",
+      text: this.#textOf(element, sensitive),
       label: collapse(
         element.labels?.[0]?.innerText ||
           element.getAttribute("aria-label") ||
           ""
       ).slice(0, 120),
       href: element.tagName === "A" ? String(element.href || "") : "",
+      sensitive,
     };
   }
 

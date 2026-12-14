@@ -449,10 +449,7 @@ add_task(async function test_devspace_follows_live_zen_theme_tokens() {
       "rgb(28, 36, 46)",
       "The top bar follows the live Zen toolbar color"
     );
-    ok(
-      after.card !== before.card,
-      "Cards follow the live Zen accent surface"
-    );
+    ok(after.card !== before.card, "Cards follow the live Zen accent surface");
     ok(
       after.create !== before.create,
       "Creation actions follow the live Zen accent"
@@ -462,6 +459,44 @@ add_task(async function test_devspace_follows_live_zen_theme_tokens() {
       root.style.removeProperty(name);
     }
   }
+});
+
+add_task(async function test_ai_approval_surfaces_origin_and_sensitive() {
+  await waitForDevSpace();
+  const panel = gDevSpace.ai.panel;
+  const mode = document.querySelector('#devspace-ai-mode option[value="auto"]');
+  is(mode?.textContent, "Auto", "Auto mode is available");
+  const policy = document.getElementById("devspace-ai-policy-note");
+  ok(
+    policy?.textContent.includes("starting site"),
+    "The context view names the Auto-mode site scope"
+  );
+  ok(
+    policy?.textContent.includes("sensitive"),
+    "The context view explains the sensitive-action exception"
+  );
+  panel.addApproval({
+    id: "test-approval",
+    tool: "browser_type",
+    domain: "https://example.com",
+    sensitive: true,
+    reason: "Type into a sensitive field.",
+    target: { url: "https://example.com/account" },
+    element: { tag: "input", text: "[redacted]" },
+  });
+  const card = document.getElementById("devspace-ai-approval");
+  ok(!card.hidden, "The approval card opens");
+  is(
+    card.querySelector("#devspace-ai-approval-domain").textContent,
+    "https://example.com",
+    "The approval card names the live origin"
+  );
+  ok(
+    !card.querySelector("#devspace-ai-approval-sensitive").hidden,
+    "The approval card marks a sensitive field"
+  );
+  panel.resolveApproval("test-approval");
+  panel.clearTask();
 });
 
 add_task(async function test_dashboard_reference_layout_and_quick_connect() {
