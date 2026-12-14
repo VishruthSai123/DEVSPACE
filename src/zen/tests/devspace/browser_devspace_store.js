@@ -375,6 +375,7 @@ add_task(async function test_overlay_dialogs_use_shared_tokens() {
   const primary = modal.querySelector(
     ".devspace-modal-footer .devspace-button-primary"
   );
+  const card = document.querySelector(".devspace-tool-card");
   is(
     getComputedStyle(modal).borderRadius,
     "18px",
@@ -382,7 +383,7 @@ add_task(async function test_overlay_dialogs_use_shared_tokens() {
   );
   is(
     getComputedStyle(modal).backgroundColor,
-    "rgb(30, 28, 25)",
+    getComputedStyle(card).backgroundColor,
     "Dialogs use the shared card surface"
   );
   is(
@@ -400,6 +401,67 @@ add_task(async function test_overlay_dialogs_use_shared_tokens() {
     () => layer.hidden,
     "The project dialog closes"
   );
+});
+
+add_task(async function test_devspace_follows_live_zen_theme_tokens() {
+  await waitForDevSpace();
+  gDevSpace.openDashboard();
+  await TestUtils.waitForCondition(
+    () => !document.getElementById("devspace-dashboard").hidden,
+    "The dashboard opens for the theme test"
+  );
+  const root = document.documentElement;
+  const dashboard = document.getElementById("devspace-dashboard");
+  const topbar = document.querySelector(".devspace-topbar");
+  const card = document.querySelector(
+    ".devspace-resource-empty-state, .devspace-tool-card"
+  );
+  const create = document.querySelector(
+    ".devspace-quick-connect-button.is-primary, .devspace-ai-send"
+  );
+  const colors = () => ({
+    background: getComputedStyle(dashboard).backgroundColor,
+    toolbar: getComputedStyle(topbar).backgroundColor,
+    card: card ? getComputedStyle(card).backgroundColor : "",
+    create: create ? getComputedStyle(create).backgroundColor : "",
+  });
+  const before = colors();
+  const overrides = {
+    "--zen-main-browser-background": "rgb(22, 30, 38)",
+    "--zen-main-browser-background-toolbar": "rgb(28, 36, 46)",
+    "--zen-primary-color": "rgb(212, 82, 120)",
+  };
+  try {
+    for (const [name, value] of Object.entries(overrides)) {
+      root.style.setProperty(name, value);
+    }
+    await new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
+    );
+    const after = colors();
+    is(
+      after.background,
+      "rgb(22, 30, 38)",
+      "The dashboard background follows the live Zen canvas color"
+    );
+    is(
+      after.toolbar,
+      "rgb(28, 36, 46)",
+      "The top bar follows the live Zen toolbar color"
+    );
+    ok(
+      after.card !== before.card,
+      "Cards follow the live Zen accent surface"
+    );
+    ok(
+      after.create !== before.create,
+      "Creation actions follow the live Zen accent"
+    );
+  } finally {
+    for (const name of Object.keys(overrides)) {
+      root.style.removeProperty(name);
+    }
+  }
 });
 
 add_task(async function test_dashboard_reference_layout_and_quick_connect() {

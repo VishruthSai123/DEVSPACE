@@ -98,6 +98,10 @@ source code from either project is vendored. See the licensing notes below.
   total height and 22 px inset. The AI panel is a flush 360 px pane with a
   1 px divider and no internal gutter. Opening and closing animate width and
   opacity over 160 ms.
+- The AI panel has no separate color theme. It uses the same live Zen canvas,
+  toolbar, card, border, and text variables as the dashboard, and its action
+  buttons use the user's Zen accent, so light/dark mode and theme mods apply
+  to both surfaces together.
 - The docked panel is height-constrained by the browser content area. The
   transcript owns the scroll, the composer stays pinned at the bottom, and a
   long agent run cannot grow the tab or push the composer off-screen.
@@ -468,7 +472,7 @@ Automated checks:
 - `npm run typecheck`
 - `npm run test:devspace` (21/21)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 94/94 passed, including the native AI sidebar, 160 ms
+- Browser mochitest 98/98 passed, including the native AI sidebar, 160 ms
   transition, header alignment, overlay tokens, content-resize checks, and the
   AI empty/active transcript state
 

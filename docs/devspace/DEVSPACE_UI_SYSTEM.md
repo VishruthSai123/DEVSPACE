@@ -1,11 +1,12 @@
 # DEVSPACE UI System
 
-DEVSPACE has one self-contained design system. Its surfaces use a single
-DEVSPACE token set, type scale, radius scale, spacing scale, and motion system,
-with Zen's real icon set and native browser layout. It intentionally does not
-borrow Zen's component tokens, which are tuned for the browser chrome. The rest
-of the browser remains Zen/Firefox; this document covers the DEVSPACE dashboard,
-project switcher, dialogs, lists, AI sidebar, and action buttons.
+DEVSPACE uses Zen's live chrome theme as its single color source. Dashboard
+surfaces, overlays, and the AI sidebar map directly to the same `--zen-*` theme
+variables as the browser, so light/dark mode, the user's accent, canvas,
+toolbar, and theme mods update DEVSPACE in place. Layout, typography, radii,
+spacing, and motion remain DEVSPACE-owned. The rest of the browser remains
+Zen/Firefox; this document covers the DEVSPACE dashboard, project switcher,
+dialogs, lists, AI sidebar, and action buttons.
 
 ## Sources audited
 
@@ -22,13 +23,17 @@ project switcher, dialogs, lists, AI sidebar, and action buttons.
 
 | Purpose | Token |
 | --- | --- |
-| Page background | `--devspace-bg` (`#121110` dark, `#f5f3ef` light) |
-| Sidebar / fields | `--devspace-sidebar` (`#181614` dark, `#efece5` light) |
-| Card surface / hover | `--devspace-card`, `--devspace-card-hover` |
-| Border / strong border | `--devspace-border`, `--devspace-border-strong` |
-| Accent / accent ink | `--devspace-accent`, `--devspace-accent-ink` |
-| Selection / focus highlight | `--devspace-highlight` (`#8fb8ad` dark, `#6f9a8f` light) |
-| Creation / AI action | `--devspace-create`, `--devspace-create-hover`, `--devspace-create-ink` |
+| Page canvas | `--devspace-bg` → `--zen-main-browser-background` |
+| Toolbar / top bar | `--devspace-toolbar` → `--zen-main-browser-background-toolbar` |
+| Sidebar / rail | `--devspace-sidebar` → `--zen-colors-secondary` |
+| Card surface | `--devspace-card` → a mix of `--zen-colors-tertiary`, `--zen-colors-secondary`, and theme text |
+| Card hover | `--devspace-card-hover` → card lifted with theme text |
+| Border / strong border | `--devspace-border` → `--zen-colors-border`; `--devspace-border-strong` → `--zen-colors-border-contrast` |
+| Text | `--devspace-text` → `--toolbox-textcolor`, falling back to `--zen-colors-primary-foreground` |
+| Muted text | `--devspace-muted` → theme text mixed with transparent |
+| Selection / focus | `--devspace-highlight` → `--zen-accent-button-color`, falling back to `--zen-primary-color` |
+| Creation / AI action | `--devspace-create` → `--in-content-primary-button-background`; ink → `--in-content-primary-button-text-color` |
+| Semantic status | green/amber/red status tokens remain semantic; they are not remapped to the user accent |
 | Typography | Inter, Segoe UI Variable Text, Segoe UI, system-ui |
 | Type scale | 11 / 12 / 13.5 / 14 / 16 / 20 / 26 px; weights 450/550/600 |
 | Spacing | 4 / 8 / 12 / 16 / 24 / 32 px (`--devspace-space-1` … `--devspace-space-6`) |
@@ -39,31 +44,31 @@ project switcher, dialogs, lists, AI sidebar, and action buttons.
 | Recent column | 280 px on wide screens |
 | Shadow | `--devspace-shadow-card` for surfaces and `--devspace-shadow-popover` for menus, dialogs, and toasts |
 | Motion | 120 ms popovers/dialogs, 160 ms AI sidebar, one functional spinner |
-| Muted text | `--devspace-muted` (`#a69e92` dark, `#706a60` light) |
+| Muted text | `--devspace-muted` → theme text mixed with transparent |
 
-One token block defines the `--devspace-*` aliases with `light-dark()` for the
-dashboard, overlays, and the AI sidebar. The dark side uses a warm charcoal
-`#121110` page, `#181614` sidebar, `#1e1c19` cards, `#302b25` borders,
-`#f2eee7` text, and `#a69e92` muted text. The light side is a warm ivory
-`#f5f3ef` page, `#efece5` sidebar, `#fcfbf8` cards, `#e5e0d6` borders,
-`#211e19` text, and `#706a60` muted text. Selection and focus use a muted sage,
-not a neon cyan. Creation and AI send actions use terracotta; general primary
-buttons are neutral bordered cards. Surfaces use soft card shadows and flat
-fills: no gradients, glass, blur, glow, or translucent panels.
+The color block is a mapping layer, not a second palette. It contains no
+`color-scheme` override: DEVSPACE inherits the browser's light/dark scheme, and
+every color token references the live Zen custom properties. The fallback values
+in the `var()` chains only apply when a DEVSPACE surface is detached from the
+browser chrome. Changing the Zen accent, canvas, toolbar, theme mode, or a theme
+mod updates the dashboard, overlays, and AI sidebar without JavaScript color
+syncing. Selection and focus use the user's accent; creation and AI send actions
+use Zen's contrast-adjusted accent button; general primary buttons remain
+neutral bordered cards.
 
 ## Component mapping
 
 | DEVSPACE surface | Zen pattern |
 | --- | --- |
 | Dashboard top bar | 86 px total: 22 px titlebar inset + 64 px row with `Space / Overview`, omnibox, AI action, primary action |
-| Project sidebar | 72 px compact rail: 44 px Space tiles with initials, active 1 px sage border, add tile, Local lock |
+| Project sidebar | 72 px compact rail: 44 px Space tiles with initials, active 1 px user-accent border, add tile, Local lock |
 | Project header | 36 px project glyph beside a 26 px title; badges beneath; actions align right |
 | Content area | 24 px padding, 960 px max width, auto margins; flexible resources column + 280 px recent panel on wide screens |
 | Resources empty | single solid 18 px card with globe tile, copy, and GitHub / Vercel / localhost / Custom URL actions |
 | Resource cards | flat 14 px card, 28 px neutral category tile, URL and identity rows, Open button |
 | Resource menu | pin and overflow actions in the card header; overflow opens an action dialog |
 | Tool grid | 2×2 14 px bordered cards with a soft card shadow on wide screens, one column at 760 px |
-| Buttons | 10 px controls at 32–34 px height; general primary actions are neutral bordered cards, creation and AI send use terracotta |
+| Buttons | 10 px controls at 32–34 px height; general primary actions are neutral bordered cards, creation and AI send use Zen's accent button |
 | Icon buttons | 26–30 px controls, 8–10 px radius, contrast hover, 14–16 px icon |
 | AI sidebar | native flex sibling, 360 px default (320-560 px draggable), 300-340 px tablet, full-screen narrow; flush 1 px divider; outer right corners rounded to the page radius; fixed content height with an internal transcript scroller and a pinned composer; 160 ms width/opacity transition |
 | Project switcher | 300 px anchored popup, 18 px panel radius, 10 px rows, native select |
@@ -123,8 +128,17 @@ presentation.
 
 ## Verified
 
-- Light and dark dashboard renders were inspected in the built browser at
-  1440×900; the reference palette is the dark presentation.
+- Light and dark dashboard renders were inspected in the built browser using
+  the actual Zen light and dark profiles. The surfaces matched the Zen canvas
+  (`rgb(235, 235, 235)` light, `rgb(27, 27, 27)` dark), the Zen toolbar, the
+  user accent (orange light profile, navy dark profile), and the theme text
+  colors.
+- A browser test injects a custom Zen canvas, toolbar, and accent on the
+  document root and verifies that the DEVSPACE dashboard background, top bar,
+  card surface, and creation action update live from those variables.
+- DEVSPACE does not set its own `color-scheme`; it inherits the browser's
+  light/dark scheme, so a Zen theme-mode switch updates dashboard and AI
+  surfaces without a page reload.
 - Live geometry at 1440×900 uses a compact 72 px Space rail, an 86 px top bar
   (64 px content + 22 px titlebar inset), 24 px content padding, a 960 px
   centered content column, a flexible resources column, a 280 px recent column,
@@ -156,7 +170,7 @@ presentation.
   with another identity, Move up, Move down, Edit, and Remove.
 - Project dialog, project switcher, tab manager, identity manager, resource
   cards, and tool cards were inspected after the revamp.
-- `zen/tests/devspace` is green: 94/94 passed (96 checks).
+- `zen/tests/devspace` is green: 98/98 passed (100 checks).
 - Screenshots: `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
   `devspace-dashboard-light.png` (light 1440),
   `devspace-dashboard-tablet.png` (985),
@@ -185,14 +199,15 @@ high-contrast/forced-colors pass, and keyboard-only acceptance of every dialog.
   11 px captions. Weights are limited to 450/550/600, copy is sentence case,
   and tracking is neutral.
 - Surfaces use one radius scale: 6 / 8 / 10 / 14 / 18 / 20 px. Cards use 14 px,
-  14 px cards, 10 px controls, 8-10 px rows, 18 px dialogs, and a 20 px page.
-  Only semantic status pills use 999 px; circles use 50%. The former global
-  40 px / pill rounding pass and the mixed 6/7/9/12/18 px values have been
-  removed.
-- The dark palette uses a warm `#121110` background, `#181614` sidebar,
-  `#1e1c19` cards, `#302b25` borders, `#f2eee7` text, `#a69e92` muted text, and
-  a muted sage (`#8fb8ad`) selection highlight. Primary actions are neutral
-  bordered cards; creation and AI send actions use terracotta.
+  10 px controls, 8-10 px rows, 18 px dialogs, and a 20 px page. Only semantic
+  status pills use 999 px; circles use 50%. The former global 40 px / pill
+  rounding pass and the mixed 6/7/9/12/18 px values have been removed.
+- The color system is Zen-derived: canvas and toolbar use the live Zen
+  background tokens, the rail uses `--zen-colors-secondary`, cards are a lifted
+  mix of `--zen-colors-tertiary` and theme text, borders use
+  `--zen-colors-border`, text uses `--toolbox-textcolor`, selection uses the
+  user accent, and creation/send actions use Zen's contrast-adjusted accent
+  button. Semantic status colors remain green/amber/red.
 - Project colors are theme-aware: darker slate/teal/amber/blue/purple/rose/
   green/orange values in light mode and the original pastels in dark mode.
 - The top bar omnibox filters resources as you type and opens a normalized

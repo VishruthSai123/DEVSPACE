@@ -24,7 +24,7 @@ LTO configuration.
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
 | Unit tests | `npm run test:devspace` - 21/21 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` - 94/94 passed (96 checks) |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` - 98/98 passed (100 checks) |
 
 ### Local environment overrides
 
@@ -65,7 +65,7 @@ mach mochitest --headless zen/tests/devspace
 Passed: 93
 Failed: 0
 Todo: 0
-Ran 96 checks (95 subtests, 1 tests) — OK
+Ran 100 checks (99 subtests, 1 tests) — OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
@@ -76,7 +76,8 @@ shared header alignment, overlay token usage, project/resource icon
 normalization, the reference layout (72 px rail, 960 px centered content,
 2×2 tool cards), the conditional resources empty state with four quick-connect
 presets, omnibox URL normalization and rejection, the AI panel's empty/active
-transcript state, docked split geometry, and long-chat transcript scrolling.
+transcript state, docked split geometry, long-chat transcript scrolling, and
+live Zen theme inheritance for the canvas, toolbar, cards, and creation actions.
 
 ## Manual acceptance checks
 
@@ -102,7 +103,7 @@ The DEVSPACE surfaces were subsequently rebuilt on one token set and the real
 Zen icon set; the light and dark dashboard, project dialog, project switcher,
 tab manager, identity manager, snapshots, and settings were inspected in the
 built browser. The UI mapping is recorded in `DEVSPACE_UI_SYSTEM.md`, and the
-browser mochitest is 94/94 passed after the reference-layout,
+browser mochitest is 98/98 passed after the reference-layout,
 native sidebar, header-alignment, overlay, and responsive passes.
 
 The reference revamp was measured in the built browser at 1440×900: 72 px Space
@@ -132,14 +133,17 @@ one radius scale: 14 px cards, 10 px controls, 8–10 px rows, 18 px dialogs, an
 use 50%. The former global 40 px / pill rounding pass and the mixed
 6/7/9/12/18 px values have been removed.
 
-The dark palette uses a warm `#121110` page, `#181614` sidebar, `#1e1c19`
-cards, `#302b25` 1 px borders, `#f2eee7` text, and `#a69e92` muted text. The
-muted sage highlight (`#8fb8ad`) is reserved for selection, focus, and semantic
-status states. Primary actions are neutral bordered cards; creation and AI send
-actions use terracotta. Project colors are theme-aware so light-mode icons keep
-sufficient contrast. The light presentation uses the same warm structure,
-spacing, and heavier type scale. Surfaces are flat: no gradients, glass, blur,
-glow, or translucent panels.
+The color system is Zen-derived. The page canvas uses
+`--zen-main-browser-background`, the toolbar uses
+`--zen-main-browser-background-toolbar`, the rail uses `--zen-colors-secondary`,
+cards use a lifted mix of `--zen-colors-tertiary` and theme text, borders use
+`--zen-colors-border`, and text uses `--toolbox-textcolor`. Selection and focus
+use `--zen-accent-button-color`; creation and AI send use Zen's
+`--in-content-primary-button-background`/text pair. DEVSPACE no longer sets its
+own `color-scheme`, so Zen light/dark mode and user accent/canvas/toolbar
+customization flow through without JavaScript color syncing. Project colors are
+theme-aware so light-mode icons keep sufficient contrast. Surfaces are flat: no
+gradients, glass, blur, glow, or translucent panels.
 
 A browser-sidebar overlap bug was reproduced at 980 px with the Zen sidebar
 expanded: the tabbox stayed full-width under the sidebar, so the dashboard’s

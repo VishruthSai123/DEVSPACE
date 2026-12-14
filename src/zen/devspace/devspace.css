@@ -17,33 +17,41 @@
 .devspace-dashboard,
 .devspace-overlay-root,
 #devspace-ai-box {
-  color-scheme: light dark;
-  --devspace-bg: light-dark(#f5f3ef, #121110);
-  --devspace-sidebar: light-dark(#efece5, #181614);
-  --devspace-card: light-dark(#fcfbf8, #1e1c19);
-  --devspace-card-hover: light-dark(#f6f2ea, #26221d);
-  --devspace-border: light-dark(#e5e0d6, #302b25);
-  --devspace-border-strong: light-dark(#cec7ba, #453e35);
-  --devspace-text: light-dark(#211e19, #f2eee7);
-  --devspace-muted: light-dark(#706a60, #a69e92);
-  --devspace-accent: light-dark(#26221d, #f2eee7);
-  --devspace-accent-hover: light-dark(#37322b, #fbf8f2);
-  --devspace-accent-ink: light-dark(#fcfbf8, #1a1714);
-  --devspace-highlight: light-dark(#6f9a8f, #8fb8ad);
+  /* DEVSPACE surfaces are live aliases of the Zen chrome theme. The fallbacks
+   * only apply when the surface is detached from the browser chrome. */
+  --devspace-bg: var(--zen-main-browser-background, light-dark(#f5f3ef, #121110));
+  --devspace-toolbar: var(--zen-main-browser-background-toolbar, var(--devspace-bg));
+  --devspace-sidebar: var(--zen-colors-secondary, light-dark(#efece5, #181614));
+  --devspace-card: color-mix(
+    in srgb,
+    var(--zen-colors-tertiary, light-dark(#fcfbf8, #1e1c19)) 84%,
+    var(--devspace-text) 10%,
+    var(--zen-colors-secondary, light-dark(#efece5, #181614)) 6%
+  );
+  --devspace-card-hover: color-mix(in srgb, var(--devspace-card) 90%, var(--devspace-text) 10%);
+  --devspace-border: var(--zen-colors-border, light-dark(#e5e0d6, #302b25));
+  --devspace-border-strong: var(--zen-colors-border-contrast, light-dark(#cec7ba, #453e35));
+  --devspace-text: var(--toolbox-textcolor, var(--zen-colors-primary-foreground, light-dark(#211e19, #f2eee7)));
+  --devspace-muted: color-mix(in srgb, var(--devspace-text) 62%, transparent);
+  --devspace-ink-solid: var(--zen-branding-bg, light-dark(#f5f3ef, #121110));
+  --devspace-accent: var(--devspace-text);
+  --devspace-accent-hover: color-mix(in srgb, var(--devspace-text) 84%, transparent);
+  --devspace-accent-ink: var(--devspace-ink-solid);
+  --devspace-highlight: var(--zen-accent-button-color, var(--zen-primary-color, light-dark(#6f9a8f, #8fb8ad)));
   --devspace-highlight-soft: color-mix(in srgb, var(--devspace-highlight) 16%, transparent);
-  --devspace-teal: var(--devspace-highlight);
+  --devspace-teal: light-dark(#4f8a7c, #8fb8ad);
   --devspace-amber: light-dark(#b98545, #d8a55f);
   --devspace-amber-border: color-mix(in srgb, var(--devspace-amber) 30%, var(--devspace-border));
   --devspace-amber-bg: color-mix(in srgb, var(--devspace-amber) 10%, var(--devspace-card));
-  --devspace-create: light-dark(#cf7f45, #e09a5c);
-  --devspace-create-hover: light-dark(#dc8f55, #eca96c);
-  --devspace-create-ink: light-dark(#fffaf4, #23160c);
+  --devspace-create: var(--in-content-primary-button-background, var(--zen-accent-button-background, var(--devspace-highlight)));
+  --devspace-create-hover: var(--in-content-primary-button-background-hover, color-mix(in srgb, var(--devspace-create) 88%, var(--devspace-text)));
+  --devspace-create-ink: var(--in-content-primary-button-text-color, var(--devspace-ink-solid));
   --devspace-danger: light-dark(#b4483c, #ff9b91);
-  --devspace-danger-bg: light-dark(#fdf1ee, #2c1b18);
-  --devspace-icon-tile: light-dark(#f0ece4, #26221d);
-  --devspace-icon-tile-ink: light-dark(#5f594f, #c9c0b4);
-  --devspace-brand-mark: light-dark(#26221d, #f2eee7);
-  --devspace-brand-ink: light-dark(#fcfbf8, #1a1714);
+  --devspace-danger-bg: color-mix(in srgb, var(--devspace-danger) 10%, var(--devspace-card));
+  --devspace-icon-tile: color-mix(in srgb, var(--devspace-card) 88%, var(--devspace-text) 12%);
+  --devspace-icon-tile-ink: color-mix(in srgb, var(--devspace-text) 72%, transparent);
+  --devspace-brand-mark: var(--devspace-text);
+  --devspace-brand-ink: var(--devspace-ink-solid);
   --devspace-surface: var(--devspace-card);
   --devspace-surface-soft: var(--devspace-sidebar);
   --devspace-bg-raised: var(--devspace-card);
@@ -1880,12 +1888,11 @@
  *
  * Desktop geometry at 1440 px: 256 px sidebar, 78 px top bar, 48 px content
  * padding, flexible resources column + 24 px gap + 304 px recent panel.
- * The dark values are the approved reference palette; light values keep the
- * same structure under a light color scheme.
  */
 
+/* Dashboard theme: the same live Zen chrome variables as the browser. */
+
 .devspace-dashboard {
-  color-scheme: light dark;
   color: var(--devspace-text);
   background: var(--devspace-bg);
   border-radius: var(--devspace-radius-page);
@@ -2169,7 +2176,7 @@
   gap: 20px;
   padding: 0 48px;
   border-bottom: 1px solid var(--devspace-border);
-  background: var(--devspace-bg);
+  background: var(--devspace-toolbar);
 }
 
 .devspace-breadcrumb {
@@ -3153,7 +3160,7 @@
   flex-basis: calc(var(--devspace-topbar-height) + var(--devspace-titlebar-inset));
   padding: var(--devspace-titlebar-inset) max(var(--devspace-content-padding), calc((100% - var(--devspace-content-max)) / 2)) 0;
   gap: var(--devspace-space-4);
-  background: var(--devspace-bg);
+  background: var(--devspace-toolbar);
   border-bottom: 1px solid var(--devspace-border);
 }
 
@@ -3305,7 +3312,7 @@
   margin-inline: auto;
   padding: var(--devspace-content-padding);
   overflow-x: hidden;
-  background: var(--devspace-bg);
+  background: transparent;
 }
 
 .devspace-hero {
@@ -3938,10 +3945,9 @@
 }
 
 /* Overlay theme: dialogs, project switcher, confirmations, and toasts use the
- * same reference palette as the dashboard. */
+ * same live Zen theme variables as the dashboard. */
 
 .devspace-overlay-root {
-  color-scheme: light dark;
   color: var(--devspace-text);
   font-family:
     Inter,
@@ -4058,7 +4064,6 @@
   border: 0;
   border-start-end-radius: var(--devspace-radius-page);
   border-end-end-radius: var(--devspace-radius-page);
-  color-scheme: light dark;
 }
 
 #devspace-ai-box.is-resizing {
@@ -4093,7 +4098,7 @@
   box-sizing: border-box;
   min-height: calc(var(--devspace-topbar-height) + var(--devspace-titlebar-inset));
   padding-top: var(--devspace-titlebar-inset);
-  background: var(--devspace-sidebar);
+  background: var(--devspace-toolbar);
   border-bottom: 1px solid var(--devspace-border);
 }
 
@@ -4177,11 +4182,10 @@
   --devspace-ai-muted: var(--devspace-muted);
   --devspace-ai-accent: var(--devspace-accent);
   --devspace-ai-accent-ink: var(--devspace-accent-ink);
-  --devspace-ai-teal: var(--devspace-highlight);
+  --devspace-ai-teal: var(--devspace-teal);
   --devspace-ai-amber: var(--devspace-amber);
   --devspace-ai-danger: var(--devspace-danger);
   --devspace-ai-danger-bg: var(--devspace-danger-bg);
-  color-scheme: light dark;
   color: var(--devspace-ai-text);
   font-family:
     Inter,
@@ -6666,7 +6670,6 @@
  */
 
 .devspace-overlay-root {
-  color-scheme: light dark;
   color: var(--devspace-text);
   font-family:
     Inter,
@@ -6914,7 +6917,7 @@
   --devspace-ai-muted: var(--devspace-muted);
   --devspace-ai-accent: var(--devspace-accent);
   --devspace-ai-accent-ink: var(--devspace-accent-ink);
-  --devspace-ai-teal: var(--devspace-highlight);
+  --devspace-ai-teal: var(--devspace-teal);
   --devspace-ai-amber: var(--devspace-amber);
   --devspace-ai-danger: var(--devspace-danger);
   --devspace-ai-danger-bg: var(--devspace-danger-bg);
@@ -6929,7 +6932,7 @@
   box-sizing: border-box;
   min-height: calc(var(--devspace-topbar-height) + var(--devspace-titlebar-inset));
   padding-top: var(--devspace-titlebar-inset);
-  background: var(--devspace-sidebar);
+  background: var(--devspace-toolbar);
   border-bottom: 1px solid var(--devspace-border);
 }
 
