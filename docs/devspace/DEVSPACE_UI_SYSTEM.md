@@ -32,7 +32,7 @@ project switcher, dialogs, lists, AI sidebar, and action buttons.
 | Typography | Inter, Segoe UI Variable Text, Segoe UI, system-ui |
 | Type scale | 11 / 12 / 13.5 / 14 / 16 / 20 / 26 px; weights 450/550/600 |
 | Spacing | 4 / 8 / 12 / 16 / 24 / 32 px (`--devspace-space-1` … `--devspace-space-6`) |
-| Radii | 6 / 8 / 10 / 14 / 18 / 24 px (`--devspace-radius-xs` … `--devspace-radius-page`); 999 px only for semantic status pills and composer controls, 50% only for circles |
+| Radii | 6 / 8 / 10 / 14 / 18 / 20 px (`--devspace-radius-xs` … `--devspace-radius-page`); 999 px only for semantic status pills and composer controls, 50% only for circles |
 | Sidebar width | 72 px compact Space rail (`--devspace-sidebar-width`) |
 | Top bar height | 64 px content + 22 px titlebar inset = 86 px (`--devspace-topbar-height`, `--devspace-titlebar-inset`) |
 | Center width | 960 px max, auto margins (`--devspace-content-max`) |
@@ -65,7 +65,7 @@ fills: no gradients, glass, blur, glow, or translucent panels.
 | Tool grid | 2×2 14 px bordered cards with a soft card shadow on wide screens, one column at 760 px |
 | Buttons | 10 px controls at 32–34 px height; general primary actions are neutral bordered cards, creation and AI send use terracotta |
 | Icon buttons | 26–30 px controls, 8–10 px radius, contrast hover, 14–16 px icon |
-| AI sidebar | native flex sibling, 360 px default (320–560 px draggable), 300–340 px tablet, full-screen narrow; flush 1 px divider; fixed content height with an internal transcript scroller and a pinned composer; 160 ms width/opacity transition |
+| AI sidebar | native flex sibling, 360 px default (320-560 px draggable), 300-340 px tablet, full-screen narrow; flush 1 px divider; outer right corners rounded to the page radius; fixed content height with an internal transcript scroller and a pinned composer; 160 ms width/opacity transition |
 | Project switcher | 300 px anchored popup, 18 px panel radius, 10 px rows, native select |
 | Dialogs | 18 px card surface; 520 px standard, 680 px wide; 10 px fields/buttons; soft header/footer hairline |
 | Lists | 1 px rows with hover tint |
@@ -150,13 +150,13 @@ presentation.
 - The radius scale was inspected on the dashboard, resource/tool rows, project
   rows, buttons, fields, badges, project switcher, edit dialog, settings dialog,
   and confirmation surfaces. The former global 40 px / pill rounding pass is
-  gone, and every remaining radius is on the 6/8/10/14/18/24 px scale or is a
+  gone, and every remaining radius is on the 6/8/10/14/18/20 px scale or is a
   semantic 999 px status pill / 50% circle.
 - The resource overflow menu was opened in the built browser and exposes Open
   with another identity, Move up, Move down, Edit, and Remove.
 - Project dialog, project switcher, tab manager, identity manager, resource
   cards, and tool cards were inspected after the revamp.
-- `zen/tests/devspace` is green: 93/93 passed (94 checks).
+- `zen/tests/devspace` is green: 94/94 passed (96 checks).
 - Screenshots: `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
   `devspace-dashboard-light.png` (light 1440),
   `devspace-dashboard-tablet.png` (985),
@@ -184,8 +184,8 @@ high-contrast/forced-colors pass, and keyboard-only acceptance of every dialog.
   16 px section heading, 14 px body, 13.5 px compact body, 12 px meta, and
   11 px captions. Weights are limited to 450/550/600, copy is sentence case,
   and tracking is neutral.
-- Surfaces use one radius scale: 6 / 8 / 10 / 14 / 18 / 24 px. Cards use 14 px,
-  14 px cards, 10 px controls, 8–10 px rows, 18 px dialogs, and a 24 px page.
+- Surfaces use one radius scale: 6 / 8 / 10 / 14 / 18 / 20 px. Cards use 14 px,
+  14 px cards, 10 px controls, 8-10 px rows, 18 px dialogs, and a 20 px page.
   Only semantic status pills use 999 px; circles use 50%. The former global
   40 px / pill rounding pass and the mixed 6/7/9/12/18 px values have been
   removed.

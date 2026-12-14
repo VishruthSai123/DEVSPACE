@@ -70,7 +70,7 @@ Updated: 2026-12-13
       actions, flexible resource column + 280 px recent panel.
 - [x] One scale: 10.5/11.5/12.5/13/15/18/24 px type, 4/8/12/16/24/32 px
       spacing, 6/8/10/14/18/24 px radii, 14 px cards, 10 px controls, 8-10 px
-      rows, 18 px dialogs, 24 px outer page corners, 2x2 tool cards, and a
+      rows, 18 px dialogs, 20 px outer page corners, 2x2 tool cards, and a
       flush 1 px AI divider.
 - [x] Rebuilt the first-resource state as one solid card with real GitHub,
       Vercel, localhost, and Custom URL quick-connect actions; the header Add
@@ -200,7 +200,7 @@ Updated: 2026-12-13
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 93/93 passed (94 checks, headless), including the reference layout, omnibox, quick-connect, AI empty/active state, AI docked split geometry, long-chat transcript scrolling, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
+| Browser mochitests | Passed: `zen/tests/devspace` 94/94 passed (96 checks, headless), including the reference layout, omnibox, quick-connect, AI empty/active state, AI docked split geometry, long-chat transcript scrolling, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -235,7 +235,7 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   resized and persisted the width, and closing it restored the viewport. Tablet
   kept a docked pane and narrow windows switched to full-screen. The dashboard
   top bar and AI header aligned at 86 px total, and the AI panel was a flush
-  360 px pane with a 1 px divider and square right corners.
+  360 px pane with a 1 px divider and right corners rounded to the page radius.
 - Enabling compact mode cleared the empty-tab guard and collapsed the expanded
   sidebar; the navigator toolbox moved off-screen to the left instead of
   staying pinned open.
@@ -251,7 +251,7 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   `devspace-settings-data.png` and `devspace-compatibility.png`.
 - Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
 - Final verification: lint 0, unit 21/21, typecheck passed, browser mochitest
-  93/93 passed (94 checks). Evidence: `devspace-dashboard.png`,
+  94/94 passed (96 checks). Evidence: `devspace-dashboard.png`,
   `devspace-dashboard-light.png`, `devspace-dashboard-tablet.png`,
   `devspace-dashboard-tablet-light.png`, `devspace-dashboard-mobile.png`,
   `devspace-dashboard-mobile-light.png`, `devspace-ai-empty.png`,

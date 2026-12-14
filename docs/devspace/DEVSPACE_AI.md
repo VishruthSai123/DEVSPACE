@@ -468,7 +468,7 @@ Automated checks:
 - `npm run typecheck`
 - `npm run test:devspace` (21/21)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 93/93 passed, including the native AI sidebar, 160 ms
+- Browser mochitest 94/94 passed, including the native AI sidebar, 160 ms
   transition, header alignment, overlay tokens, content-resize checks, and the
   AI empty/active transcript state
 

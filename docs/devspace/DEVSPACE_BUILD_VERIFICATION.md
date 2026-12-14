@@ -24,7 +24,7 @@ LTO configuration.
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
 | Unit tests | `npm run test:devspace` - 21/21 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` - 93/93 passed (94 checks) |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` - 94/94 passed (96 checks) |
 
 ### Local environment overrides
 
@@ -65,13 +65,13 @@ mach mochitest --headless zen/tests/devspace
 Passed: 93
 Failed: 0
 Todo: 0
-Ran 94 checks (93 subtests, 1 tests) — OK
+Ran 96 checks (95 subtests, 1 tests) — OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
 resource creation, snapshot sanitization, missing-container repair, the native
 AI sidebar box/splitter/host, content-viewport shrink and restore, splitter
-visibility, the 24 px page radius, 18 px dialogs, 10 px controls, the 86 px
+visibility, the 20 px page radius, 18 px dialogs, 10 px controls, the 86 px
 shared header alignment, overlay token usage, project/resource icon
 normalization, the reference layout (72 px rail, 960 px centered content,
 2×2 tool cards), the conditional resources empty state with four quick-connect
@@ -102,7 +102,7 @@ The DEVSPACE surfaces were subsequently rebuilt on one token set and the real
 Zen icon set; the light and dark dashboard, project dialog, project switcher,
 tab manager, identity manager, snapshots, and settings were inspected in the
 built browser. The UI mapping is recorded in `DEVSPACE_UI_SYSTEM.md`, and the
-browser mochitest is 93/93 passed after the reference-layout,
+browser mochitest is 94/94 passed after the reference-layout,
 native sidebar, header-alignment, overlay, and responsive passes.
 
 The reference revamp was measured in the built browser at 1440×900: 72 px Space
@@ -128,7 +128,7 @@ The dashboard uses a compact 72 px Space rail, an 86 px top bar (64 px content
 plus a 22 px titlebar inset), 24 px content padding, a 960 px centered workspace,
 a 280 px recent column on wide screens, and a 2×2 tool-card grid. Surfaces use
 one radius scale: 14 px cards, 10 px controls, 8–10 px rows, 18 px dialogs, and
-24 px outer page corners. Only semantic status pills use 999 px and only circles
+20 px outer page corners. Only semantic status pills use 999 px and only circles
 use 50%. The former global 40 px / pill rounding pass and the mixed
 6/7/9/12/18 px values have been removed.
 
@@ -211,7 +211,7 @@ The AI panel and local harness were exercised in the built preview:
   persisted across close/reopen.
 - The docked sidebar starts below the browser top bar. The window controls span
   above it, the AI header uses a 22 px top inset to clear them, and the webpage
-  view and dashboard use a 24 px outer radius.
+  view and dashboard use a 20 px outer radius.
 - Tablet widths kept the sidebar docked at 300–340 px and reflowed the dashboard
   to its narrow layout. Narrow windows switched to a full-screen AI surface with
   safe-area padding.

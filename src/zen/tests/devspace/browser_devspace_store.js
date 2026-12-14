@@ -302,11 +302,18 @@ add_task(async function test_ai_surface_is_mounted() {
     "Native AI sidebar starts collapsed"
   );
   ok(splitter.collapsed, "Native AI splitter starts collapsed");
+  if (!box.classList.contains("is-fullscreen")) {
+    is(
+      getComputedStyle(box).borderTopRightRadius,
+      "20px",
+      "The docked AI pane uses the page corner radius"
+    );
+  }
   const dashboard = document.getElementById("devspace-dashboard");
   is(
     getComputedStyle(dashboard).borderRadius,
-    "24px",
-    "The dashboard page view uses a 24 px radius"
+    "20px",
+    "The dashboard page view uses a 20 px radius"
   );
   const browserContainer = document.querySelector(
     "#tabbrowser-tabpanels .browserSidebarContainer"

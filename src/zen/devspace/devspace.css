@@ -53,7 +53,7 @@
   --devspace-radius-md: 10px;
   --devspace-radius-lg: 14px;
   --devspace-radius-xl: 18px;
-  --devspace-radius-page: 24px;
+  --devspace-radius-page: 20px;
   --devspace-radius-pill: 999px;
   --devspace-radius: var(--devspace-radius-lg);
   --devspace-radius-small: var(--devspace-radius-sm);
@@ -4056,7 +4056,8 @@
   overflow: hidden;
   background: var(--devspace-bg);
   border: 0;
-  border-radius: 0;
+  border-start-end-radius: var(--devspace-radius-page);
+  border-end-end-radius: var(--devspace-radius-page);
   color-scheme: light dark;
 }
 
