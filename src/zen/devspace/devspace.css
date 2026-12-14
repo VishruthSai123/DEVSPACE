@@ -3282,8 +3282,19 @@
   height: 32px;
   min-height: 32px;
   padding: 0 12px;
+  border: 1px solid var(--devspace-border-strong);
+  border-radius: var(--devspace-control-radius);
+  background: var(--devspace-card);
+  color: var(--devspace-text);
   font-size: var(--devspace-font-body);
   white-space: nowrap;
+  box-shadow: 0 1px 2px light-dark(rgba(45, 38, 30, 0.04), rgba(0, 0, 0, 0.24));
+}
+
+.devspace-topbar .devspace-button-primary:hover {
+  border-color: var(--devspace-text);
+  background: var(--devspace-card-hover);
+  color: var(--devspace-text);
 }
 
 .devspace-content {

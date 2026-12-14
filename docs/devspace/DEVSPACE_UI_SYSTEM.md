@@ -159,9 +159,13 @@ presentation.
 - `zen/tests/devspace` is green: 93/93 passed (95 checks).
 - Screenshots: `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
   `devspace-dashboard-light.png` (light 1440),
-  `devspace-dashboard-tablet.png` (985), `devspace-dashboard-mobile.png` (500),
-  `devspace-ai-empty.png` (docked AI), `devspace-ai-light.png`,
-  `devspace-ai-tablet.png`, `devspace-ai-mobile.png`,
+  `devspace-dashboard-tablet.png` (985),
+  `devspace-dashboard-tablet-light.png`,
+  `devspace-dashboard-mobile.png` (500),
+  `devspace-dashboard-mobile-light.png`, `devspace-ai-empty.png` (docked AI),
+  `devspace-ai-light.png`, `devspace-ai-tablet.png`,
+  `devspace-ai-tablet-light.png`, `devspace-ai-mobile.png`,
+  `devspace-ai-mobile-light.png`, `devspace-ai-chat-scroll.png`,
   `devspace-project-switcher.png`, `devspace-new-project.png`,
   `devspace-settings-data.png` (data/recovery controls), and
   `devspace-compatibility.png` (compatibility report).
@@ -176,9 +180,9 @@ high-contrast/forced-colors pass, and keyboard-only acceptance of every dialog.
   content column, and a flexible resources column with a 280 px recent column on
   wide screens. The dashboard is sized to the native browser content area, so
   the layout follows the real viewport instead of a fixed mock canvas.
-- Type is compact and typography-led: a 24 px page title, 18 px dialog title,
-  15 px section heading, 13 px body, 12.5 px compact body, 11.5 px meta, and
-  10.5 px captions. Weights are limited to 400/500/600, copy is sentence case,
+- Type is compact and typography-led: a 26 px page title, 20 px dialog title,
+  16 px section heading, 14 px body, 13.5 px compact body, 12 px meta, and
+  11 px captions. Weights are limited to 450/550/600, copy is sentence case,
   and tracking is neutral.
 - Surfaces use one radius scale: 6 / 8 / 10 / 14 / 18 / 24 px. Cards use 14 px,
   14 px cards, 10 px controls, 8–10 px rows, 18 px dialogs, and a 24 px page.

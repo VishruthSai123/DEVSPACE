@@ -253,8 +253,11 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
 - Final verification: lint 0, unit 21/21, typecheck passed, browser mochitest
   93/93 passed (95 checks). Evidence: `devspace-dashboard.png`,
   `devspace-dashboard-light.png`, `devspace-dashboard-tablet.png`,
-  `devspace-dashboard-mobile.png`, `devspace-ai-empty.png`,
-  `devspace-ai-light.png`, `devspace-ai-tablet.png`, `devspace-ai-mobile.png`,
+  `devspace-dashboard-tablet-light.png`, `devspace-dashboard-mobile.png`,
+  `devspace-dashboard-mobile-light.png`, `devspace-ai-empty.png`,
+  `devspace-ai-light.png`, `devspace-ai-tablet.png`,
+  `devspace-ai-tablet-light.png`, `devspace-ai-mobile.png`,
+  `devspace-ai-mobile-light.png`, `devspace-ai-chat-scroll.png`,
   `devspace-project-switcher.png`, `devspace-new-project.png`, and
   `devspace-settings-data.png`.
 

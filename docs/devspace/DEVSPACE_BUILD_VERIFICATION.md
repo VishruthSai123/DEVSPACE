@@ -107,11 +107,19 @@ rail, 960 px centered content, 450 px tool columns in a 2×2 grid, a 360 px AI
 pane with a 1 px divider, and an empty resource card exposing GitHub, Vercel,
 localhost, and Custom URL quick-connect actions. At 985 px the rail stays
 compact and the dashboard fills the window; at 500 px the rail hides and the top
-bar wraps. Light and dark captures were checked for the same geometry and
-contrast. Evidence: `devspace-dashboard.png`, `devspace-dashboard-light.png`,
-`devspace-dashboard-tablet.png`, `devspace-dashboard-mobile.png`,
-`devspace-ai-empty.png`, `devspace-ai-light.png`, `devspace-ai-tablet.png`, and
-`devspace-ai-mobile.png`.
+bar wraps. Light and dark captures were checked at 1440, 985, and 500 px.
+Evidence: `devspace-dashboard.png`, `devspace-dashboard-light.png`,
+`devspace-dashboard-tablet.png`, `devspace-dashboard-tablet-light.png`,
+`devspace-dashboard-mobile.png`, `devspace-dashboard-mobile-light.png`,
+`devspace-ai-empty.png`, `devspace-ai-light.png`, `devspace-ai-tablet.png`,
+`devspace-ai-tablet-light.png`, `devspace-ai-mobile.png`,
+`devspace-ai-mobile-light.png`, and `devspace-ai-chat-scroll.png`.
+
+With the browser sidebar forced to 300 px at 1017 px, the content area measured
+718 px, the tabbox 370 px, and the docked AI pane 340 px, with no horizontal
+overflow. A 30-message chat stayed inside a 754 px panel with a 525 px
+transcript viewport; the transcript scrolled and the composer stayed pinned.
+Evidence: `devspace-ai-chat-scroll.png`.
 
 The dashboard uses a compact 72 px Space rail, an 86 px top bar (64 px content
 plus a 22 px titlebar inset), 24 px content padding, a 960 px centered workspace,
@@ -148,8 +156,9 @@ sidebar fully to the left. Evidence:
 At 985 px the 72 px Space rail stays compact, the top bar keeps one row, and
 the tool cards stay 2×2. At 500 px the rail hides, the top bar wraps into two
 rows, the quick-connect grid stacks, and the tool cards become one column.
-Dashboard and content scroll widths matched their client widths at both sizes,
-so there is no horizontal scrolling or clipping.
+Light and dark captures matched at both sizes. Dashboard and content scroll
+widths matched their client widths, so there is no horizontal scrolling or
+clipping.
 
 The native AI sidebar was inspected at desktop, tablet, and mobile widths. It is
 a flex sibling of the browser content area: opening it shrinks the webpage and
@@ -157,14 +166,21 @@ dashboard over 160 ms, the splitter resizes 320–560 px and persists the width,
 tablet keeps a 300–340 px docked pane, and narrow windows switch to a
 full-screen surface. The dashboard top bar and AI header share the same 86 px
 height and 22 px inset, and the AI panel is a flush 360 px pane with a 1 px
-divider and no internal gutter. The resource overflow dialog was opened to confirm Open with another
-identity, Move up, Move down, Edit, and Remove remained functional. Evidence:
+divider and no internal gutter. A long chat was tested with 30 messages: the
+panel stayed at 754 px, the transcript viewport was 525 px with 3,210 px of
+content, and the composer remained pinned. The resource overflow dialog was
+opened to confirm Open with another identity, Move up, Move down, Edit, and
+Remove remained functional. Evidence:
 `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
 `devspace-dashboard-light.png` (light 1440),
-`devspace-dashboard-tablet.png` (985), `devspace-dashboard-mobile.png` (500),
-`devspace-ai-empty.png`, `devspace-ai-light.png`, `devspace-ai-tablet.png`,
-`devspace-ai-mobile.png`, `devspace-project-switcher.png`,
-`devspace-new-project.png`, and `devspace-settings-data.png`.
+`devspace-dashboard-tablet.png` (985),
+`devspace-dashboard-tablet-light.png`, `devspace-dashboard-mobile.png` (500),
+`devspace-dashboard-mobile-light.png`, `devspace-ai-empty.png`,
+`devspace-ai-light.png`, `devspace-ai-tablet.png`,
+`devspace-ai-tablet-light.png`, `devspace-ai-mobile.png`,
+`devspace-ai-mobile-light.png`, `devspace-ai-chat-scroll.png`,
+`devspace-project-switcher.png`, `devspace-new-project.png`, and
+`devspace-settings-data.png`.
 
 The production-hardening pass added schema v2 migration with preserved
 pre-migration files, startup/crash markers, automatic recovery snapshots,
