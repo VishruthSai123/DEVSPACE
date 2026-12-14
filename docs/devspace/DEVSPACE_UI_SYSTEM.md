@@ -156,7 +156,7 @@ presentation.
   with another identity, Move up, Move down, Edit, and Remove.
 - Project dialog, project switcher, tab manager, identity manager, resource
   cards, and tool cards were inspected after the revamp.
-- `zen/tests/devspace` is green: 93/93 passed (95 checks).
+- `zen/tests/devspace` is green: 93/93 passed (94 checks).
 - Screenshots: `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
   `devspace-dashboard-light.png` (light 1440),
   `devspace-dashboard-tablet.png` (985),

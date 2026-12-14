@@ -200,7 +200,7 @@ Updated: 2026-12-13
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 93/93 passed (95 checks, headless), including the reference layout, omnibox, quick-connect, AI empty/active state, AI docked split geometry, long-chat transcript scrolling, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
+| Browser mochitests | Passed: `zen/tests/devspace` 93/93 passed (94 checks, headless), including the reference layout, omnibox, quick-connect, AI empty/active state, AI docked split geometry, long-chat transcript scrolling, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -251,7 +251,7 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   `devspace-settings-data.png` and `devspace-compatibility.png`.
 - Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
 - Final verification: lint 0, unit 21/21, typecheck passed, browser mochitest
-  93/93 passed (95 checks). Evidence: `devspace-dashboard.png`,
+  93/93 passed (94 checks). Evidence: `devspace-dashboard.png`,
   `devspace-dashboard-light.png`, `devspace-dashboard-tablet.png`,
   `devspace-dashboard-tablet-light.png`, `devspace-dashboard-mobile.png`,
   `devspace-dashboard-mobile-light.png`, `devspace-ai-empty.png`,

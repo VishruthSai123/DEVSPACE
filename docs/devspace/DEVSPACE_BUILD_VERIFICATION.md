@@ -24,7 +24,7 @@ LTO configuration.
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
 | Unit tests | `npm run test:devspace` - 21/21 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` - 93/93 passed (95 checks) |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` - 93/93 passed (94 checks) |
 
 ### Local environment overrides
 
@@ -65,7 +65,7 @@ mach mochitest --headless zen/tests/devspace
 Passed: 93
 Failed: 0
 Todo: 0
-Ran 95 checks (94 subtests, 1 tests) — OK
+Ran 94 checks (93 subtests, 1 tests) — OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,

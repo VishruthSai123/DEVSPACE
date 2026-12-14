@@ -156,7 +156,7 @@ npx prettier --check    passed for DEVSPACE new files after formatting
 ```
 
 A local Windows verification build and the `zen/tests/devspace` browser
-mochitest (93/93 passed, 95 checks) passed; see
+mochitest (93/93 passed, 94 checks) passed; see
 `DEVSPACE_BUILD_VERIFICATION.md`.
 The release LTO build, signed installer, update path, and full upstream test
 suite remain release gates.

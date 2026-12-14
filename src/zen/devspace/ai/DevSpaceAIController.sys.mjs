@@ -619,7 +619,7 @@ export class DevSpaceAIController {
         if (!this.#open || this.#box?.classList.contains("is-fullscreen")) {
           return;
         }
-        const current = Math.round(this.#box.getBoundingClientRect().width);
+        const current = this.#settings.panelWidth;
         const maxWidth = Math.max(
           320,
           Math.min(560, this.#availableContentWidth() - 320)
@@ -753,6 +753,9 @@ export class DevSpaceAIController {
 
   #scheduleWidthSave() {
     if (!this.#open || this.#window.innerWidth <= 1100 || !this.#box) {
+      return;
+    }
+    if (this.#box.classList.contains("is-transitioning")) {
       return;
     }
     if (Date.now() < this.#layoutSettledAt) {
