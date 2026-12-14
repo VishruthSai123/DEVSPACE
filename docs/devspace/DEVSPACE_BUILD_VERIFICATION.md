@@ -52,8 +52,11 @@ browser now launches without the XPCOM error.
 
 A later full rebuild regenerated `.cargo/config.toml` and `application.ini` but
 stopped after 75 minutes with `no space on device`; the existing binary remains
-runnable. A clean full rebuild requires freeing disk space before running
-`mach build`.
+runnable. A subsequent `mach build faster` gets past the missing Cargo config,
+then stops in `config/external/ffi` because the generated `fficonfig.h` include
+path is missing from the libffi assembly preprocess. That is a build-system
+blocker, not an app regression. A clean full rebuild requires resolving the
+libffi preprocess path and freeing disk space before running `mach build`.
 
 ## Browser tests
 
