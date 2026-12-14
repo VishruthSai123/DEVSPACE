@@ -28,9 +28,10 @@
     var(--devspace-text) 10%,
     var(--zen-colors-secondary, light-dark(#efece5, #181614)) 6%
   );
-  --devspace-card-hover: color-mix(in srgb, var(--devspace-card) 90%, var(--devspace-text) 10%);
+  --devspace-card-hover: color-mix(in srgb, var(--devspace-card) 96%, var(--devspace-text) 4%);
   --devspace-border: var(--zen-colors-border, light-dark(#e5e0d6, #302b25));
   --devspace-border-strong: var(--zen-colors-border-contrast, light-dark(#cec7ba, #453e35));
+  --devspace-border-hover: color-mix(in srgb, var(--devspace-text) 35%, var(--devspace-border));
   --devspace-text: var(--toolbox-textcolor, var(--zen-colors-primary-foreground, light-dark(#211e19, #f2eee7)));
   --devspace-muted: color-mix(in srgb, var(--devspace-text) 62%, transparent);
   --devspace-ink-solid: var(--zen-branding-bg, light-dark(#f5f3ef, #121110));
@@ -517,14 +518,16 @@
   font-weight: 600;
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    transform 120ms ease;
+    background-color var(--devspace-duration-fast) var(--devspace-ease),
+    border-color var(--devspace-duration-fast) var(--devspace-ease),
+    color var(--devspace-duration-fast) var(--devspace-ease),
+    transform var(--devspace-duration-fast) var(--devspace-ease);
 }
 
 .devspace-button:hover:not(:disabled) {
-  border-color: var(--devspace-border-strong);
-  background: var(--devspace-surface-soft);
+  border-color: var(--devspace-border-hover);
+  background: var(--devspace-card-hover);
+  color: var(--devspace-text);
 }
 
 .devspace-button:active:not(:disabled) {
@@ -545,7 +548,8 @@
 
 .devspace-button-primary:hover:not(:disabled) {
   background: var(--devspace-card-hover);
-  border-color: var(--devspace-text);
+  border-color: var(--devspace-border-hover);
+  color: var(--devspace-text);
   opacity: 1;
 }
 
@@ -568,7 +572,7 @@
 }
 
 .devspace-button-ghost:hover:not(:disabled) {
-  background: var(--devspace-surface-soft);
+  background: var(--devspace-card-hover);
   border-color: transparent;
   color: var(--devspace-text);
 }
@@ -594,8 +598,8 @@
 }
 
 .devspace-icon-button:hover {
-  background: var(--devspace-surface-soft);
-  border-color: var(--devspace-border);
+  background: var(--devspace-card-hover);
+  border-color: var(--devspace-border-strong);
   color: var(--devspace-text);
 }
 
@@ -4041,6 +4045,139 @@
 
 .devspace-diagnostic-row.is-warn span {
   color: var(--devspace-amber);
+}
+
+/* Dashboard hover normalization.
+ * Every interactive surface uses the same neutral card-hover mix and keeps
+ * its text color explicit, so hover never pairs light ink with a light row. */
+
+.devspace-dashboard .devspace-button,
+.devspace-dashboard .devspace-icon-button,
+.devspace-dashboard .devspace-search,
+.devspace-dashboard .devspace-search-button,
+.devspace-dashboard .devspace-resource-card,
+.devspace-dashboard .devspace-recent-item,
+.devspace-dashboard .devspace-project-item,
+.devspace-dashboard .devspace-tool-card,
+.devspace-dashboard .devspace-pin-button,
+.devspace-dashboard .devspace-resource-menu-button,
+.devspace-dashboard .devspace-quick-connect-button,
+.devspace-dashboard .devspace-sidebar-local,
+.devspace-dashboard .devspace-rail-add {
+  transition:
+    background-color var(--devspace-duration-fast) var(--devspace-ease),
+    border-color var(--devspace-duration-fast) var(--devspace-ease),
+    color var(--devspace-duration-fast) var(--devspace-ease),
+    opacity var(--devspace-duration-fast) var(--devspace-ease);
+}
+
+.devspace-dashboard .devspace-resource-card:hover,
+.devspace-dashboard .devspace-recent-item:hover,
+.devspace-dashboard .devspace-tool-card:hover,
+.devspace-dashboard .devspace-quick-connect-button:hover:not(.is-primary) {
+  background: var(--devspace-card-hover);
+  color: var(--devspace-text);
+}
+
+.devspace-dashboard .devspace-resource-actions .devspace-button-primary {
+  border: 1px solid var(--devspace-border);
+  background: transparent;
+  color: var(--devspace-text);
+}
+
+.devspace-dashboard .devspace-resource-card:hover .devspace-resource-actions .devspace-button-primary,
+.devspace-dashboard .devspace-resource-actions .devspace-button-primary:hover {
+  border-color: var(--devspace-border-hover);
+  background: var(--devspace-card);
+  color: var(--devspace-text);
+  box-shadow: none;
+}
+
+.devspace-dashboard .devspace-resource-actions .devspace-button-primary:hover {
+  box-shadow: inset 0 0 0 1px var(--devspace-border);
+}
+
+.devspace-dashboard .devspace-resource-actions .devspace-button-primary .devspace-icon {
+  fill: currentColor;
+  color: inherit;
+}
+
+.devspace-dashboard .devspace-pin-button:hover,
+.devspace-dashboard .devspace-resource-menu-button:hover {
+  border-color: transparent;
+  background: var(--devspace-card);
+  color: var(--devspace-text);
+  opacity: 1;
+}
+
+.devspace-dashboard .devspace-pin-button.is-pinned {
+  color: var(--devspace-highlight);
+  opacity: 1;
+}
+
+.devspace-dashboard .devspace-resource-menu-button:focus-visible {
+  opacity: 1;
+  background: var(--devspace-card);
+}
+
+.devspace-dashboard .devspace-project-item:hover {
+  border-color: transparent;
+  background: var(--devspace-card-hover);
+  color: var(--devspace-text);
+}
+
+.devspace-dashboard .devspace-project-item.is-active,
+.devspace-dashboard .devspace-project-item.is-active:hover {
+  border-color: var(--devspace-highlight);
+  background: var(--devspace-highlight-soft);
+  color: var(--devspace-text);
+}
+
+.devspace-dashboard .devspace-sidebar-local:hover,
+.devspace-dashboard .devspace-rail-add:hover {
+  background: var(--devspace-card-hover);
+  color: var(--devspace-text);
+}
+
+.devspace-dashboard .devspace-search-button:hover {
+  border-color: var(--devspace-border-hover);
+  background: var(--devspace-card-hover);
+  color: var(--devspace-text);
+}
+
+.devspace-dashboard .devspace-topbar .devspace-button-primary:hover,
+.devspace-dashboard .devspace-resources-section .devspace-button-primary:hover {
+  border-color: var(--devspace-border-hover);
+  background: var(--devspace-card-hover);
+  color: var(--devspace-text);
+}
+
+.devspace-dashboard .devspace-ai-toggle.is-active:hover {
+  border-color: var(--devspace-highlight);
+  background: var(--devspace-highlight-soft);
+  color: var(--devspace-text);
+}
+
+.devspace-dashboard .devspace-recent-item:hover .devspace-recent-chevron {
+  opacity: 0.72;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .devspace-dashboard .devspace-button,
+  .devspace-dashboard .devspace-icon-button,
+  .devspace-dashboard .devspace-search,
+  .devspace-dashboard .devspace-search-button,
+  .devspace-dashboard .devspace-resource-card,
+  .devspace-dashboard .devspace-recent-item,
+  .devspace-dashboard .devspace-project-item,
+  .devspace-dashboard .devspace-tool-card,
+  .devspace-dashboard .devspace-pin-button,
+  .devspace-dashboard .devspace-resource-menu-button,
+  .devspace-dashboard .devspace-quick-connect-button,
+  .devspace-dashboard .devspace-sidebar-local,
+  .devspace-dashboard .devspace-rail-add {
+    transition: none;
+  }
 }
 
 /* DEVSPACE AI sidebar

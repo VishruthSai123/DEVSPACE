@@ -47,12 +47,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 const DASHBOARD_IMAGE =
   "chrome://browser/content/zen-images/devspace/devspace-mark.svg";
-const DASHBOARD_BLANK_URLS = new Set([
-  "about:blank",
-  "about:home",
-  "about:newtab",
-]);
-
 const DASHBOARD_MARKUP = `
   <div class="devspace-shell">
     <aside class="devspace-sidebar">
@@ -496,6 +490,7 @@ export class DevSpaceWindow {
   #dashboardBoundsFrame = 0;
   #bound = false;
   #ai = null;
+  #deferWorkspaceSync = false;
 
   constructor(browserWindow) {
     this.window = browserWindow;
@@ -1705,7 +1700,7 @@ export class DevSpaceWindow {
     if (this.#private) {
       return;
     }
-    const hadActiveProject = this.#store.getActiveProject();
+    const active = this.#store.getActiveProject();
     this.#syncIdentities();
     const workspaces = this.window.gZenWorkspaces.getWorkspaces();
     const identitiesByContainer = new Map(
@@ -1714,14 +1709,14 @@ export class DevSpaceWindow {
         .map(identity => [identity.containerId, identity])
     );
     this.#store.reconcileWorkspaces(workspaces, identitiesByContainer);
-    if (!hadActiveProject) {
-      const workspace = this.#currentWorkspace();
-      const currentProject = workspace
-        ? this.#store.getProjectByWorkspaceId(workspace.uuid)
-        : this.#store.getProjects()[0];
-      if (currentProject) {
-        this.#store.setActiveProject(currentProject.id);
-      }
+    const workspace = this.#currentWorkspace();
+    const workspaceProject = workspace
+      ? this.#store.getProjectByWorkspaceId(workspace.uuid)
+      : null;
+    const currentProject =
+      workspaceProject || active || this.#store.getProjects()[0];
+    if (currentProject && active?.id !== currentProject.id) {
+      this.#store.setActiveProject(currentProject.id);
     }
   }
 
@@ -1752,11 +1747,11 @@ export class DevSpaceWindow {
   }
 
   async #onWorkspacesChanged() {
-    if (!this.#initialized) {
+    if (!this.#initialized || this.#deferWorkspaceSync) {
       return;
     }
-    await this.#syncBrowserState();
     const previous = this.#store.getActiveProject();
+    await this.#syncBrowserState();
     const workspaceProject = this.#currentProject();
     if (workspaceProject && previous && previous.id !== workspaceProject.id) {
       this.saveProjectSnapshot(previous, "switch");
@@ -1780,23 +1775,37 @@ export class DevSpaceWindow {
     }, 80);
   }
 
+  #isDashboardSurface(tab) {
+    if (!tab || tab.closing || tab.hasAttribute("devspace-opened-tab")) {
+      return false;
+    }
+    if (tab.hasAttribute("zen-empty-tab")) {
+      return true;
+    }
+    const uri = tabURI(tab);
+    if (uri === "about:newtab" || uri === "about:home") {
+      return true;
+    }
+    if (uri !== "about:blank") {
+      return false;
+    }
+    return !tab.linkedBrowser?.webProgress?.isLoadingDocument;
+  }
+
   #updateDashboard() {
     const dashboard = this.#dashboard;
     if (!dashboard) {
       return;
     }
     const tab = this.window.gBrowser.selectedTab;
-    const uri = tabURI(tab);
-    const show =
-      !this.#private &&
-      !!tab &&
-      !tab.closing &&
-      (!uri || DASHBOARD_BLANK_URLS.has(uri));
+    const show = !this.#private && this.#isDashboardSurface(tab);
     dashboard.hidden = !show;
     if (show) {
       this.#syncCompactSidebar();
       this.#queueDashboardBounds();
       this.#renderDashboard();
+    } else if (this.#projectPanel && !this.#projectPanel.hidden) {
+      this.#closeProjectPanel();
     }
     this.#ai?.setContext(this.getAIContext());
   }
@@ -2490,10 +2499,9 @@ export class DevSpaceWindow {
     if (this.#dashboard && !this.#dashboard.hidden) {
       return;
     }
-    const blankTab = Array.from(this.window.gBrowser.tabs).find(tab => {
-      const uri = tabURI(tab);
-      return tab.hasAttribute("zen-empty-tab") || DASHBOARD_BLANK_URLS.has(uri);
-    });
+    const blankTab = Array.from(this.window.gBrowser.tabs).find(tab =>
+      this.#isDashboardSurface(tab)
+    );
     if (blankTab) {
       this.window.gBrowser.selectedTab = blankTab;
       this.#updateDashboard();
@@ -3064,15 +3072,11 @@ export class DevSpaceWindow {
       this.#toast("That resource no longer exists.", "error");
       return;
     }
-    if (!this.#workspaceForProject(project)) {
-      this.#toast(
-        "This project is not linked to a workspace. Open the dashboard to relink it.",
-        "error"
-      );
-      return;
-    }
     if (this.#currentProject()?.id !== project.id) {
-      await this.switchProject(project.id);
+      const switched = await this.switchProject(project.id);
+      if (!switched) {
+        return;
+      }
     }
     let chosenIdentity;
     if (identityId === undefined) {
@@ -3129,11 +3133,13 @@ export class DevSpaceWindow {
       options.userContextId = userContextId;
     }
     const tab = this.window.gBrowser.addTab(url, options);
+    tab.setAttribute("devspace-opened-tab", "true");
     if (pinned) {
       this.window.gBrowser.pinTab(tab);
     }
     if (!inBackground) {
       this.window.gBrowser.selectedTab = tab;
+      this.#updateDashboard();
     }
     return tab;
   }
@@ -3233,25 +3239,75 @@ export class DevSpaceWindow {
     });
   }
 
+  async #createWorkspaceForProject(project) {
+    const manager = this.window.gZenWorkspaces;
+    if (!manager?.workspaceEnabled) {
+      return null;
+    }
+    const identity = this.#store.getIdentity(project.defaultIdentityId);
+    const containerId = identity?.containerId ?? 0;
+    this.#deferWorkspaceSync = true;
+    let workspace = null;
+    try {
+      workspace = await manager.createAndSaveWorkspace(
+        project.name || "Project",
+        normalizeProjectIcon(project.icon),
+        false,
+        containerId
+      );
+      if (!workspace) {
+        return null;
+      }
+      workspace.name = project.name || "Project";
+      workspace.icon = normalizeProjectIcon(project.icon);
+      workspace.containerTabId = containerId;
+      await manager.saveWorkspace(workspace);
+      this.#store.updateProject(project.id, {
+        workspaceId: workspace.uuid,
+        defaultIdentityId: identity?.id ?? null,
+      });
+    } finally {
+      this.#deferWorkspaceSync = false;
+    }
+    await this.#syncBrowserState();
+    this.#store.setActiveProject(project.id);
+    return this.#workspaceForProject(this.#store.getProject(project.id));
+  }
+
   async switchProject(projectId) {
     const project = this.#store.getProject(projectId);
     if (!project) {
-      return;
-    }
-    const workspace = this.#workspaceForProject(project);
-    if (!workspace) {
-      this.#toast("This project is not linked to a workspace.", "error");
-      return;
+      return false;
     }
     const previous = this.#currentProject();
     if (previous && previous.id !== project.id) {
       this.saveProjectSnapshot(previous, "switch");
+    }
+    let workspace = this.#workspaceForProject(project);
+    if (!workspace) {
+      try {
+        workspace = await this.#createWorkspaceForProject(project);
+      } catch (error) {
+        console.error(
+          "DEVSPACE: could not create a workspace for project",
+          error
+        );
+        workspace = null;
+      }
+      if (!workspace) {
+        this.#toast(
+          "This project is not linked to a workspace and one could not be created.",
+          "error"
+        );
+        return false;
+      }
     }
     await this.window.gZenWorkspaces.changeWorkspaceWithID(workspace.uuid);
     this.#store.setActiveProject(project.id);
     this.#closeProjectPanel();
     this.#renderChrome();
     this.#updateDashboard();
+    return true;
   }
 
   saveProjectSnapshot(project = null, reason = "manual") {

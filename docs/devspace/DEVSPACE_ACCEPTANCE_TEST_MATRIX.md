@@ -23,7 +23,7 @@ not a design review.
 | 15 | Duplicate detection | Open same URL in two tabs; tab manager reports group | Not yet tested |
 | 16 | Park/restore tab | Park → close → restore URL/identity; test Restore all | Implemented; manual acceptance pending |
 | 17 | Unload/recover tab | Unload inactive tab; confirm pending state; select to reload | Implemented; native pending state verified in engine |
-| 18 | Localhost | Save `localhost:<port>` resource; launch | Not yet tested |
+| 18 | Localhost | Save `localhost:<port>` resource; launch | Passed (opens separate tab and dismisses dashboard; unreachable port does not re-show dashboard) |
 | 19 | OAuth redirect | Run a legitimate OAuth flow; verify no DEVSPACE block | Native path preserved; manual acceptance pending |
 | 20 | Extensions | Open, enable, and use an extension | Native path preserved; compatibility report active |
 | 21 | Downloads | Download a file; verify normal handling | Native path preserved; compatibility report active |
@@ -36,6 +36,8 @@ not a design review.
 | 28 | Crash recovery | Force-close with project tabs, restart, verify crash count/recovery snapshot | Crash detection verified; snapshot test pending |
 | 29 | Compatibility report | Open Settings > Compatibility; verify container/window/native rows | Passed in built browser |
 | 30 | Resource drag ordering | Drag a resource above/below another; verify persistence | Passed with synthetic drag events |
+| 31 | External resource Open/Recent | Open Vercel and Supabase from dashboard; verify immediate dashboard dismissal and site load | Passed in built browser (`https://vercel.com/`, `https://supabase.com/`) |
+| 32 | Unlinked project recovery | Switch to a project with `workspaceId: null`; verify workspace creation and resource open | Passed in built browser and browser mochitest |
 
 ## Static/unit checks already executed
 
@@ -46,7 +48,7 @@ npm run tokens -- --check             passed
 mach configure                        passed (Windows SDK 10.0.26100)
 mach build -j4                        passed (local non-LTO verification build)
 mach mochitest --headless zen/tests/devspace
-                                      122/122 passed (124 checks)
+                                      136/136 passed (140 checks)
 mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace
                                       0 errors, 0 warnings
 ```
@@ -67,6 +69,12 @@ mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace
   `canceled: true` without reading a file.
 - Site policies normalize origin allow/deny and session/persistent scope and
   report screenshot/upload/coordinate policy capabilities.
+- Resource Open creates and selects a new tab and hides the dashboard
+  synchronously even while the tab is still on `about:blank`.
+- Unlinked projects are repaired with a new linked workspace on switch, and
+  their resources open in that workspace.
+- Dashboard hover state keeps the Open button ink dark on the card surface with
+  a distinct border (computed style + screenshot checked).
 
 ## Outstanding test blockers
 

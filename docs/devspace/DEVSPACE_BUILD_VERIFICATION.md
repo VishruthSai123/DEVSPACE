@@ -24,7 +24,7 @@ LTO configuration.
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
 | Unit tests | `npm run test:devspace` - 22/22 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` - 122/122 passed (124 checks) |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` - 136/136 passed (140 checks) |
 
 ### Local environment overrides
 
@@ -62,10 +62,10 @@ libffi preprocess path and freeing disk space before running `mach build`.
 
 ```text
 mach mochitest --headless zen/tests/devspace
-Passed: 122
+Passed: 136
 Failed: 0
 Todo: 0
-Ran 124 checks (123 subtests, 1 tests) — OK
+Ran 140 checks (139 subtests, 1 tests) — OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
@@ -78,8 +78,10 @@ normalization, the reference layout (72 px rail, 960 px centered content,
 presets, omnibox URL normalization and rejection, the AI panel's empty/active
 transcript state, docked split geometry, long-chat transcript scrolling, live
 Zen theme inheritance for the canvas, toolbar, cards, and creation actions, the
-takeover row, site-policy controls and allow/deny/scope labels, and sensitive
-approval button behavior.
+takeover row, site-policy controls and allow/deny/scope labels, sensitive
+approval button behavior, resource Open hiding the dashboard synchronously while
+the new tab is still loading, and switching to an unlinked project to repair its
+workspace and open resources.
 
 ## Manual acceptance checks
 
@@ -109,6 +111,17 @@ Marionette chrome context:
   `devspace-screenshot-redaction-full.png`.
 - The native upload picker opened for a file input and cancellation returned
   `canceled: true` without reading a file.
+- Dashboard resource Open was exercised on real sites: Supabase and Vercel hid
+  the dashboard immediately (even before their tabs left `about:blank`) and
+  loaded `https://supabase.com/` and `https://vercel.com/`. An unreachable
+  `localhost:3000` resource opened its own tab and never re-showed the dashboard.
+- Switching to an unlinked project created and linked a native workspace,
+  rendered its resource card, and opened its resource in a tab scoped to that
+  workspace.
+- Dashboard hover states were inspected with synthesized pointer input. The
+  resource Open button kept dark ink on the light card surface with a distinct
+  border; card/recent/tool hover uses the shared neutral hover tint. Evidence:
+  `devspace-dashboard-hover.png`.
 
 Dashboard screenshot: `docs/devspace/assets/devspace-dashboard.png`.
 
@@ -116,7 +129,7 @@ The DEVSPACE surfaces were subsequently rebuilt on one token set and the real
 Zen icon set; the light and dark dashboard, project dialog, project switcher,
 tab manager, identity manager, snapshots, and settings were inspected in the
 built browser. The UI mapping is recorded in `DEVSPACE_UI_SYSTEM.md`, and the
-browser mochitest is 122/122 passed after the reference-layout,
+browser mochitest is 136/136 passed after the reference-layout,
 native sidebar, header-alignment, overlay, responsive, coordinate-action,
 takeover, site-policy, and screenshot-privacy passes.
 

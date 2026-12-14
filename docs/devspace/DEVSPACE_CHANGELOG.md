@@ -13,6 +13,18 @@
 - Unit/browser coverage and evidence for coordinate input, takeover, site policy,
   native picker open/cancel, and viewport/full-page screenshot redaction.
 
+### Fixed
+
+- Resource Open and Recently opened actions now create and select their tab,
+  dismiss the dashboard synchronously, and never leave the dashboard covering a
+  loading or unreachable resource tab stuck on `about:blank`.
+- Switching to or opening an unlinked project creates and links a native
+  workspace automatically instead of showing a dead-end error.
+- Dashboard hover states use one neutral subtle surface token and explicit text
+  colors; the resource Open button no longer turns light-on-grey when hovered.
+- Active project state stays synchronized with the current Zen workspace after
+  initialization.
+
 ### Changed
 
 - Agent uploads no longer accept a local path as the file source.
@@ -20,7 +32,7 @@
 - Tab ownership and overlay cleanup now clear before task/tab ownership is
   released.
 - Saved-resource opens honor the target origin's deny policy.
-- Browser mochitest count is 122/122 (124 checks); unit tests are 22/22.
+- Browser mochitest count is 136/136 (140 checks); unit tests are 22/22.
 
 ## Unreleased — 2026-12-09 — DEVSPACE foundation
 

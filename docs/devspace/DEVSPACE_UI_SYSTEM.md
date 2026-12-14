@@ -65,7 +65,7 @@ neutral bordered cards.
 | Project header | 36 px project glyph beside a 26 px title; badges beneath; actions align right |
 | Content area | 24 px padding, 960 px max width, auto margins; flexible resources column + 280 px recent panel on wide screens |
 | Resources empty | single solid 18 px card with globe tile, copy, and GitHub / Vercel / localhost / Custom URL actions |
-| Resource cards | flat 14 px card, 28 px neutral category tile, URL and identity rows, Open button |
+| Resource cards | flat 14 px row card, 28 px neutral category tile, URL and identity rows, bordered Open button; hover uses the shared subtle `--devspace-card-hover` surface and keeps explicit text ink, with the Open button switching to the card surface and a distinct `--devspace-border-hover`; clicking Open/Recent immediately hides the dashboard and selects the resource tab |
 | Resource menu | pin and overflow actions in the card header; overflow opens an action dialog |
 | Tool grid | 2×2 14 px bordered cards with a soft card shadow on wide screens, one column at 760 px |
 | Buttons | 10 px controls at 32–34 px height; general primary actions are neutral bordered cards, creation and AI send use Zen's accent button |
@@ -171,7 +171,16 @@ presentation.
   with another identity, Move up, Move down, Edit, and Remove.
 - Project dialog, project switcher, tab manager, identity manager, resource
   cards, and tool cards were inspected after the revamp.
-- `zen/tests/devspace` is green: 122/122 passed (124 checks).
+- `zen/tests/devspace` is green: 136/136 passed (140 checks), including
+  resource Open hiding the dashboard while the new tab is still loading and
+  unlinked-project workspace repair.
+- Dashboard hover states were normalized: one neutral 96/4 card-hover tint,
+  explicit text colors on every row/tool/button, a readable Open button hover
+  (dark ink on the card surface with a distinct border), smooth 120 ms color
+  transitions, and no `transition: all` artifacts. Evidence:
+  `devspace-dashboard-hover.png`. In the built browser, Vercel and Supabase
+  loaded from the Open button, and an unreachable Localhost resource opened a
+  separate tab without the dashboard covering it.
 - The agent page cursor/target overlay and screenshot redaction were inspected on
   a live canvas sandbox. Evidence:
   `devspace-agent-canvas-overlay.png`, `devspace-screenshot-redaction.png`, and
@@ -188,7 +197,8 @@ presentation.
   `devspace-ai-tablet-light.png`, `devspace-ai-mobile.png`,
   `devspace-ai-mobile-light.png`, `devspace-ai-chat-scroll.png`,
   `devspace-project-switcher.png`, `devspace-new-project.png`,
-  `devspace-settings-data.png` (data/recovery controls), and
+  `devspace-settings-data.png` (data/recovery controls),
+  `devspace-dashboard-hover.png` (resource Open hover state), and
   `devspace-compatibility.png` (compatibility report).
 
 Still required for a release: accessibility audit, localization review,

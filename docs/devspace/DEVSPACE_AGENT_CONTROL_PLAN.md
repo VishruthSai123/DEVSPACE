@@ -85,7 +85,7 @@ approval.
 ## Verification
 
 ```text
-Browser chrome   122/122 passed, 124 checks
+Browser chrome   136/136 passed, 140 checks
 Node tests       22/22 passed
 Typecheck        passed
 Targeted lint    0 errors, 0 warnings

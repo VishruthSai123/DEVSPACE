@@ -751,17 +751,21 @@ add_task(async function test_ai_sidebar_resizes_browser_content() {
         widthAfterLeft > widthBeforeKey,
         "ArrowLeft expands the AI sidebar from the splitter"
       );
-      splitter.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "ArrowRight",
-          bubbles: true,
-          cancelable: true,
-        })
+      const rightEvent = new KeyboardEvent("keydown", {
+        key: "ArrowRight",
+        bubbles: true,
+        cancelable: true,
+      });
+      splitter.dispatchEvent(rightEvent);
+      await TestUtils.waitForCondition(
+        () => Math.abs(box.getBoundingClientRect().width - widthBeforeKey) <= 1,
+        "ArrowRight restores the AI sidebar width",
+        50,
+        800
       );
-      await new Promise(resolve => setTimeout(resolve, 260));
       const widthAfterRight = box.getBoundingClientRect().width;
       info(
-        `AI widths before=${widthBeforeKey} left=${widthAfterLeft} right=${widthAfterRight}`
+        `AI widths before=${widthBeforeKey} left=${widthAfterLeft} right=${widthAfterRight} rightPrevented=${rightEvent.defaultPrevented} styleWidth=${box.style.getPropertyValue("--devspace-ai-width")} class=${box.className} splitter=${splitter.collapsed}`
       );
       ok(
         Math.abs(widthAfterRight - widthBeforeKey) <= 1,
@@ -879,4 +883,146 @@ add_task(async function test_project_and_resource_icons_reject_urls() {
     "The default project glyph is not used as a resource icon"
   );
   is(normalizeResourceIcon("📚"), "📚", "A short emoji resource icon is kept");
+});
+
+add_task(async function test_dashboard_resource_open_hides_dashboard() {
+  const store = await waitForDevSpace();
+  const project = store.getProjectByWorkspaceId(
+    gZenWorkspaces.getActiveWorkspace().uuid
+  );
+  ok(project, "The active workspace has a project for the open-action test");
+  const resource = store.addResource(project.id, {
+    name: "Open target",
+    url: "http://127.0.0.1:9/devspace-open-test",
+    category: "other",
+  });
+  const originalTab = gBrowser.selectedTab;
+  const blankTab = await BrowserTestUtils.openNewForegroundTab(
+    gBrowser,
+    "about:blank"
+  );
+  try {
+    const dashboard = document.getElementById("devspace-dashboard");
+    await TestUtils.waitForCondition(
+      () =>
+        !dashboard.hidden &&
+        dashboard.querySelector(
+          `.devspace-resource-card[data-resource-id="${resource.id}"]`
+        ),
+      "The dashboard renders the resource card"
+    );
+    const button = dashboard.querySelector(
+      `.devspace-resource-card[data-resource-id="${resource.id}"] [data-action="open-resource"]`
+    );
+    ok(button, "The resource card exposes an Open action");
+    const beforeTabs = gBrowser.tabs.length;
+    button.click();
+    is(gBrowser.tabs.length, beforeTabs + 1, "Open creates a new browser tab");
+    ok(gBrowser.selectedTab !== blankTab, "Open selects the new resource tab");
+    ok(
+      dashboard.hidden,
+      "The dashboard hides immediately when the resource tab opens"
+    );
+    await new Promise(resolve => setTimeout(resolve, 150));
+    ok(
+      dashboard.hidden,
+      "The dashboard stays hidden while the tab is still on its initial about:blank document"
+    );
+    is(
+      gBrowser.selectedTab.getAttribute("zen-workspace-id"),
+      project.workspaceId,
+      "The opened tab belongs to the project workspace"
+    );
+  } finally {
+    if (gBrowser.selectedTab !== blankTab) {
+      const opened = gBrowser.selectedTab;
+      if (opened !== originalTab) {
+        gBrowser.removeTab(opened, { animate: false });
+      }
+    }
+    if (blankTab.isConnected) {
+      gBrowser.removeTab(blankTab, { animate: false });
+    }
+    if (originalTab?.isConnected) {
+      gBrowser.selectedTab = originalTab;
+    }
+    store.removeResource(project.id, resource.id);
+    await store.flush();
+  }
+});
+
+add_task(async function test_unlinked_project_repairs_workspace_and_opens() {
+  const store = await waitForDevSpace();
+  const originalWorkspace = gZenWorkspaces.getActiveWorkspace();
+  const originalProject = store.getProjectByWorkspaceId(originalWorkspace.uuid);
+  const project = store.createProject({
+    name: "Recovered project",
+    description: "",
+    color: "teal",
+    workspaceId: null,
+    defaultIdentityId: null,
+  });
+  const resource = store.addResource(project.id, {
+    name: "Recovered resource",
+    url: "http://127.0.0.1:9/devspace-recovered",
+    category: "other",
+  });
+  try {
+    const switched = await gDevSpace.switchProject(project.id);
+    ok(switched, "Switching to an unlinked project succeeds");
+    const linked = store.getProject(project.id);
+    ok(
+      linked.workspaceId,
+      "Switching to an unlinked project creates and links a workspace"
+    );
+    is(
+      gZenWorkspaces.getActiveWorkspace().uuid,
+      linked.workspaceId,
+      "The repaired workspace becomes active"
+    );
+    is(
+      store.getActiveProject().id,
+      project.id,
+      "The repaired project becomes the active project"
+    );
+    gDevSpace.openDashboard();
+    const dashboard = document.getElementById("devspace-dashboard");
+    await TestUtils.waitForCondition(
+      () =>
+        !dashboard.hidden &&
+        dashboard.querySelector(
+          `.devspace-resource-card[data-resource-id="${resource.id}"]`
+        ),
+      "The repaired project renders its dashboard"
+    );
+    const button = dashboard.querySelector(
+      `.devspace-resource-card[data-resource-id="${resource.id}"] [data-action="open-resource"]`
+    );
+    const beforeTabs = gBrowser.tabs.length;
+    button.click();
+    is(
+      gBrowser.tabs.length,
+      beforeTabs + 1,
+      "The repaired project opens its resource in a new tab"
+    );
+    ok(
+      dashboard.hidden,
+      "The repaired dashboard hides when its resource tab opens"
+    );
+    is(
+      gBrowser.selectedTab.getAttribute("zen-workspace-id"),
+      linked.workspaceId,
+      "The opened resource tab is scoped to the repaired workspace"
+    );
+    gBrowser.removeTab(gBrowser.selectedTab, { animate: false });
+  } finally {
+    if (originalWorkspace) {
+      await gZenWorkspaces.changeWorkspaceWithID(originalWorkspace.uuid);
+    }
+    if (originalProject) {
+      store.setActiveProject(originalProject.id);
+    }
+    store.deleteProject(project.id);
+    await store.flush();
+  }
 });

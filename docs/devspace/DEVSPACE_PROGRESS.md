@@ -112,6 +112,15 @@ Updated: 2026-12-13
       redaction of password/payment/sensitive fields. Canvas pointer events,
       overlay rendering, viewport/full-page redaction, and picker open/cancel
       were verified in the built browser.
+- [x] Dashboard wiring and hover polish: resource Open/Recent actions now create
+      and select the target tab even when the tab is still on its initial
+      `about:blank` document, immediately dismiss the dashboard, and never remain
+      covered by it. Unlinked projects are repaired by creating and linking a
+      workspace when switched or opened. Hover surfaces use one neutral
+      `--devspace-card-hover` token and explicit text colors so the Open button
+      keeps readable ink and a distinct border instead of the old light-on-grey
+      hover state. Verified Supabase, Vercel, and unreachable Localhost opens plus
+      switch-to-unlinked-project recovery in the built browser.
 - [x] Resource card pin and overflow-menu actions; 1280/1100/760/560/380 px
       responsive behavior verified at 985 px and 500 px window widths. The Space
       rail stays compact at 72 px and hides at 560 px; the breadcrumb opens the
@@ -215,7 +224,7 @@ Updated: 2026-12-13
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 122/122 passed (124 checks, headless), including the reference layout, omnibox, quick-connect, AI empty/active state, approval origin/sensitive UI, coordinate takeover controls, site-policy controls, AI docked split geometry, long-chat transcript scrolling, live Zen theme inheritance, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
+| Browser mochitests | Passed: `zen/tests/devspace` 136/136 passed (140 checks, headless), including the reference layout, omnibox, quick-connect, dashboard resource-open dismissal, unlinked-project workspace repair, AI empty/active state, approval origin/sensitive UI, coordinate takeover controls, site-policy controls, AI docked split geometry, long-chat transcript scrolling, live Zen theme inheritance, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -278,8 +287,15 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   An `Ask`-mode canvas click showed the approval and takeover row; `Take over`
   stopped the task with `You have control`. A session `Deny` site policy blocked
   a read-only page query with the expected policy error.
+- Dashboard resource-open evidence: clicking Supabase and Vercel hid the
+  dashboard synchronously and loaded the sites (`https://supabase.com/`,
+  `https://vercel.com/`); an unreachable `localhost:3000` resource still opened a
+  separate tab and never re-showed the dashboard. Switching to an unlinked
+  project created and linked its workspace and rendered its resource card.
+  Hover evidence: `devspace-dashboard-hover.png` (dark readable Open ink on a
+  light card-hover row with a distinct control border).
 - Final verification: lint 0, unit 22/22, typecheck passed, browser mochitest
-  122/122 passed (124 checks). Evidence: `devspace-dashboard.png`,
+  136/136 passed (140 checks). Evidence: `devspace-dashboard.png`,
   `devspace-dashboard-light.png`, `devspace-dashboard-tablet.png`,
   `devspace-dashboard-tablet-light.png`, `devspace-dashboard-mobile.png`,
   `devspace-dashboard-mobile-light.png`, `devspace-ai-empty.png`,
