@@ -25,6 +25,13 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID, timingSafeEqual, createHash } from "node:crypto";
+import {
+  DEFAULT_LIMITS,
+  LIMIT_DEFINITIONS,
+  aiSettingsMtime,
+  normalizeLimits,
+  readAiSettings,
+} from "./ai-settings.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -51,6 +58,18 @@ let currentTask = null;
 let globalSitePolicies = new Map();
 let engineCache = null;
 let engineCacheAt = 0;
+let engineCacheSettingsMtime = -1;
+let settingsCache = null;
+let settingsCacheMtime = -1;
+
+function currentSettings() {
+  const mtime = aiSettingsMtime(DATA_DIR);
+  if (!settingsCache || settingsCacheMtime !== mtime) {
+    settingsCache = readAiSettings(DATA_DIR);
+    settingsCacheMtime = mtime;
+  }
+  return settingsCache;
+}
 
 const SYSTEM_PROMPT = `You are DEVSPACE's browser agent. You operate the user's real browser through the devspace MCP tools.
 Rules:
@@ -150,7 +169,7 @@ const SENSITIVE_ACTIONS = new Set([
 
 const SAFE_MODEL = /^[A-Za-z0-9._:/-]{1,120}$/;
 const SAFE_BATCH_KEY = /^[A-Za-z0-9._:-]{1,120}$/;
-const BATCH_MAX_STEPS = 40;
+const BATCH_MAX_STEPS = 100;
 const BATCH_OPS = new Map([
   ["click", "browser_click"],
   ["fill", "browser_type"],
@@ -169,6 +188,23 @@ function configuredEffort(envName, allowed, fallback = "medium") {
     .trim()
     .toLowerCase();
   return allowed.has(value) ? value : fallback;
+}
+
+function taskEffort(task, envName, allowed, fallback = "medium") {
+  const value = String(task?.reasoningEffort || "")
+    .trim()
+    .toLowerCase();
+  if (value && allowed.has(value)) {
+    return value;
+  }
+  return configuredEffort(envName, allowed, fallback);
+}
+
+function reasoningValue(value) {
+  const effort = String(value || "")
+    .trim()
+    .toLowerCase();
+  return /^[a-z0-9._-]{1,40}$/.test(effort) ? effort : "";
 }
 
 const TOOL_TO_BRIDGE = {
@@ -365,21 +401,94 @@ function tomlString(value) {
   return JSON.stringify(String(value));
 }
 
-function detectClaude() {
-  const path = findExecutable("claude", [
+const CLAUDE_SETUP = {
+  installCommand: "npm install -g @anthropic-ai/claude-code",
+  signInCommand: "claude",
+  docsUrl: "https://docs.anthropic.com/en/docs/claude-code/setup",
+};
+
+const CODEX_SETUP = {
+  installCommand: "npm install -g @openai/codex",
+  signInCommand: "codex login",
+  docsUrl: "https://github.com/openai/codex",
+};
+
+function isProviderDisabled(settings, id) {
+  return !!settings?.providers?.disabled?.includes(id);
+}
+
+function disabledEngine(base) {
+  return {
+    ...base,
+    installed: false,
+    signedIn: false,
+    browserTools: false,
+    disabled: true,
+    error: `${base.label} is disabled in AI settings.`,
+    hint: "Enable this provider in AI settings to use it.",
+  };
+}
+
+function resolveProviderExecutable(settings, id, name, candidates = []) {
+  const configured = String(settings?.providers?.paths?.[id] || "").trim();
+  if (configured) {
+    const preferred = preferExecutable(configured);
+    if (preferred && existsSync(preferred)) {
+      return { path: preferred, configured, error: null };
+    }
+    return {
+      path: null,
+      configured,
+      error: `The configured binary for ${name} was not found: ${configured}`,
+    };
+  }
+  const fromEnv =
+    process.env[`${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_PATH`];
+  if (fromEnv && existsSync(fromEnv)) {
+    return { path: preferExecutable(fromEnv), configured: "", error: null };
+  }
+  for (const candidate of candidates) {
+    if (candidate && existsSync(candidate)) {
+      return { path: preferExecutable(candidate), configured: "", error: null };
+    }
+  }
+  return { path: findExecutable(name), configured: "", error: null };
+}
+
+function detectClaude(settings = currentSettings()) {
+  const base = {
+    id: "claude-code",
+    label: "Claude Code",
+    kind: "claude",
+    browserTools: true,
+    authMethod: "Claude subscription or Anthropic account",
+    setup: CLAUDE_SETUP,
+    capabilities: {
+      tools: true,
+      vision: true,
+      reasoning: [...CLAUDE_EFFORTS],
+      modelDiscovery: "cli",
+    },
+  };
+  if (isProviderDisabled(settings, base.id)) {
+    return disabledEngine(base);
+  }
+  const resolved = resolveProviderExecutable(settings, base.id, "claude", [
     join(homedir(), ".local", "bin", "claude.exe"),
     join(homedir(), ".local", "bin", "claude"),
     join(process.env.LOCALAPPDATA || "", "Programs", "Claude", "claude.exe"),
   ]);
+  const path = resolved.path;
   if (!path) {
     return {
-      id: "claude-code",
-      label: "Claude Code",
+      ...base,
       installed: false,
       signedIn: false,
-      browserTools: true,
-      error: "Claude Code is not installed.",
-      hint: "Install Claude Code and sign in from a terminal. DEVSPACE never asks for an API key.",
+      path: resolved.configured,
+      error: resolved.error || "Claude Code is not installed.",
+      hint:
+        resolved.error ||
+        "Install Claude Code with the setup command, then run `claude` in a terminal and sign in. DEVSPACE never asks for an API key.",
     };
   }
   let version = "";
@@ -393,11 +502,9 @@ function detectClaude() {
       .replace(/\s*\(Claude Code\)\s*$/, "");
   } catch (error) {
     return {
-      id: "claude-code",
-      label: "Claude Code",
+      ...base,
       installed: true,
       signedIn: false,
-      browserTools: true,
       path,
       error: `Claude Code could not start: ${error.message}`,
     };
@@ -417,14 +524,12 @@ function detectClaude() {
   }
   const signedIn = !!auth?.loggedIn;
   return {
-    id: "claude-code",
-    label: "Claude Code",
+    ...base,
     installed: true,
     signedIn,
-    browserTools: true,
     version,
     path,
-    authMethod: auth?.authMethod ?? null,
+    authMethod: auth?.authMethod ?? base.authMethod,
     error: signedIn
       ? null
       : auth?.error || "Sign in to Claude Code in a terminal first.",
@@ -434,22 +539,39 @@ function detectClaude() {
   };
 }
 
-function detectCodex() {
-  const path = findExecutable("codex", [
+function detectCodex(settings = currentSettings()) {
+  const base = {
+    id: "codex",
+    label: "OpenAI Codex",
+    kind: "codex",
+    browserTools: true,
+    authMethod: "ChatGPT plan or OpenAI API key",
+    setup: CODEX_SETUP,
+    capabilities: {
+      tools: true,
+      vision: true,
+      reasoning: [...CODEX_EFFORTS],
+      modelDiscovery: "cli",
+    },
+  };
+  if (isProviderDisabled(settings, base.id)) {
+    return disabledEngine(base);
+  }
+  const resolved = resolveProviderExecutable(settings, base.id, "codex", [
     join(process.env.APPDATA || "", "npm", "codex.cmd"),
     join(process.env.LOCALAPPDATA || "", "Programs", "codex", "codex.exe"),
   ]);
+  const path = resolved.path;
   if (!path) {
     return {
-      id: "codex",
-      label: "OpenAI Codex",
-      kind: "codex",
+      ...base,
       installed: false,
       signedIn: false,
-      browserTools: true,
-      authMethod: "ChatGPT plan",
-      error: "Codex CLI is not installed.",
-      hint: "Install Codex CLI, then run `codex login` and choose Sign in with ChatGPT.",
+      path: resolved.configured,
+      error: resolved.error || "Codex CLI is not installed.",
+      hint:
+        resolved.error ||
+        "Install Codex CLI with the setup command, then run `codex login` and choose Sign in with ChatGPT.",
     };
   }
   let version = "";
@@ -465,13 +587,9 @@ function detectCodex() {
       .replace(/^codex-cli\s+/i, "");
   } catch (error) {
     return {
-      id: "codex",
-      label: "OpenAI Codex",
-      kind: "codex",
+      ...base,
       installed: true,
       signedIn: false,
-      browserTools: true,
-      authMethod: "ChatGPT plan",
       path,
       error: `Codex CLI could not start: ${error.message}`,
       hint: "Run `codex login` in a terminal and choose Sign in with ChatGPT.",
@@ -494,12 +612,9 @@ function detectCodex() {
     authError = error.message;
   }
   return {
-    id: "codex",
-    label: "OpenAI Codex",
-    kind: "codex",
+    ...base,
     installed: true,
     signedIn,
-    browserTools: true,
     version,
     path,
     authMethod,
@@ -526,6 +641,11 @@ const ACP_PRESETS = [
     ],
     authMethod: "Google account / Antigravity plan",
     hint: "Install Antigravity CLI (`agy`) and sign in with `agy` or `agy acp --login`. Personal Google AI Pro/Ultra plans use Antigravity.",
+    setup: {
+      installCommand: "Install Antigravity CLI from Google (agy)",
+      signInCommand: "agy",
+      docsUrl: "https://antigravity.google/",
+    },
     envAllow: [],
   },
   {
@@ -539,6 +659,11 @@ const ACP_PRESETS = [
     ],
     authMethod: "Gemini Code Assist / AI Studio",
     hint: "Sign in with Gemini CLI, or set GEMINI_API_KEY for Google AI Studio. DEVSPACE never stores the key. Personal Google AI Pro/Ultra plans should use Antigravity.",
+    setup: {
+      installCommand: "npm install -g @google/gemini-cli",
+      signInCommand: "gemini",
+      docsUrl: "https://github.com/google-gemini/gemini-cli",
+    },
     envAllow: [
       "GEMINI_API_KEY",
       "GOOGLE_CLOUD_PROJECT",
@@ -566,6 +691,11 @@ const ACP_PRESETS = [
     ],
     authMethod: "GitHub Copilot subscription",
     hint: "Install the Copilot CLI (`npm install -g @github/copilot`) and sign in with `copilot`.",
+    setup: {
+      installCommand: "npm install -g @github/copilot",
+      signInCommand: "copilot",
+      docsUrl: "https://github.com/github/copilot-cli",
+    },
     envAllow: ["COPILOT_MODEL"],
   },
   {
@@ -585,6 +715,11 @@ const ACP_PRESETS = [
     ],
     authMethod: "Cursor account",
     hint: "Install Cursor CLI and sign in with `cursor-agent login`.",
+    setup: {
+      installCommand: "Install Cursor CLI from cursor.com/cli",
+      signInCommand: "cursor-agent login",
+      docsUrl: "https://cursor.com/cli",
+    },
     envAllow: [],
   },
   {
@@ -599,6 +734,11 @@ const ACP_PRESETS = [
     ],
     authMethod: "Qwen OAuth or API key",
     hint: "Install Qwen Code (`npm install -g @qwen-code/qwen-code`) and sign in with `qwen`.",
+    setup: {
+      installCommand: "npm install -g @qwen-code/qwen-code",
+      signInCommand: "qwen",
+      docsUrl: "https://github.com/QwenLM/qwen-code",
+    },
     envAllow: [
       "OPENAI_API_KEY",
       "OPENAI_BASE_URL",
@@ -619,27 +759,60 @@ const ACP_PRESETS = [
     ],
     authMethod: "OpenCode provider login",
     hint: "Install OpenCode and sign in with `opencode auth login`.",
+    setup: {
+      installCommand: "npm install -g @opencode/cli",
+      signInCommand: "opencode auth login",
+      docsUrl: "https://opencode.ai/docs/",
+    },
     envAllow: ["OPENCODE_CONFIG"],
     sessionMode: "plan",
   },
 ];
 
-function detectAcpPreset(preset) {
-  const path = findExecutable(preset.command, preset.candidates);
+function acpCapabilities() {
+  return {
+    tools: true,
+    vision: null,
+    reasoning: null,
+    modelDiscovery: "session",
+  };
+}
+
+function detectAcpPreset(preset, settings = currentSettings()) {
+  const base = {
+    id: preset.id,
+    label: preset.label,
+    kind: "acp",
+    browserTools: true,
+    authMethod: preset.authMethod,
+    args: preset.args,
+    envAllow: preset.envAllow,
+    sessionMode: preset.sessionMode,
+    setup: preset.setup || {
+      installCommand: "",
+      signInCommand: preset.command,
+      docsUrl: "",
+    },
+    capabilities: acpCapabilities(),
+  };
+  if (isProviderDisabled(settings, preset.id)) {
+    return disabledEngine(base);
+  }
+  const resolved = resolveProviderExecutable(
+    settings,
+    preset.id,
+    preset.command,
+    preset.candidates
+  );
+  const path = resolved.path;
   if (!path) {
     return {
-      id: preset.id,
-      label: preset.label,
-      kind: "acp",
+      ...base,
       installed: false,
       signedIn: false,
-      browserTools: true,
-      authMethod: preset.authMethod,
-      args: preset.args,
-      envAllow: preset.envAllow,
-      sessionMode: preset.sessionMode,
-      error: `${preset.label} CLI is not installed.`,
-      hint: preset.hint,
+      path: resolved.configured,
+      error: resolved.error || `${preset.label} CLI is not installed.`,
+      hint: resolved.error || preset.hint,
     };
   }
   let version = "";
@@ -663,34 +836,52 @@ function detectAcpPreset(preset) {
     }
   }
   return {
-    id: preset.id,
-    label: preset.label,
-    kind: "acp",
+    ...base,
     installed: true,
     signedIn,
-    browserTools: true,
     version,
     path,
-    args: preset.args,
-    authMethod: preset.authMethod,
-    envAllow: preset.envAllow,
-    sessionMode: preset.sessionMode,
     error,
     hint: preset.hint,
   };
 }
 
-function detectCustomAcpProviders() {
-  const configPath = join(DATA_DIR, "acp-engines.json");
-  if (!existsSync(configPath)) {
-    return [];
+function customEngineSetup(command) {
+  return {
+    installCommand: "",
+    signInCommand: command,
+    docsUrl: "",
+  };
+}
+
+// eslint-disable-next-line complexity
+function detectCustomAcpProviders(settings = currentSettings()) {
+  const entries = [];
+  for (const entry of settings?.providers?.custom || []) {
+    entries.push({
+      id: entry.id,
+      label: entry.label,
+      command: entry.command,
+      args: entry.args || [],
+      env: {},
+    });
   }
-  let entries = [];
-  try {
-    const data = JSON.parse(readFileSync(configPath, "utf8"));
-    entries = Array.isArray(data?.engines) ? data.engines : [];
-  } catch {
-    return [];
+  const configPath = join(DATA_DIR, "acp-engines.json");
+  if (existsSync(configPath)) {
+    try {
+      const data = JSON.parse(readFileSync(configPath, "utf8"));
+      for (const entry of Array.isArray(data?.engines) ? data.engines : []) {
+        const id = String(entry?.id || "")
+          .trim()
+          .toLowerCase();
+        if (!id || entries.some(item => item.id === id)) {
+          continue;
+        }
+        entries.push({ ...entry, id });
+      }
+    } catch {
+      // A malformed legacy file must not remove the rest of the fleet.
+    }
   }
   const providers = [];
   for (const [index, entry] of entries.slice(0, 10).entries()) {
@@ -702,49 +893,90 @@ function detectCustomAcpProviders() {
     if (!command) {
       continue;
     }
-    const path = existsSync(command)
-      ? preferExecutable(command)
-      : findExecutable(command);
-    const args = Array.isArray(entry?.args)
-      ? entry.args.map(value => String(value))
-      : [];
-    const env =
-      entry?.env && typeof entry.env === "object" && !Array.isArray(entry.env)
-        ? Object.fromEntries(
-            Object.entries(entry.env).map(([key, value]) => [
-              String(key),
-              String(value),
-            ])
-          )
-        : {};
-    const version = entry?.version ? String(entry.version) : "";
-    providers.push({
-      id: `acp:${id}`,
+    const providerId = `acp:${id}`;
+    const base = {
+      id: providerId,
       label,
       kind: "acp",
+      browserTools: true,
+      args: Array.isArray(entry?.args)
+        ? entry.args.map(value => String(value)).slice(0, 20)
+        : [],
+      env:
+        entry?.env && typeof entry.env === "object" && !Array.isArray(entry.env)
+          ? Object.fromEntries(
+              Object.entries(entry.env).map(([key, value]) => [
+                String(key),
+                String(value),
+              ])
+            )
+          : {},
+      authMethod: "Custom ACP agent",
+      setup: customEngineSetup(command),
+      capabilities: acpCapabilities(),
+    };
+    if (isProviderDisabled(settings, providerId)) {
+      providers.push(disabledEngine(base));
+      continue;
+    }
+    const configured = settings?.providers?.paths?.[providerId];
+    let path = null;
+    let error = null;
+    if (configured) {
+      const preferred = preferExecutable(String(configured));
+      path = preferred && existsSync(preferred) ? preferred : null;
+      error = path
+        ? null
+        : `The configured binary for ${label} was not found: ${configured}`;
+    } else if (existsSync(command)) {
+      path = preferExecutable(command);
+    } else {
+      path = findExecutable(command);
+    }
+    providers.push({
+      ...base,
       installed: !!path,
       signedIn: !!path,
-      browserTools: true,
-      version,
-      path: path || command,
-      args,
-      env,
-      envAllow: Object.keys(env),
-      authMethod: "Custom ACP agent",
-      error: path ? null : `${label} command was not found.`,
+      version: entry?.version ? String(entry.version) : "",
+      path: path || configured || command,
+      envAllow: Object.keys(base.env),
+      error: path ? null : error || `${label} command was not found.`,
       hint:
         entry?.hint ||
-        "Sign in with the agent's own CLI if it asks. Configure custom ACP engines in acp-engines.json.",
+        "Sign in with the agent's own CLI if it asks. Custom ACP engines are managed in AI settings.",
     });
   }
   return providers;
 }
 
-async function detectLocal() {
+async function detectLocal(settings = currentSettings()) {
+  const base = {
+    id: "local",
+    label: "Local model",
+    kind: "local",
+    browserTools: true,
+    authMethod: "Local Ollama (no account)",
+    setup: {
+      installCommand: "Install Ollama from https://ollama.com/download",
+      signInCommand: "ollama pull llama3.2",
+      docsUrl: "https://ollama.com/",
+    },
+    capabilities: {
+      tools: true,
+      vision: null,
+      reasoning: null,
+      modelDiscovery: "ollama",
+    },
+  };
+  if (isProviderDisabled(settings, base.id)) {
+    return disabledEngine({ ...base, models: [] });
+  }
+  const configured = String(settings?.providers?.paths?.local || "").trim();
+  const endpoint = configured || "http://127.0.0.1:11434";
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 1500);
-    const response = await fetch("http://127.0.0.1:11434/api/tags", {
+    const response = await fetch(`${endpoint.replace(/\/+$/, "")}/api/tags`, {
       signal: controller.signal,
     });
     clearTimeout(timer);
@@ -753,48 +985,57 @@ async function detectLocal() {
     }
     const data = await response.json();
     return {
-      id: "local",
-      label: "Local model",
-      kind: "local",
+      ...base,
       installed: true,
       signedIn: true,
-      browserTools: true,
       models: (data.models ?? []).map(model => model.name),
+      endpoint,
+      path: endpoint,
       error: null,
       hint: "Local models run on this computer. Tool calling depends on the model.",
     };
-  } catch {
+  } catch (error) {
     return {
-      id: "local",
-      label: "Local model",
-      kind: "local",
+      ...base,
       installed: false,
       signedIn: false,
-      browserTools: true,
       models: [],
-      error: "Ollama was not found on 127.0.0.1:11434.",
-      hint: "Install Ollama and pull a tool-capable model to run offline.",
+      endpoint,
+      path: endpoint,
+      error: configured
+        ? `Ollama was not reachable at ${endpoint}: ${error.message}`
+        : "Ollama was not found on 127.0.0.1:11434.",
+      hint: configured
+        ? "Check the Ollama URL in AI settings, or clear the override to use 127.0.0.1:11434."
+        : "Install Ollama and pull a tool-capable model to run offline.",
     };
   }
 }
 
 async function detectEngines() {
-  if (engineCache && Date.now() - engineCacheAt < 30000) {
+  const settings = currentSettings();
+  if (
+    engineCache &&
+    Date.now() - engineCacheAt < 30000 &&
+    engineCacheSettingsMtime === settingsCacheMtime
+  ) {
     return engineCache;
   }
-  const claude = { ...detectClaude(), kind: "claude" };
-  const codex = detectCodex();
+  const claude = { ...detectClaude(settings), kind: "claude" };
+  const codex = detectCodex(settings);
   const acp = [
-    ...ACP_PRESETS.map(detectAcpPreset),
-    ...detectCustomAcpProviders(),
+    ...ACP_PRESETS.map(preset => detectAcpPreset(preset, settings)),
+    ...detectCustomAcpProviders(settings),
   ];
-  const local = await detectLocal();
+  const local = await detectLocal(settings);
   const providers = [claude, codex, ...acp, local];
   engineCache = {
+    settings,
     providers,
     engines: { claude, codex, local, acp },
   };
   engineCacheAt = Date.now();
+  engineCacheSettingsMtime = settingsCacheMtime;
   return engineCache;
 }
 
@@ -1234,6 +1475,8 @@ function buildTaskReceipt(task, reason) {
     engine: task.engine,
     engineLabel: task.engineLabel,
     model: task.model,
+    reasoningEffort: task.reasoningEffort || "",
+    limits: task.limits ? { ...task.limits } : null,
     approvalMode: task.approvalMode,
     origin: task.origin,
     startedAt: task.startedAt,
@@ -1586,6 +1829,8 @@ async function runFlowTask(flow, body = {}) {
     projectId: flow.projectId ?? body.projectId ?? null,
     prompt: `Run Flow: ${flow.name}`,
     model: "",
+    reasoningEffort: "",
+    limits: normalizeLimits(currentSettings().limits),
     startedAt: Date.now(),
     stopped: false,
     child: null,
@@ -1596,6 +1841,7 @@ async function runFlowTask(flow, body = {}) {
     allowedTools: new Set(),
     toolCalls: 0,
     timeLimitTimer: null,
+    turnLimitExceeded: false,
     recoveryPending: false,
     batchIdempotency: new Map(),
     receiptSecrets: new Set(),
@@ -1620,11 +1866,23 @@ async function runFlowTask(flow, body = {}) {
     engine: "flow",
     engineLabel: "Local Flow",
     model: "",
+    limits: task.limits,
     projectName: task.projectName,
     targetUrl: task.targetUrl,
     targetTitle: task.targetTitle,
     startedAt: task.startedAt,
   });
+  task.timeLimitTimer = setTimeout(
+    () => {
+      if (currentTask?.id === task.id) {
+        sendTaskEvent(task, "error", {
+          message: `The Flow exceeded the ${task.limits.taskTimeoutMinutes}-minute task limit.`,
+        });
+        finishTask("timeout");
+      }
+    },
+    task.limits.taskTimeoutMinutes * 60 * 1000
+  );
   sendEvent("context", {
     taskId: task.id,
     targetTabId: task.targetTabId,
@@ -2117,9 +2375,17 @@ async function executeParallelRead(task, args = {}) {
   if (!raw.length) {
     throw new Error("browser_parallel_read needs a urls array.");
   }
-  if (raw.length > 4) {
-    throw new Error("browser_parallel_read is limited to 4 URLs.");
+  const maxUrls = Math.max(
+    1,
+    Math.min(Number(task?.limits?.parallelReadUrls) || 4, 8)
+  );
+  if (raw.length > maxUrls) {
+    throw new Error(`browser_parallel_read is limited to ${maxUrls} URLs.`);
   }
+  const concurrency = Math.max(
+    1,
+    Math.min(Number(task?.limits?.parallelReadConcurrency) || 3, 4)
+  );
   const blocked = [];
   const urls = [];
   for (const value of raw) {
@@ -2146,7 +2412,12 @@ async function executeParallelRead(task, args = {}) {
   const bridgeResult = urls.length
     ? await browserRequest(
         "parallelRead",
-        { urls, maxChars: args.maxChars },
+        {
+          urls,
+          maxChars: args.maxChars,
+          maxUrls,
+          concurrency,
+        },
         120000,
         "tool"
       )
@@ -2260,6 +2531,25 @@ function markProviderReady(task, engine = "") {
 
 function recordModelTurn(task, count = 1) {
   addTraceNumber(task, "modelTurns", count);
+  if (!["claude-code", "local"].includes(task?.engine)) {
+    return;
+  }
+  const max = Number(task?.limits?.maxModelTurns) || 0;
+  if (!max || task.turnLimitExceeded) {
+    return;
+  }
+  const turns = Number(task.trace?.modelTurns) || 0;
+  if (turns <= max) {
+    return;
+  }
+  task.turnLimitExceeded = true;
+  const message = `The task reached the ${max}-turn model limit. Increase it in AI settings to run longer tasks.`;
+  setTimeout(() => {
+    if (currentTask?.id === task.id) {
+      sendTaskEvent(task, "error", { message });
+      finishTask("error");
+    }
+  }, 0);
 }
 
 // eslint-disable-next-line complexity
@@ -3558,6 +3848,16 @@ async function executeServerBatchStep(task, step, index, live, receipt) {
 
 // eslint-disable-next-line complexity
 async function executeBatch(task, args, toolTrace) {
+  const rawSteps = Array.isArray(args.steps) ? args.steps : [];
+  const maxSteps = Math.max(
+    1,
+    Math.min(Number(task?.limits?.batchMaxSteps) || 40, BATCH_MAX_STEPS)
+  );
+  if (rawSteps.length > maxSteps) {
+    throw new Error(
+      `browser_act is limited to ${maxSteps} steps. Increase it in AI settings to use larger batches.`
+    );
+  }
   const steps = normalizeBatchSteps(args.steps);
   const idempotencyKey = String(args.idempotencyKey || "").trim();
   if (idempotencyKey && !SAFE_BATCH_KEY.test(idempotencyKey)) {
@@ -3947,8 +4247,11 @@ async function callTool(name, args = {}, source = "panel") {
     throw new Error("Start a task before using browser tools.");
   }
   currentTask.toolCalls += 1;
-  if (currentTask.toolCalls > 80) {
-    throw new Error("The task reached the 80-step limit.");
+  const maxToolCalls = Number(currentTask.limits?.maxToolCalls) || 80;
+  if (currentTask.toolCalls > maxToolCalls) {
+    throw new Error(
+      `The task reached the ${maxToolCalls}-tool-call limit. Increase it in AI settings to run longer tasks.`
+    );
   }
   const started = Date.now();
   const task = currentTask;
@@ -4581,9 +4884,9 @@ function startClaudeTask(task, { prompt, model }) {
     "stream-json",
     "--verbose",
     "--max-turns",
-    "40",
+    String(task.limits.maxModelTurns),
     "--effort",
-    configuredEffort("DEVSPACE_CLAUDE_EFFORT", CLAUDE_EFFORTS, "medium"),
+    taskEffort(task, "DEVSPACE_CLAUDE_EFFORT", CLAUDE_EFFORTS, "medium"),
     "--mcp-config",
     configPath,
     "--strict-mcp-config",
@@ -4657,8 +4960,9 @@ function startClaudeTask(task, { prompt, model }) {
   });
 }
 
-function codexConfigToml() {
-  const effort = configuredEffort(
+function codexConfigToml(task) {
+  const effort = taskEffort(
+    task,
     "DEVSPACE_CODEX_EFFORT",
     CODEX_EFFORTS,
     "medium"
@@ -4846,7 +5150,7 @@ function startCodexTask(task, { prompt, provider, model }) {
     codexHome = join(taskDir, ".codex");
     mkdirSync(codexHome, { recursive: true });
   }
-  writeFileSync(join(codexHome, "config.toml"), codexConfigToml(), "utf8");
+  writeFileSync(join(codexHome, "config.toml"), codexConfigToml(task), "utf8");
   const args = [
     "exec",
     "--json",
@@ -5295,6 +5599,30 @@ async function startAcpTask(task, { prompt, provider, model }) {
         });
       }
     }
+    if (task.reasoningEffort) {
+      const effortConfig = (session.configOptions || []).find(option =>
+        /reason|effort|thought/i.test(
+          `${option.id || ""} ${option.category || ""} ${option.name || ""}`
+        )
+      );
+      if (effortConfig) {
+        try {
+          await client.request(
+            "session/set_config_option",
+            {
+              sessionId: task.acpSessionId,
+              configId: effortConfig.id,
+              value: task.reasoningEffort,
+            },
+            15000
+          );
+        } catch (error) {
+          sendTaskEvent(task, "notice", {
+            message: `The engine did not accept reasoning level "${task.reasoningEffort}": ${error.message}`,
+          });
+        }
+      }
+    }
     const modeConfig = (session.configOptions || []).find(
       option => option.id === "mode" || option.category === "mode"
     );
@@ -5584,7 +5912,7 @@ async function startLocalTask(task, { prompt, model }) {
             steps: {
               type: "array",
               minItems: 1,
-              maxItems: 40,
+              maxItems: 100,
               items: { type: "object" },
             },
             idempotencyKey: { type: "string" },
@@ -5598,14 +5926,14 @@ async function startLocalTask(task, { prompt, model }) {
       function: {
         name: "browser_parallel_read",
         description:
-          "Read up to four HTTP(S) pages in parallel and return cited excerpts. Read-only.",
+          "Read up to eight HTTP(S) pages in parallel and return cited excerpts. Read-only.",
         parameters: {
           type: "object",
           properties: {
             urls: {
               type: "array",
               minItems: 1,
-              maxItems: 4,
+              maxItems: 8,
               items: { type: "string" },
             },
             maxChars: { type: "number" },
@@ -5645,25 +5973,32 @@ async function startLocalTask(task, { prompt, model }) {
     },
   ];
   try {
-    for (let turn = 0; turn < 16; turn++) {
+    for (
+      let turn = 0;
+      turn < Math.max(1, Number(task.limits.maxModelTurns) || 40);
+      turn++
+    ) {
       recordModelTurn(task);
       const modelStarted = Date.now();
-      const response = await fetch("http://127.0.0.1:11434/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: selected,
-          stream: false,
-          messages,
-          tools,
-          options: {
-            temperature: Number.isFinite(localTemperature)
-              ? localTemperature
-              : 0.1,
-          },
-        }),
-        signal: controller.signal,
-      });
+      const response = await fetch(
+        `${local.endpoint.replace(/\/+$/, "")}/api/chat`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: selected,
+            stream: false,
+            messages,
+            tools,
+            options: {
+              temperature: Number.isFinite(localTemperature)
+                ? localTemperature
+                : 0.1,
+            },
+          }),
+          signal: controller.signal,
+        }
+      );
       if (!response.ok) {
         throw new Error(`Ollama returned HTTP ${response.status}.`);
       }
@@ -5734,7 +6069,9 @@ async function startLocalTask(task, { prompt, model }) {
         }
       }
     }
-    throw new Error("The local model exceeded the tool-call limit.");
+    throw new Error(
+      `The local model exceeded the ${task.limits.maxModelTurns}-turn limit. Increase it in AI settings to run longer tasks.`
+    );
   } catch (error) {
     if (error.name !== "AbortError" && !task.stopped) {
       sendTaskEvent(task, "error", { message: error.message || String(error) });
@@ -5757,6 +6094,12 @@ async function startTask(body) {
   if (body.model && !SAFE_MODEL.test(String(body.model))) {
     throw new Error("That model name contains unsupported characters.");
   }
+  const storedSettings = currentSettings();
+  const limits = normalizeLimits(
+    body.limits && typeof body.limits === "object"
+      ? body.limits
+      : storedSettings.limits
+  );
   const engines = await detectEngines();
   const provider =
     engines.providers.find(item => item.id === body.engine) ||
@@ -5773,6 +6116,9 @@ async function startTask(body) {
     throw new Error("No AI providers are available.");
   }
   const engine = provider.id;
+  const reasoningEffort = reasoningValue(
+    body.reasoningEffort ?? storedSettings.reasoning?.[engine] ?? ""
+  );
   if (body.sitePolicies !== undefined || body.allowedDomains !== undefined) {
     globalSitePolicies = normalizeSitePolicies(body);
   }
@@ -5792,6 +6138,8 @@ async function startTask(body) {
     projectId: body.projectId ?? null,
     prompt: String(body.prompt || ""),
     model: String(body.model || ""),
+    reasoningEffort,
+    limits,
     startedAt: Date.now(),
     stopped: false,
     child: null,
@@ -5802,6 +6150,7 @@ async function startTask(body) {
     allowedTools: new Set(),
     toolCalls: 0,
     timeLimitTimer: null,
+    turnLimitExceeded: false,
     recoveryPending: false,
     batchIdempotency: new Map(),
     receiptSecrets: new Set(),
@@ -5826,6 +6175,8 @@ async function startTask(body) {
     engine: task.engine,
     engineLabel: task.engineLabel,
     model: task.model,
+    reasoningEffort: task.reasoningEffort,
+    limits: task.limits,
     projectName: task.projectName,
     targetUrl: task.targetUrl,
     targetTitle: task.targetTitle,
@@ -5835,12 +6186,12 @@ async function startTask(body) {
     () => {
       if (currentTask?.id === task.id) {
         sendTaskEvent(task, "error", {
-          message: "The task exceeded the 15-minute limit.",
+          message: `The task exceeded the ${task.limits.taskTimeoutMinutes}-minute limit. Increase it in AI settings to run longer tasks.`,
         });
         finishTask("timeout");
       }
     },
-    15 * 60 * 1000
+    task.limits.taskTimeoutMinutes * 60 * 1000
   );
   sendEvent("context", {
     taskId: task.id,
@@ -5852,6 +6203,8 @@ async function startTask(body) {
     approvalMode: task.approvalMode,
     engine,
     engineLabel: provider.label,
+    limits: task.limits,
+    reasoningEffort: task.reasoningEffort,
   });
   try {
     await browserRequest("resetTask", {}, 3000, "task_reset").catch(() => {});
@@ -6084,6 +6437,11 @@ const server = createServer(async (request, response) => {
   }
   try {
     if (url.pathname === "/health") {
+      if (url.searchParams.get("refresh") === "1") {
+        engineCache = null;
+        engineCacheAt = 0;
+        engineCacheSettingsMtime = -1;
+      }
       const engineInfo = await detectEngines();
       json(response, 200, {
         ok: true,
@@ -6101,10 +6459,25 @@ const server = createServer(async (request, response) => {
               targetTabId: currentTask.targetTabId,
               targetUrl: currentTask.targetUrl,
               targetTitle: currentTask.targetTitle,
+              toolCalls: currentTask.toolCalls,
+              modelTurns: Number(currentTask.trace?.modelTurns) || 0,
+              limits: currentTask.limits,
+              reasoningEffort: currentTask.reasoningEffort || "",
             }
           : null,
         engines: engineInfo.engines,
         providers: engineInfo.providers,
+        settings: {
+          engine: engineInfo.settings.engine,
+          limits: engineInfo.settings.limits,
+          reasoning: engineInfo.settings.reasoning,
+          models: engineInfo.settings.models,
+          providerPaths: engineInfo.settings.providers.paths,
+          disabledProviders: engineInfo.settings.providers.disabled,
+          customEngines: engineInfo.settings.providers.custom,
+          defaults: DEFAULT_LIMITS,
+          definitions: LIMIT_DEFINITIONS,
+        },
         policy: {
           autoScope: "starting-site-and-allowed-sites",
           sitePolicies: sitePoliciesList(),
@@ -6136,8 +6509,15 @@ const server = createServer(async (request, response) => {
               "screenshot",
             ],
             perStepPolicy: true,
-            maxSteps: BATCH_MAX_STEPS,
+            maxSteps: engineInfo.settings.limits.batchMaxSteps,
+            hardMaxSteps: BATCH_MAX_STEPS,
             idempotency: true,
+          },
+          limits: engineInfo.settings.limits,
+          parallelRead: {
+            maxUrls: engineInfo.settings.limits.parallelReadUrls,
+            concurrency: engineInfo.settings.limits.parallelReadConcurrency,
+            readOnly: true,
           },
           screenshotPrivacy: "sensitive-fields-redacted",
           uploadMode: "native-file-picker",

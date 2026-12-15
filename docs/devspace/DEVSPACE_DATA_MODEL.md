@@ -185,6 +185,49 @@ memory from the rest of the project automatically.
 References are repaired on load; a recent entry is dropped if its resource no
 longer exists.
 
+## AI settings (separate file)
+
+The browser-agent preferences live in `<profile>/devspace/ai/settings.json`,
+outside the project state file. See `DEVSPACE_AI_SETTINGS.md` for the full
+contract.
+
+```json
+{
+  "version": 2,
+  "engine": "claude-code",
+  "approvalMode": "ask",
+  "panelWidth": 360,
+  "sitePolicies": [],
+  "allowedDomains": [],
+  "models": { "claude-code": "sonnet" },
+  "reasoning": { "claude-code": "high" },
+  "limits": {
+    "maxToolCalls": 80,
+    "taskTimeoutMinutes": 15,
+    "maxModelTurns": 40,
+    "batchMaxSteps": 40,
+    "parallelReadUrls": 4,
+    "parallelReadConcurrency": 3
+  },
+  "providers": {
+    "paths": {},
+    "disabled": [],
+    "custom": []
+  }
+}
+```
+
+- Each limit has a hard ceiling in both the controller and harness. Invalid
+  values are clamped; unknown fields, providers, paths, and custom entries are
+  dropped.
+- Provider IDs, model names, and reasoning levels are length/character bounded.
+  Custom commands are split into an executable plus arguments and never passed
+  through a shell.
+- Site policies persist only non-session entries. Secrets and typed page values
+  are never stored in this file.
+- The legacy `acp-engines.json` is still read for compatibility; new custom
+  engines are stored under `providers.custom`.
+
 ## Migration and validation
 
 - `normalizeState()` validates the complete object.

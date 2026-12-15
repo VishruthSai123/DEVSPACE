@@ -89,7 +89,7 @@ const TOOLS = [
       steps: {
         type: "array",
         minItems: 1,
-        maxItems: 40,
+        maxItems: 100,
         items: {
           type: "object",
           properties: {
@@ -191,12 +191,12 @@ const TOOLS = [
   ),
   tool(
     "browser_parallel_read",
-    "Read up to four HTTP(S) pages in parallel in background tabs owned by the task tab's container, returning cited excerpts. Read-only; no actions or writes.",
+    "Read up to eight HTTP(S) pages in parallel in background tabs owned by the task tab's container, returning cited excerpts. Read-only; no actions or writes.",
     {
       urls: {
         type: "array",
         minItems: 1,
-        maxItems: 4,
+        maxItems: 8,
         items: { type: "string" },
       },
       maxChars: {

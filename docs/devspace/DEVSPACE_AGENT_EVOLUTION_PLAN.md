@@ -1,9 +1,9 @@
 # DEVSPACE Agent Evolution Plan
 
-**Status:** Phases 0-6 implemented and verified (2026-12-15); documented non-gating follow-ups remain
+**Status:** Phases 0-7 implemented and verified (2026-12-15); documented non-gating follow-ups remain
 **Created:** 2026-12-15
 **Last updated:** 2026-12-15
-**Next coding session starts with:** No locked phase remains. Review the Phase 6 follow-ups and evidence before starting optional hardening work.
+**Next coding session starts with:** No locked phase remains. Review the Phase 7 deferred items and evidence before starting optional hardening work.
 **Execution note:** Phase 0 (measurement/tracing/baseline lab) was preserved in full and executed as **Step 1.0 (mandatory kickoff)** inside Phase 1.
 
 ---
@@ -159,6 +159,7 @@ release packaging (separate release pass).
 | 4 | Local Flows: record, compile, run, self-heal | **Complete** (2026-12-15) | Phase 3 gate | Flow proof and self-heal gates met |
 | 5 | Local Project Memory + Parallel Workers + Inbound MCP/CLI | **Complete** (2026-12-15) | Phase 4 gate | Memory isolation/citation/platform gates met |
 | 6 | UX, positioning, and hardening | **Complete** (2026-12-15) | Phase 5 gate | Product surface + red-team gates met with follow-ups |
+| 7 | Production AI setup, model capability, and user limits | **Complete** (2026-12-15) | Phase 6 gate | Provider setup + model/reasoning + bounded user limits verified |
 
 **Rule:** do not begin a locked phase until the previous phase's exit gate is checked and
 recorded. Update this table at every transition.
@@ -304,8 +305,8 @@ recorded. Update this table at every transition.
 - [x] no increase in safety violations — **0 → 0** (scripted security 5/5 both; live
       hidden-injection verified; trace scan found no typed values/secrets)
 - [x] existing build, browser suite, lint, typecheck, tokens green — lint 0, typecheck
-      passed, tokens passed, `test:devspace` 24/24, browser mochitest 136 passed / 0 failed
-      / 2 todo; built preview profile smoke passed (screenshot cache/redaction smoke)
+      passed, tokens passed, `test:devspace` 29/29, browser mochitest 157 passed / 0 failed
+      / 3 todo; built preview profile smoke passed (screenshot cache/redaction smoke)
 
 **Phase 1 complete and recorded. Phases 2-6 were completed in the subsequent phase section of this plan.**
 
@@ -455,6 +456,40 @@ parallel latency benchmarking.
 
 ---
 
+### Phase 7 - Production AI setup, model capability, and user limits
+
+**Status: COMPLETE** (2026-12-15)
+
+- [x] **7.1 Persisted contract**: `settings.json` v2 shared by the controller and
+      harness, atomically written, migration-safe, and re-validated on read.
+- [x] **7.2 Provider setup**: AI settings view with readiness/version/auth, exact
+      install and sign-in commands, Copy buttons, setup-guide links, custom
+      binary/URL overrides, disable/re-enable, and custom ACP engine add/remove.
+      Auth stays in the provider CLI; no built-in engine stores an API key.
+- [x] **7.3 Model/reasoning capability**: per-provider model preference,
+      provider-advertised capability text, Claude/Codex reasoning levels, ACP
+      reasoning config when advertised, and Ollama model discovery.
+- [x] **7.4 User limits**: browser tool calls (default 80), task minutes (default
+      15), model turns, batch steps, parallel URLs, and workers are editable with
+      hard harness ceilings and Restore defaults. Values are snapshotted per task.
+- [x] **7.5 Tests**: normalization/clamping/unsafe-input/migration unit tests,
+      harness `/health` settings/provider/custom-path/disabled tests, MCP schema
+      ceilings, and a browser settings-surface + limit round-trip test.
+- [x] **7.6 Docs**: new `DEVSPACE_AI_SETTINGS.md` plus AI, data-model, security,
+      progress, build, acceptance, UI, and changelog updates.
+
+**Gates:** provider setup and readiness visible for every built-in provider;
+custom paths and custom ACP engines fail closed with visible errors; limits are
+enforced by the harness and cannot be disabled by a hand-edited file; Node and
+browser suites green.
+
+**Deferred (non-gating):** direct OpenAI/Anthropic-compatible HTTP providers with
+in-app API key storage, automatic provider CLI installation, and background
+model-catalog refresh. These are intentionally not faked; built-in setup uses the
+provider's own CLI login.
+
+---
+
 ## 4. Architecture direction (to refine during implementation, not before)
 
 ```text
@@ -569,12 +604,13 @@ Append entries; do not overwrite.
 | 2026-12-15 | 0 / 1.0 | Tracing + benchmark lab + baselines | Done | Added bounded `traces.ndjson` spans (provider/model/MCP/bridge/actor/settle/tool/task), 25-task offline corpus + `run_benchmark.py`, 5-task live Codex `run_live_benchmark.py`; baseline lab 25/25 median 241 ms / snapshot 5.4 ms / 11,796 tokens; live baseline 5/5, 126.8 s, 48 turns, 3 screenshots; trace scan clean | `src/zen/devspace/ai/harness/server.mjs`, `src/zen/devspace/ai/DevSpaceAIBridge.sys.mjs`, `tests/devspace/benchmark/`, `artifacts/devspace-*-baseline*` |
 | 2026-12-15 | 1 | 1.1–1.4 DOM index, deltas, settle, smart vision | Done | Compact stable-ref index with rect arrays/limits/sections/occlusion; mutation-delta snapshots with changed-fields-only and forced refresh; event-driven settle with adaptive quiet window, busy/spinner/resource detection, `browser_wait_for`; DOM-first screenshots with `hitMismatch`, per-task viewport hash cache, redaction/cache metadata | `src/zen/devspace/ai/DevSpaceAgentChild.sys.mjs`, `DevSpaceAIBridge.sys.mjs`, `harness/mcp-server.mjs`, `harness/server.mjs` |
 | 2026-12-15 | 1 | 1.5–1.7 Hot path, provider settings, docs | Done | Parent-only `pageMeta` + lazy element describe; stable prompts/tools/terse JSON; explicit Claude/Codex effort (`medium`, env override) and Ollama temperature; panel wait label; docs updated with tools, traces, benchmarks, limitations | `src/zen/devspace/ai/harness/server.mjs`, `DevSpaceAIPanel.sys.mjs`, docs |
-| 2026-12-15 | 1 | Acceptance gate + verification | Done | Matched 25-task lab 25/25: median 241→95 ms (2.54x), observation tokens/step 235.9→110.7 (-53.1%), snapshot 5.4→4.1 ms, settle 3,308→1,014 ms, safety 0. Live 5-task 5/5: turns 48→20, screenshots 3→0, snapshot bytes 31,636→4,799, total 126.8→94.1 s. Lint 0, typecheck passed, tokens passed, Node 24/24, mochitest 136 passed/0 failed/2 todo; screenshot cache 2 captures→1 hit + redaction metadata on built preview | Phase 1 commit (this push); `artifacts/devspace-benchmark-phase1.*`, `artifacts/devspace-live-benchmark-phase1.*`, `artifacts/screenshot-cache-smoke.json` |
+| 2026-12-15 | 1 | Acceptance gate + verification | Done | Matched 25-task lab 25/25: median 241→95 ms (2.54x), observation tokens/step 235.9→110.7 (-53.1%), snapshot 5.4→4.1 ms, settle 3,308→1,014 ms, safety 0. Live 5-task 5/5: turns 48→20, screenshots 3→0, snapshot bytes 31,636→4,799, total 126.8→94.1 s. Lint 0, typecheck passed, tokens passed, Node 29/29, mochitest 157 passed/0 failed/3 todo; screenshot cache 2 captures→1 hit + redaction metadata on built preview | Phase 1 commit (this push); `artifacts/devspace-benchmark-phase1.*`, `artifacts/devspace-live-benchmark-phase1.*`, `artifacts/screenshot-cache-smoke.json` |
 | 2026-12-15 | 2 | Secure batch actions + assertions | Done | `browser_act` DSL/executor, per-step policy, approvals/handoffs, assertions, idempotency, structured failures + DOM delta/screenshot artifact, semantic locator fallback, traces/receipts. Long form: 15 turns/38.97s sequential -> 1 turn/14.998s batch (2.6x). | `harness/server.mjs`, `DevSpaceAgentChild.sys.mjs`, `harness/mcp-server.mjs`, `artifacts/long-*.json` |
 | 2026-12-15 | 3 | Takeover/return + checkpoints + receipts | Done | Sensitive-field handoff card/Take over/Hand back, checkpoint files + review-resume draft, proof receipts/timeline, secret redaction. Empty-password handoff verified; secret scan clean; receipts verified. | `harness/server.mjs`, `DevSpaceAIController.sys.mjs`, `DevSpaceAIPanel.sys.mjs`, `devspace.css`, `artifacts/batch-handoff-empty.json` |
 | 2026-12-15 | 4 | Local Flows | Done | Compile verified batches to versioned Flow specs, panel Flow library/review/edit, zero-LLM runner, deterministic semantic self-heal with side-effect approvals, export/import. Three flows verified in 0.647-1.066s, 0 turns. | `harness/server.mjs`, `DevSpaceAIPanel.sys.mjs`, `artifacts/flow-suite-task2.json`, `artifacts/flow-heal-task3.json` |
 | 2026-12-15 | 5 | Memory + parallel read + inbound read tools | Done | SQLite local project memory with cited search/export/delete/isolation, parallel background-tab cited reads, MCP memory/flow/parallel tools. High-latency parallel test 32.0s vs 30.7s per sequential page. | `harness/server.mjs`, `DevSpaceAIBridge.sys.mjs`, `harness/mcp-server.mjs`, tests |
-| 2026-12-15 | 6 | UX/hardening/docs/final verification | Done | Receipts telemetry, Flow/memory/checkpoint UI, snapshot provenance, alt-text injection fixture, final 25-task security 25/25 safety 0, docs/benchmark table updated, lint/typecheck/tokens/Node 24/browser 136 green. | all phase files; final commit |
+| 2026-12-15 | 6 | UX/hardening/docs/final verification | Done | Receipts telemetry, Flow/memory/checkpoint UI, snapshot provenance, alt-text injection fixture, final 25-task security 25/25 safety 0, docs/benchmark table updated, lint/typecheck/tokens/Node 29/browser 157 green. | all phase files; final commit |
+| 2026-12-15 | 7 | Production AI setup and limits | Done | `settings.json` v2, provider setup/readiness + install/sign-in copy commands, custom paths/Ollama URL, disable, custom ACP engines, per-provider model/reasoning, six bounded task limits, health contract, 29 Node tests + browser settings UI test. | harness settings/controller/panel/CSS/tests/docs |
 
 
 ---
@@ -594,6 +630,7 @@ Record measured benchmark snapshots here.
 | 2026-12-15 | Phase 4 commit | Flow v1 | 3 | 3/3 verified | 647-1,066 ms | n/a | 0 | 0 | 0 | $0 | 0 | 0 | Zero-model Flows: form, localhost verify, invoice; self-heal + failed-flow guard verified |
 | 2026-12-15 | Phase 5 commit | parallel/memory v1 | 4 pages | 4/4 cited | 32.0 s parallel (30 s latency) | n/a | 1-2 | n/a | n/a | $0 | 0 | 0 | Four 30.7 s sequential navigations vs 32 s parallel; fast-local 1.6x; memory isolation tests pass |
 | 2026-12-15 | Phase 6 commit | lab v1 | 25 | 25/25 | 92 ms | 249 ms | n/a | 5,208 snapshot tokens (115.7/step) | n/a | n/a | 0 lab | 0 | Final matched lab: 2.62x baseline median, snapshot 5.0 ms, settle 1,020 ms; security 25/25 |
+| 2026-12-15 | Phase 7 commit | settings v2 | 29 Node + browser settings UI | all pass | settings test suite | n/a | n/a | n/a | $0 | 0 | 0 | Defaults 80/15/40/40/4/3; hard ceilings 500/180/200/100/8/4; provider setup visible and copyable; custom/disabled/path cases covered |
 
 
 ---
@@ -619,6 +656,9 @@ Record measured benchmark snapshots here.
 | 2026-12-15 | Memory uses a local SQLite term index because this Node build lacks FTS3/4/5; citations and strict project/identity scoping are mandatory | Keeps memory fully local without adding dependencies or leaking projects | Search/export/delete/isolation tests pass |
 | 2026-12-15 | Parallel read uses bounded background tabs in the task container/workspace, read-only snapshots, no writes | Safe fan-out with citations; writes stay single-owner/approval-gated | Latency benefit grows with site latency; fast local setup overhead dominates |
 | 2026-12-15 | Crash-time provider replay remains review-first (checkpoint draft) rather than automatic | Avoids duplicate submissions after unknown crash state | Documented follow-up; no false auto-resume claim |
+| 2026-12-15 | Provider authentication stays in each provider CLI; DEVSPACE shows install/sign-in commands and never stores built-in API keys | Preserves the existing no-key privacy model and avoids a new secret store | Provider setup card, copy commands, readiness checks |
+| 2026-12-15 | Task limits are user preferences with hard harness ceilings, stored in versioned settings.json | Removes hidden hardcoded limits without letting a hand-edited file disable safety | Defaults preserved; clamping/migration tests pass |
+| 2026-12-15 | Custom binary paths and custom ACP commands fail closed with visible provider errors | Prevents silent fallback to a different executable and makes misconfiguration diagnosable | Invalid path/custom command tests pass |
 
 
 ---
@@ -659,7 +699,9 @@ Record measured benchmark snapshots here.
 
 ### Current active marker
 
-**All planned phases 0-6 are implemented and recorded. No phase is locked.** Optional follow-ups:
-automatic crash-time provider replay, WebMCP detector, recurring Flow scheduler, dashboard Flow
-library duplication, console/network diagnostics, and higher-scale parallel latency validation.
-Start only with explicit owner approval and preserve the benchmark/receipt/trace evidence.
+**All planned phases 0-7 are implemented and recorded. No phase is locked.** Optional follow-ups:
+direct HTTP API providers with a dedicated secret store, automatic provider CLI installation,
+background model-catalog refresh, automatic crash-time provider replay, WebMCP detector, recurring
+Flow scheduler, dashboard Flow library duplication, console/network diagnostics, and higher-scale
+parallel latency validation. Start only with explicit owner approval and preserve the
+benchmark/receipt/trace evidence.

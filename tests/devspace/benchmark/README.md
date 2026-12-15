@@ -62,6 +62,10 @@ drift healed with explicit side-effect approvals; empty-password handoff clean i
 traces/audit/receipts; four-page high-latency parallel read 32.0s vs four 30.7s
 sequential navigations; final 25-task lab 25/25, median 92ms, safety 0.
 
+Phase 7 AI settings evidence is summarized in `reports/ai-settings-verification.md`:
+29 Node tests, the provider setup/limits health contract, and the browser
+settings-surface/default→edited→restored limit test.
+
 Live 5-task Codex suite (Phase 1):
 
 | Metric | Baseline | Phase 1 |

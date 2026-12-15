@@ -2848,8 +2848,8 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
     if (!Array.isArray(steps) || !steps.length) {
       throw new Error("A browser batch needs at least one step.");
     }
-    if (steps.length > 40) {
-      throw new Error("A browser batch is limited to 40 steps.");
+    if (steps.length > 100) {
+      throw new Error("A browser batch is limited to 100 steps.");
     }
     const results = [];
     const approved = Number.isInteger(approvedSensitiveIndex)

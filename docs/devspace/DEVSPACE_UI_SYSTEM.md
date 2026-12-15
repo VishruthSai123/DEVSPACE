@@ -171,7 +171,7 @@ presentation.
   with another identity, Move up, Move down, Edit, and Remove.
 - Project dialog, project switcher, tab manager, identity manager, resource
   cards, and tool cards were inspected after the revamp.
-- `zen/tests/devspace` is green: 136 passed, 0 failed, 2 todo, including
+- `zen/tests/devspace` is green: 157 passed, 0 failed, 3 todo, including
   resource Open hiding the dashboard while the new tab is still loading and
   unlinked-project workspace repair.
 - Dashboard hover states were normalized: one neutral 96/4 card-hover tint,
@@ -295,5 +295,9 @@ Zen strings were restored by refreshing the en-US locale pack through
 - Flow review shows steps, side-effect markers, inputs/secret slots, editable JSON,
   Run, Export, and Delete. Receipts show verification, approvals, handoffs,
   artifacts, telemetry, and a copyable proof timeline.
+- AI settings uses the same bordered card, row, field, and action geometry as
+  context/site policies. Provider readiness badges are semantic; setup commands
+  use the monospace token; limits use a two-column grid that collapses to one
+  column below 520 px. Custom engine rows reuse the domain-row radius.
 - All panels inherit live Zen light/dark tokens and the existing 20px page-radius
   system; no separate agent palette or radius scale was introduced.

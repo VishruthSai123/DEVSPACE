@@ -357,9 +357,16 @@ export class DevSpaceAIBridge {
     return this.#query(tab, "DevSpace:CheckTarget", { target });
   }
 
-  async parallelRead({ urls = [], maxChars = 1200 } = {}) {
+  async parallelRead({
+    urls = [],
+    maxChars = 1200,
+    maxUrls = 4,
+    concurrency = 3,
+  } = {}) {
+    const urlLimit = Math.max(1, Math.min(Number(maxUrls) || 4, 8));
+    const workerLimit = Math.max(1, Math.min(Number(concurrency) || 3, 4));
     const list = (Array.isArray(urls) ? urls : [])
-      .slice(0, 4)
+      .slice(0, urlLimit)
       .map(value => normalizeUrl(value));
     if (!list.length) {
       throw new Error("Parallel read needs one or more HTTP(S) URLs.");
@@ -429,7 +436,7 @@ export class DevSpaceAIBridge {
       }
     };
     await Promise.all(
-      Array.from({ length: Math.min(3, list.length) }, () => worker())
+      Array.from({ length: Math.min(workerLimit, list.length) }, () => worker())
     );
     const activeTab = this.#window.gBrowser.selectedTab;
     if (activeTab?.isConnected) {

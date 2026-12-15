@@ -22,9 +22,9 @@ LTO configuration.
 | Engine library | `dist/bin/xul.dll` (186,833,920 bytes) |
 | Configure | `mach configure` passed against SDK 26100 |
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
-| Unit tests | `npm run test:devspace` - 24/24 passed |
+| Unit tests | `npm run test:devspace` - 29/29 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` - 136 passed, 0 failed, 2 todo |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` - 157 passed, 0 failed, 3 todo |
 
 ### Local environment overrides
 
@@ -62,10 +62,10 @@ libffi preprocess path and freeing disk space before running `mach build`.
 
 ```text
 mach mochitest --headless zen/tests/devspace
-Passed: 136
+Passed: 157
 Failed: 0
-Todo: 0
-Ran 140 checks (139 subtests, 1 tests) — OK
+Todo: 3
+Ran 161 checks (160 subtests, 1 tests) — OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
@@ -80,8 +80,9 @@ transcript state, docked split geometry, long-chat transcript scrolling, live
 Zen theme inheritance for the canvas, toolbar, cards, and creation actions, the
 takeover row, site-policy controls and allow/deny/scope labels, sensitive
 approval button behavior, resource Open hiding the dashboard synchronously while
-the new tab is still loading, and switching to an unlinked project to repair its
-workspace and open resources.
+the new tab is still loading, switching to an unlinked project to repair its
+workspace and open resources, the AI settings surface, and the default → edited
+→ restored task-limit round trip.
 
 ## Manual acceptance checks
 
@@ -129,7 +130,7 @@ The DEVSPACE surfaces were subsequently rebuilt on one token set and the real
 Zen icon set; the light and dark dashboard, project dialog, project switcher,
 tab manager, identity manager, snapshots, and settings were inspected in the
 built browser. The UI mapping is recorded in `DEVSPACE_UI_SYSTEM.md`, and the
-browser mochitest is 136 passed (0 failed, 2 todo) after the reference-layout,
+browser mochitest is 157 passed (0 failed, 3 todo) after the reference-layout,
 native sidebar, header-alignment, overlay, responsive, coordinate-action,
 takeover, site-policy, and screenshot-privacy passes.
 
@@ -318,6 +319,15 @@ The AI panel and local harness were exercised in the built preview:
   approvals; empty-password handoff completed with no secret in traces/audit/
   receipts; four-page high-latency parallel read 32.0s vs four 30.7s sequential
   navigations; final 25-task lab 25/25 with 0 safety failures, median 92ms.
+- Phase 7 AI settings: the settings view exposed provider readiness/version/auth,
+  install and sign-in commands with Copy, setup-guide links, custom binary/Ollama
+  URL, disable, custom ACP add/remove, per-provider model/reasoning, and six
+  editable task limits. The new `ai/harness/ai-settings.mjs` module is listed in
+  `FINAL_TARGET_FILES.devspace_ai` so the next build packages it with the harness.
+  Node tests verified defaults, clamping, migration,
+  disabled providers, custom paths/engines, health policy, and MCP schema
+  ceilings; the browser mochitest verified the settings surface and the
+  default ? edited ? restored limit round trip.
 - Audit, history, settings, and bounded trace data were written under
   `<profile>/devspace/ai/`. Phase 1 tracing emits provider, model, MCP round-trip,
   bridge/actor/settle, tool, and task-summary spans; a scan of the live trace

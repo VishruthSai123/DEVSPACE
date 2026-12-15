@@ -7,10 +7,12 @@ Updated: 2026-12-15
 DEVSPACE AI is implemented as a local, self-hosted browser agent. It is not a
 hosted AI service and does not include DEVSPACE-paid inference.
 
-Phases 1-6 of `DEVSPACE_AGENT_EVOLUTION_PLAN.md` are implemented and measured:
+Phases 1-7 of `DEVSPACE_AGENT_EVOLUTION_PLAN.md` are implemented and measured:
 Fast Observation Engine, secure batch actions/assertions, Take over/Hand back with checkpoints
 and proof receipts, local Flows with deterministic self-heal, local project memory/parallel
-cited reads, and the final UX/hardening pass. Documented non-gating follow-ups remain.
+cited reads, the final UX/hardening pass, and the production AI settings/provider surface.
+Documented non-gating follow-ups remain. See `DEVSPACE_AI_SETTINGS.md` for the settings,
+provider setup, model/reasoning, and task-limit contract.
 
 The working vertical slice covers:
 
@@ -24,7 +26,10 @@ The working vertical slice covers:
 - Smart vision: DOM-first observation, screenshots on demand (including canvas
   surfaces and click hit-test mismatches), per-task viewport screenshot caching,
   and sensitive-field redaction metadata.
-- A compact composer with provider, model, and approval-mode dropdowns.
+- A compact composer with provider, model, and approval-mode dropdowns. The
+  AI settings view adds provider install/sign-in setup, custom binary/URL
+  overrides, custom ACP engines, model + reasoning preferences, and editable
+  task limits.
 - Ongoing-work UI: collapsible execution trace, one rotating active indicator,
   live elapsed time, token streaming, and flat placeholders. No shimmer, pulse,
   skeleton animation, or blinking caret.
@@ -133,7 +138,11 @@ source code from either project is vendored. See the licensing notes below.
   switch to a full-screen AI surface with safe-area handling.
 - Choose an engine and optionally a model in the composer. The model field
   accepts aliases (`sonnet`, `haiku`), provider model IDs, or an ACP model ID;
-  leave it on `Auto` to use the provider default.
+  leave it on `Auto` to use the provider default. **AI settings** is the full
+  setup/preferences surface: provider install/sign-in commands, custom binary or
+  Ollama URL, disable/re-enable, custom ACP engines, model + reasoning, and
+  task limits. Provider auth is completed in the provider's own CLI; DEVSPACE
+  does not ask for or store API keys for built-in engines.
 - Ask a question or describe a task. The composer keeps the real provider,
   model, and approval controls in compact dropdowns; below 380 px the controls
   tighten and hide the provider dot so all three remain available without
@@ -159,12 +168,19 @@ source code from either project is vendored. See the licensing notes below.
 - Clicking, hovering, or dragging on a canvas/game/chart page shows the
   `DEVSPACE · action` cursor and target outline on the page. The overlay is not
   page content and cannot intercept clicks.
-- The header menu opens `Plan & activity`, `Context & sites`, `History`, and
-  `Audit log` sheets. Each sheet has a back button; `Escape` also returns to
-  chat. The context strip under the header opens the Context sheet directly.
+- The header menu opens `Plan & activity`, `Context & sites`, `AI settings`,
+  `History`, and `Audit log` sheets. Each sheet has a back button; `Escape` also
+  returns to chat. The context strip under the header opens the Context sheet
+  directly.
 - The `Context` sheet edits site policies, refreshes the page context, checks
   engines, and opens the data folder. The policy form selects `Allow` or `Deny`,
   and `Always` or `This session`, then adds or removes the normalized origin.
+- The `AI settings` sheet shows provider readiness, version, resolved binary,
+  auth method, install/sign-in commands with Copy buttons, a setup-guide link,
+  and a custom-binary/URL override. It can disable a provider, add or remove a
+  custom ACP engine, choose a model and reasoning level, and edit the six task
+  limits. `Restore defaults` returns the production defaults; `Save limits`
+  applies them to new tasks.
 - The `History` sheet lists recent tasks with engine, time, status, and a
   `Resume` action that starts a fresh task with the same prompt. It can clear
   the local history.
@@ -352,9 +368,9 @@ Read-only:
 - `browser_wait_for` — wait for `text`, `selector`, `url`, or a snapshot `ref`
   to be `present` (default) or `absent`, with a bounded timeout. It removes the
   need to poll snapshots in a model loop.
-- `browser_parallel_read` — read up to four HTTP(S) pages in parallel in
+- `browser_parallel_read` — read up to eight HTTP(S) pages in parallel in
   background tabs scoped to the task container/workspace; returns cited excerpts,
-  read-only with no writes.
+  read-only with no writes. The user's limit may be lower.
 - `browser_page_info` — URL, title, selection, viewport, scroll, and page size.
   Not required on every step; policy lookups now use a parent-only page-meta
   bridge call that avoids an actor round trip.
@@ -499,15 +515,20 @@ Explicitly not available:
   clear the history.
 - Audit, history, and trace files rotate at 5 MB, keeping the current file and
   one previous segment. Clearing history removes history and traces.
-- Every task is limited to 80 browser tool calls and 15 minutes.
+- Task limits are user preferences with hard ceilings: 80 tool calls and 15
+  minutes by default, configurable in **AI settings** within 1-500 calls and
+  1-180 minutes. Batch steps, model turns, parallel URLs, and workers are also
+  configurable. See `DEVSPACE_AI_SETTINGS.md`.
 - Private windows do not initialize DEVSPACE AI.
 
 ## Local data
 
 ```text
 <profile>/devspace/ai/
-  settings.json        engine, approval mode, panel width, site policies, models
-  acp-engines.json     optional custom ACP command definitions
+  settings.json        engine, approval mode, panel width, site policies,
+                       models, reasoning, task limits, provider paths,
+                       disabled providers, custom ACP engines
+  acp-engines.json     legacy read-compatible custom ACP definitions
   tasks.ndjson         redacted audit events
   history.ndjson       task prompts, status, timing, and short results
   traces.ndjson        local per-task trace spans (rotates at 5 MB)
@@ -579,9 +600,9 @@ A scan of the live trace file found no typed names/emails or fixture secrets.
   export/import, manual zero-model runs, and semantic selector self-heal. A
   side-effect fallback requires approval and creates a new Flow version.
 - Local project memory is a profile-scoped SQLite document/term index with cited
-  search and export/delete. Parallel reads use up to four background tabs with
-  three workers, same container/workspace, read-only snapshots, and merged
-  citations.
+  search and export/delete. Parallel reads use up to eight background tabs and
+  up to four workers (default three), same container/workspace, read-only
+  snapshots, and merged citations. The URL/worker limits are user settings.
 - Final Phase 2-6 measurements: long form 15 turns/38.97s sequential ? 1 turn/
   14.998s batch (2.6x); three Flows verified in 0.647-1.066s with 0 model turns;
   selector drift healed with three approvals; broken Flow ended failed; four-page
@@ -709,9 +730,9 @@ Validated flows:
 Automated checks:
 
 - `npm run typecheck`
-- `npm run test:devspace` (24/24)
+- `npm run test:devspace` (29/29)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 136 passed, 0 failed, 2 todo (139 subtests), including
+- Browser mochitest 157 passed, 0 failed, 3 todo (160 subtests), including
   coordinate actions, the takeover control, site-policy controls, the native AI
   sidebar, 160 ms transition, header alignment, overlay tokens, content-resize
   checks, and the AI empty/active transcript state
@@ -746,8 +767,10 @@ Automated checks:
 - Provider CLIs are started per task (Claude Code/Codex one-shot CLIs and ACP
   providers); the harness process stays warm. Startup time is traced separately
   so it can be optimized later without hiding cold-start cost.
-- Provider reasoning effort defaults are explicit and environment-overridable;
-  changing them can affect accuracy and latency and should be benchmarked.
+- Provider reasoning effort is selected in AI settings (per provider) and falls
+  back to an explicit environment override. Claude and Codex validate the level;
+  ACP applies a level only when the agent advertises a reasoning config option.
+  Changing it can affect accuracy and latency and should be benchmarked.
 - Automatic provider-task replay after a hard crash is intentionally review-first;
   checkpoint files and a resume draft are provided, not a silent duplicate retry.
 - WebMCP/site-tool detection, recurring Flow scheduling, dashboard Flow duplication,

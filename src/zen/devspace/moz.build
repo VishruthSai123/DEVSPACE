@@ -18,6 +18,7 @@ EXTRA_JS_MODULES.zen.devspace.ai += [
 ]
 
 FINAL_TARGET_FILES.devspace_ai += [
+  "ai/harness/ai-settings.mjs",
   "ai/harness/mcp-server.mjs",
   "ai/harness/server.mjs",
 ]

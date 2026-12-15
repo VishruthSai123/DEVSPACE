@@ -7,6 +7,174 @@ import { DevSpaceAIHarness } from "resource:///modules/zen/devspace/ai/DevSpaceA
 import { DevSpaceAIPanel } from "resource:///modules/zen/devspace/ai/DevSpaceAIPanel.sys.mjs";
 
 const SETTINGS_FILE = "settings.json";
+const SETTINGS_VERSION = 2;
+
+const DEFAULT_LIMITS = Object.freeze({
+  maxToolCalls: 80,
+  taskTimeoutMinutes: 15,
+  maxModelTurns: 40,
+  batchMaxSteps: 40,
+  parallelReadUrls: 4,
+  parallelReadConcurrency: 3,
+});
+
+const LIMIT_BOUNDS = Object.freeze({
+  maxToolCalls: { min: 1, max: 500 },
+  taskTimeoutMinutes: { min: 1, max: 180 },
+  maxModelTurns: { min: 1, max: 200 },
+  batchMaxSteps: { min: 1, max: 100 },
+  parallelReadUrls: { min: 1, max: 8 },
+  parallelReadConcurrency: { min: 1, max: 4 },
+});
+
+const SAFE_PROVIDER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$/;
+const SAFE_MODEL = /^[A-Za-z0-9._:/-]{1,120}$/;
+const SAFE_REASONING = /^[A-Za-z0-9._-]{0,40}$/;
+
+function hasUnsafeLineChars(value) {
+  return (
+    String(value || "").includes("\u0000") || /[\r\n]/.test(String(value || ""))
+  );
+}
+
+function clampLimit(key, value) {
+  const bounds = LIMIT_BOUNDS[key];
+  if (!bounds) {
+    return null;
+  }
+  const number = Math.round(Number(value));
+  if (!Number.isFinite(number)) {
+    return DEFAULT_LIMITS[key];
+  }
+  return Math.max(bounds.min, Math.min(bounds.max, number));
+}
+
+function normalizeLimits(input = {}) {
+  const source = input && typeof input === "object" ? input : {};
+  const limits = {};
+  for (const key of Object.keys(DEFAULT_LIMITS)) {
+    limits[key] = clampLimit(key, source[key] ?? DEFAULT_LIMITS[key]);
+  }
+  return limits;
+}
+
+function normalizeReasoning(input = {}) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return {};
+  }
+  const reasoning = {};
+  for (const [key, value] of Object.entries(input).slice(0, 40)) {
+    if (
+      SAFE_PROVIDER_ID.test(key) &&
+      typeof value === "string" &&
+      SAFE_REASONING.test(value)
+    ) {
+      reasoning[key] = value;
+    }
+  }
+  return reasoning;
+}
+
+function normalizeProviderPreferences(input = {}) {
+  const source = input && typeof input === "object" ? input : {};
+  const paths = {};
+  const rawPaths =
+    source.paths &&
+    typeof source.paths === "object" &&
+    !Array.isArray(source.paths)
+      ? source.paths
+      : {};
+  for (const [key, value] of Object.entries(rawPaths).slice(0, 40)) {
+    if (
+      SAFE_PROVIDER_ID.test(key) &&
+      typeof value === "string" &&
+      value.length <= 400 &&
+      !hasUnsafeLineChars(value)
+    ) {
+      paths[key] = value.trim();
+    }
+  }
+  const disabled = [];
+  if (Array.isArray(source.disabled)) {
+    for (const value of source.disabled.slice(0, 40)) {
+      if (
+        typeof value === "string" &&
+        SAFE_PROVIDER_ID.test(value) &&
+        !disabled.includes(value)
+      ) {
+        disabled.push(value);
+      }
+    }
+  }
+  const custom = [];
+  if (Array.isArray(source.custom)) {
+    for (const entry of source.custom.slice(0, 10)) {
+      if (!entry || typeof entry !== "object") {
+        continue;
+      }
+      const id = String(entry.id || "")
+        .trim()
+        .toLowerCase();
+      const label = String(entry.label || "").trim();
+      const command = String(entry.command || "").trim();
+      const args = Array.isArray(entry.args)
+        ? entry.args
+            .slice(0, 20)
+            .map(value => String(value))
+            .filter(value => value.length <= 200 && !hasUnsafeLineChars(value))
+        : [];
+      if (
+        !SAFE_PROVIDER_ID.test(id) ||
+        !label ||
+        label.length > 60 ||
+        !command ||
+        command.length > 400 ||
+        hasUnsafeLineChars(command) ||
+        custom.some(item => item.id === id)
+      ) {
+        continue;
+      }
+      custom.push({ id, label, command, args });
+    }
+  }
+  return { paths, disabled, custom };
+}
+
+function splitCommandLine(value) {
+  const text = String(value || "").trim();
+  if (!text) {
+    return [];
+  }
+  const parts = [];
+  let current = "";
+  let quote = "";
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (quote) {
+      if (char === quote) {
+        quote = "";
+      } else if (char === "\\" && text[index + 1] === quote) {
+        current += quote;
+        index++;
+      } else {
+        current += char;
+      }
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (/\s/.test(char)) {
+      if (current) {
+        parts.push(current);
+        current = "";
+      }
+    } else {
+      current += char;
+    }
+  }
+  if (current) {
+    parts.push(current);
+  }
+  return parts;
+}
 
 function normalizeOrigin(value) {
   try {
@@ -27,11 +195,15 @@ export class DevSpaceAIController {
   #harness = null;
   #bridge = null;
   #settings = {
+    version: SETTINGS_VERSION,
     engine: "claude-code",
     approvalMode: "ask",
     panelWidth: 360,
     sitePolicies: [],
     models: {},
+    reasoning: {},
+    limits: { ...DEFAULT_LIMITS },
+    providers: { paths: {}, disabled: [], custom: [] },
   };
   #context = null;
   #busy = false;
@@ -52,6 +224,7 @@ export class DevSpaceAIController {
   #focusTimer = 0;
   #splitterAbort = null;
   #history = [];
+  #settingsSaveQueue = Promise.resolve();
   #eventHandlers = {
     context: event => {
       this.#activeTaskId = event.taskId ?? null;
@@ -176,6 +349,29 @@ export class DevSpaceAIController {
     return this.#settings.sitePolicies.map(policy => ({ ...policy }));
   }
 
+  get settings() {
+    return {
+      version: this.#settings.version,
+      engine: this.#settings.engine,
+      approvalMode: this.#settings.approvalMode,
+      models: { ...this.#settings.models },
+      reasoning: { ...this.#settings.reasoning },
+      limits: { ...this.#settings.limits },
+      providers: {
+        paths: { ...this.#settings.providers.paths },
+        disabled: [...this.#settings.providers.disabled],
+        custom: this.#settings.providers.custom.map(item => ({
+          ...item,
+          args: [...item.args],
+        })),
+      },
+    };
+  }
+
+  get limits() {
+    return { ...this.#settings.limits };
+  }
+
   #clearAgentHighlight() {
     this.#bridge?.clearHighlight?.().catch(() => {});
   }
@@ -210,7 +406,7 @@ export class DevSpaceAIController {
       onNewTask: () => this.#newTask(),
       onApproval: (id, decision) => this.approve(id, decision),
       onRefreshContext: () => this.refreshContext(),
-      onRefreshEngines: () => this.refreshHealth(),
+      onRefreshEngines: () => this.refreshHealth(true),
       onEngineChange: engine => this.#setEngine(engine),
       onModeChange: mode => this.#setMode(mode),
       onOpenDataFolder: () => this.#openDataFolder(),
@@ -243,12 +439,25 @@ export class DevSpaceAIController {
       onSearchMemory: query => this.searchMemory(query),
       onExportMemory: () => this.exportMemory(),
       onDeleteMemory: () => this.deleteMemory(),
+      onSaveLimits: limits => this.saveLimits(limits),
+      onResetLimits: () => this.resetLimits(),
+      onSaveProviderPath: (path, engine) => this.saveProviderPath(path, engine),
+      onClearProviderPath: engine => this.saveProviderPath("", engine),
+      onToggleProviderDisabled: (disabled, engine) =>
+        this.setProviderDisabled(disabled, engine),
+      onSaveReasoning: (level, engine) => this.saveReasoning(level, engine),
+      onSaveModel: (model, engine) => this.saveModel(model, engine),
+      onCopyText: text => this.copyText(text),
+      onAddCustomEngine: entry => this.addCustomEngine(entry),
+      onRemoveCustomEngine: id => this.removeCustomEngine(id),
+      onOpenSetupDocs: url => this.openSetupDocs(url),
     });
     this.#panel.mount(host);
     this.#panel.setMode(this.#settings.approvalMode);
     this.#panel.setEngine(this.#settings.engine);
     this.#panel.setModel(this.#settings.models[this.#settings.engine] || "");
     this.#panel.setSitePolicies(this.#settings.sitePolicies);
+    this.#panel.setSettings(this.settings);
     this.#panel.setHarness("stopped");
     this.#panel.setContext(this.#host.getAIContext?.() ?? null);
     this.#applyWidth();
@@ -432,17 +641,20 @@ export class DevSpaceAIController {
     }
   }
 
-  async refreshHealth() {
+  async refreshHealth(force = false) {
     if (!this.#harness?.running) {
       this.#panel?.setHealth(null);
       return null;
     }
     try {
-      const health = await this.#harness.request("/health");
+      const health = await this.#harness.request(
+        `/health${force ? "?refresh=1" : ""}`
+      );
       this.#panel?.setHealth(health);
       const engine = this.#panel?.engine;
       if (engine) {
         this.#settings.engine = engine;
+        this.#panel?.setSettings(this.settings);
       }
       return health;
     } catch (error) {
@@ -473,11 +685,12 @@ export class DevSpaceAIController {
     try {
       const harness = await this.#ensureHarness();
       this.#bridge.setTaskTab(context.tabId);
+      const engine = this.#panel?.engine || this.#settings.engine;
       await harness.request("/task", {
         method: "POST",
         body: {
           prompt,
-          engine: this.#panel?.engine || this.#settings.engine,
+          engine,
           approvalMode: this.#settings.approvalMode,
           targetTabId: context.tabId,
           targetUrl: context.tabUrl,
@@ -486,6 +699,8 @@ export class DevSpaceAIController {
           projectId: context.projectId,
           sitePolicies: this.sitePolicies,
           model: this.#panel?.model || "",
+          reasoningEffort: this.#settings.reasoning[engine] || "",
+          limits: { ...this.#settings.limits },
         },
       });
     } catch (error) {
@@ -647,6 +862,8 @@ export class DevSpaceAIController {
     this.#settings.engine = engine;
     this.#panel?.setEngine(engine);
     this.#panel?.setModel(this.#settings.models[engine] || "");
+    this.#panel?.setSettingsProvider(engine);
+    this.#panel?.setSettings(this.settings);
     this.#saveSettings();
   }
 
@@ -1446,7 +1663,243 @@ export class DevSpaceAIController {
 
   #setModel(model) {
     this.#settings.models[this.#settings.engine] = String(model || "");
+    this.#panel?.setSettings(this.settings);
     this.#saveSettings();
+  }
+
+  async saveLimits(values) {
+    this.#settings.limits = normalizeLimits({
+      ...this.#settings.limits,
+      ...(values && typeof values === "object" ? values : {}),
+    });
+    this.#panel?.setSettings(this.settings);
+    await this.#saveSettings();
+    this.#panel?.setStatus("idle", "Limits saved");
+    if (this.#harness?.running) {
+      this.refreshHealth(true);
+    }
+    return { ...this.#settings.limits };
+  }
+
+  async resetLimits() {
+    this.#settings.limits = { ...DEFAULT_LIMITS };
+    this.#panel?.setSettings(this.settings);
+    await this.#saveSettings();
+    this.#panel?.setStatus("idle", "Default limits restored");
+    if (this.#harness?.running) {
+      this.refreshHealth(true);
+    }
+    return { ...this.#settings.limits };
+  }
+
+  async saveProviderPath(path, engine = this.#settings.engine) {
+    const target = String(engine || this.#settings.engine || "");
+    if (!target || !SAFE_PROVIDER_ID.test(target)) {
+      return;
+    }
+    const value = String(path || "").trim();
+    if (value && (value.length > 400 || hasUnsafeLineChars(value))) {
+      this.#panel?.addError("That binary path is not valid.");
+      return;
+    }
+    if (target === "local" && value && !/^https?:\/\//i.test(value)) {
+      this.#panel?.addError(
+        "The local provider expects an Ollama URL such as http://127.0.0.1:11434."
+      );
+      return;
+    }
+    if (value) {
+      this.#settings.providers.paths[target] = value;
+    } else {
+      delete this.#settings.providers.paths[target];
+    }
+    this.#panel?.setSettings(this.settings);
+    await this.#saveSettings();
+    this.#panel?.setStatus(
+      "idle",
+      value ? "Binary saved" : "Using auto-detect"
+    );
+    await this.refreshHealth(true);
+  }
+
+  async setProviderDisabled(disabled, engine = this.#settings.engine) {
+    const target = String(engine || this.#settings.engine || "");
+    if (!target || !SAFE_PROVIDER_ID.test(target)) {
+      return;
+    }
+    const next = new Set(this.#settings.providers.disabled);
+    if (disabled) {
+      next.add(target);
+    } else {
+      next.delete(target);
+    }
+    this.#settings.providers.disabled = [...next];
+    this.#panel?.setSettings(this.settings);
+    await this.#saveSettings();
+    this.#panel?.setStatus(
+      "idle",
+      disabled ? "Provider disabled" : "Provider enabled"
+    );
+    await this.refreshHealth(true);
+  }
+
+  async saveReasoning(level, engine = this.#settings.engine) {
+    const target = String(engine || this.#settings.engine || "");
+    if (!target || !SAFE_PROVIDER_ID.test(target)) {
+      return;
+    }
+    const value = String(level || "")
+      .trim()
+      .toLowerCase();
+    if (value && !SAFE_REASONING.test(value)) {
+      this.#panel?.addError("That reasoning level is not valid.");
+      return;
+    }
+    if (value) {
+      this.#settings.reasoning[target] = value;
+    } else {
+      delete this.#settings.reasoning[target];
+    }
+    this.#panel?.setSettings(this.settings);
+    await this.#saveSettings();
+    this.#panel?.setStatus("idle", "Model preference saved");
+  }
+
+  async saveModel(model, engine = this.#settings.engine) {
+    const target = String(engine || this.#settings.engine || "");
+    if (!target || !SAFE_PROVIDER_ID.test(target)) {
+      return;
+    }
+    const value = String(model || "").trim();
+    if (value && !SAFE_MODEL.test(value)) {
+      this.#panel?.addError(
+        "That model name contains unsupported characters. Use letters, numbers, dots, colons, slashes, or dashes."
+      );
+      return;
+    }
+    this.#settings.models[target] = value;
+    if (target === this.#settings.engine) {
+      this.#panel?.setModel(value);
+    }
+    this.#panel?.setSettings(this.settings);
+    await this.#saveSettings();
+    this.#panel?.setStatus("idle", "Model preference saved");
+  }
+
+  async addCustomEngine(entry) {
+    const value = entry && typeof entry === "object" ? entry : {};
+    let command = String(value.command || "").trim();
+    let args = Array.isArray(value.args) ? value.args.map(String) : [];
+    if (!args.length && command) {
+      const parts = splitCommandLine(command);
+      command = parts[0] || "";
+      args = parts.slice(1);
+    }
+    const label = String(value.label || "").trim();
+    if (!label || label.length > 60) {
+      this.#panel?.addError(
+        "Give the custom engine a name (60 characters or less)."
+      );
+      return;
+    }
+    if (!command || command.length > 400 || hasUnsafeLineChars(command)) {
+      this.#panel?.addError(
+        "Enter the agent command, for example `my-agent acp`."
+      );
+      return;
+    }
+    if (args.some(arg => arg.length > 200 || hasUnsafeLineChars(arg))) {
+      this.#panel?.addError("Those command arguments are not valid.");
+      return;
+    }
+    const base = label
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40);
+    let id = base || `custom-${Date.now()}`;
+    let suffix = 2;
+    while (
+      this.#settings.providers.custom.some(item => item.id === id) ||
+      SAFE_PROVIDER_ID.test(`acp:${id}`) === false
+    ) {
+      id = `${base || "custom"}-${suffix++}`;
+    }
+    this.#settings.providers.custom.push({
+      id,
+      label,
+      command,
+      args,
+    });
+    this.#panel?.setSettings(this.settings);
+    await this.#saveSettings();
+    this.#panel?.setStatus("idle", "Custom engine added");
+    const health = await this.refreshHealth(true);
+    const provider = health?.providers?.find(item => item.id === `acp:${id}`);
+    if (provider?.installed) {
+      this.#setEngine(`acp:${id}`);
+    } else {
+      this.#panel?.setSettingsProvider(`acp:${id}`);
+    }
+    this.#panel?.setSettings(this.settings);
+  }
+
+  async removeCustomEngine(id) {
+    const value = String(id || "").trim();
+    const before = this.#settings.providers.custom.length;
+    this.#settings.providers.custom = this.#settings.providers.custom.filter(
+      item => item.id !== value
+    );
+    if (this.#settings.providers.custom.length === before) {
+      return;
+    }
+    delete this.#settings.providers.paths[`acp:${value}`];
+    this.#settings.providers.disabled =
+      this.#settings.providers.disabled.filter(
+        providerId => providerId !== `acp:${value}`
+      );
+    if (this.#settings.engine === `acp:${value}`) {
+      this.#settings.engine = "claude-code";
+      this.#panel?.setEngine("claude-code");
+      this.#panel?.setSettingsProvider("claude-code");
+    } else if (this.#panel?.settingsProvider === `acp:${value}`) {
+      this.#panel?.setSettingsProvider("claude-code");
+    }
+    this.#panel?.setSettings(this.settings);
+    await this.#saveSettings();
+    this.#panel?.setStatus("idle", "Custom engine removed");
+    await this.refreshHealth(true);
+  }
+
+  copyText(text) {
+    const value = String(text || "");
+    if (!value) {
+      return;
+    }
+    try {
+      Services.clipboard.setString(value, Ci.nsIClipboard.kGlobalClipboard);
+      this.#panel?.setStatus("idle", "Copied");
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  openSetupDocs(url) {
+    const value = String(url || "").trim();
+    if (!/^https?:\/\//i.test(value)) {
+      return;
+    }
+    try {
+      if (typeof this.#window.openTrustedLinkIn === "function") {
+        this.#window.openTrustedLinkIn(value, "tab", {
+          relatedToCurrent: true,
+        });
+      } else {
+        this.#window.open(value, "_blank");
+      }
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
   }
 
   async #loadSettings() {
@@ -1492,6 +1945,7 @@ export class DevSpaceAIController {
             }
           }
           this.#settings = {
+            version: SETTINGS_VERSION,
             engine: typeof raw.engine === "string" ? raw.engine : "claude-code",
             approvalMode: ["ask", "auto", "readonly"].includes(raw.approvalMode)
               ? raw.approvalMode
@@ -1506,12 +1960,19 @@ export class DevSpaceAIController {
               typeof raw.models === "object" &&
               !Array.isArray(raw.models)
                 ? Object.fromEntries(
-                    Object.entries(raw.models).filter(
-                      ([key, value]) =>
-                        typeof key === "string" && typeof value === "string"
-                    )
+                    Object.entries(raw.models)
+                      .filter(
+                        ([key, value]) =>
+                          SAFE_PROVIDER_ID.test(key) &&
+                          typeof value === "string" &&
+                          (!value || SAFE_MODEL.test(value))
+                      )
+                      .slice(0, 40)
                   )
                 : {},
+            reasoning: normalizeReasoning(raw.reasoning),
+            limits: normalizeLimits(raw.limits),
+            providers: normalizeProviderPreferences(raw.providers),
           };
         }
       }
@@ -1521,31 +1982,39 @@ export class DevSpaceAIController {
   }
 
   async #saveSettings() {
-    try {
-      await IOUtils.makeDirectory(this.dataDir, {
-        createAncestors: true,
-        ignoreExisting: true,
+    const persistent = this.#settings.sitePolicies.filter(
+      policy => policy.scope === "persistent"
+    );
+    const payload = {
+      version: SETTINGS_VERSION,
+      engine: this.#settings.engine,
+      approvalMode: this.#settings.approvalMode,
+      panelWidth: this.#settings.panelWidth,
+      sitePolicies: persistent,
+      allowedDomains: persistent
+        .filter(policy => policy.decision === "allow")
+        .map(policy => policy.origin),
+      models: this.#settings.models,
+      reasoning: this.#settings.reasoning,
+      limits: this.#settings.limits,
+      providers: this.#settings.providers,
+    };
+    const serialized = JSON.stringify(payload, null, 2);
+    this.#settingsSaveQueue = this.#settingsSaveQueue
+      .then(async () => {
+        await IOUtils.makeDirectory(this.dataDir, {
+          createAncestors: true,
+          ignoreExisting: true,
+        });
+        const path = PathUtils.join(this.dataDir, SETTINGS_FILE);
+        await IOUtils.writeUTF8(path, serialized, {
+          tmpPath: `${path}.tmp`,
+        });
+      })
+      .catch(error => {
+        console.error("DEVSPACE AI: could not save settings", error);
       });
-      const path = PathUtils.join(this.dataDir, SETTINGS_FILE);
-      const persistent = this.#settings.sitePolicies.filter(
-        policy => policy.scope === "persistent"
-      );
-      const payload = {
-        engine: this.#settings.engine,
-        approvalMode: this.#settings.approvalMode,
-        panelWidth: this.#settings.panelWidth,
-        sitePolicies: persistent,
-        allowedDomains: persistent
-          .filter(policy => policy.decision === "allow")
-          .map(policy => policy.origin),
-        models: this.#settings.models,
-      };
-      await IOUtils.writeUTF8(path, JSON.stringify(payload, null, 2), {
-        tmpPath: `${path}.tmp`,
-      });
-    } catch (error) {
-      console.error("DEVSPACE AI: could not save settings", error);
-    }
+    return this.#settingsSaveQueue;
   }
 
   async #openDataFolder() {

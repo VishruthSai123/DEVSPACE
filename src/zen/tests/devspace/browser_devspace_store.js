@@ -362,6 +362,60 @@ add_task(async function test_ai_surface_is_mounted() {
   }
 });
 
+add_task(async function test_ai_settings_surface_is_wired() {
+  await waitForDevSpace();
+  const root = document.getElementById("devspace-ai-root");
+  const settingsView = root.querySelector('[data-ai-view="settings"]');
+  ok(settingsView, "AI settings view is mounted");
+  for (const id of [
+    "devspace-ai-settings-engine",
+    "devspace-ai-provider-detail",
+    "devspace-ai-provider-path",
+    "devspace-ai-settings-model",
+    "devspace-ai-settings-reasoning",
+    "devspace-ai-limit-maxToolCalls",
+    "devspace-ai-limit-taskTimeoutMinutes",
+    "devspace-ai-limit-maxModelTurns",
+    "devspace-ai-limit-batchMaxSteps",
+    "devspace-ai-limit-parallelReadUrls",
+    "devspace-ai-limit-parallelReadConcurrency",
+    "devspace-ai-custom-engines",
+  ]) {
+    ok(document.getElementById(id), `AI settings field ${id} is mounted`);
+  }
+  ok(
+    root.querySelector('.devspace-ai-menu [data-ai-view-target="settings"]'),
+    "AI settings is reachable from the menu"
+  );
+  const original = { ...gDevSpace.ai.settings.limits };
+  is(original.maxToolCalls, 80, "The tool-call limit is no longer hidden");
+  is(original.taskTimeoutMinutes, 15, "The task timeout is configurable");
+  gDevSpace.ai.panel.setView("settings");
+  is(settingsView.hidden, false, "The AI settings view opens");
+  is(
+    Number(document.getElementById("devspace-ai-limit-maxToolCalls").value),
+    80,
+    "The tool-call limit is filled from settings"
+  );
+  await gDevSpace.ai.saveLimits({ ...original, maxToolCalls: 123 });
+  is(
+    gDevSpace.ai.settings.limits.maxToolCalls,
+    123,
+    "Saving limits persists the user value"
+  );
+  is(
+    Number(document.getElementById("devspace-ai-limit-maxToolCalls").value),
+    123,
+    "Saving limits refreshes the form"
+  );
+  await gDevSpace.ai.resetLimits();
+  is(
+    gDevSpace.ai.settings.limits.maxToolCalls,
+    original.maxToolCalls,
+    "Restoring defaults returns the production limit"
+  );
+});
+
 add_task(async function test_overlay_dialogs_use_shared_tokens() {
   await waitForDevSpace();
   gDevSpace.openNewProject();

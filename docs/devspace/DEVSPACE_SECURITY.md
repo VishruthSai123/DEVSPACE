@@ -155,10 +155,12 @@ The AI sidebar adds a privileged action broker around a local provider process:
   are cleared with task history. Spans contain timing, byte/token estimates,
   tool names, decisions, URLs, and bounded error strings; they do not record tool
   arguments, typed text, passwords, uploaded bytes, prompts, or model output.
-- Provider startup uses explicit reasoning-effort settings
-  (`DEVSPACE_CLAUDE_EFFORT`, `DEVSPACE_CODEX_EFFORT`, default `medium`) rather
-  than inheriting accidental high defaults; local Ollama requests use an explicit
-  temperature.
+- Provider startup uses the reasoning level chosen in **AI settings**, with
+  explicit environment overrides (`DEVSPACE_CLAUDE_EFFORT`,
+  `DEVSPACE_CODEX_EFFORT`, default `medium`) rather than inheriting accidental
+  high defaults; local Ollama requests use an explicit temperature. Only levels
+  advertised by Claude/Codex are accepted; ACP applies a level only when the
+  session exposes a reasoning config option.
 - The task tab follows top-level navigation and explicit tab/resource opens.
   Tab discovery and switching are scoped by identity container and workspace.
   A closed task tab fails the next action.
@@ -210,9 +212,10 @@ privacy review, explicit user disclosure, and opt-in behavior where applicable.
 - Local memory is profile-local and strictly project/identity scoped; search
   results cite URL/title/timestamp; export and delete are explicit. Automated
   tests verify that one project's memory cannot be returned by another project.
-- Parallel reads are read-only, limited to four HTTP(S) URLs and three background
-  workers, use the task tab's container/workspace, and deny site policies before
-  loading. They never write, approve, or execute Flows.
+- Parallel reads are read-only, limited by the user's `parallelReadUrls`
+  (default 4, hard max 8) and `parallelReadConcurrency` (default 3, hard max 4),
+  use the task tab's container/workspace, and deny site policies before loading.
+  They never write, approve, or execute Flows.
 - Inbound MCP tools expose read-only projects/resources/tabs/snapshots, parallel
   reads, Flow listing, and memory search. Existing browser action tools still run
   through the same harness policy and approval broker; write-Flow execution stays
@@ -220,12 +223,32 @@ privacy review, explicit user disclosure, and opt-in behavior where applicable.
 - Checkpoint files and receipts are sanitized local artifacts; the resume UI is a
   review-first draft rather than an automatic duplicate retry.
 
+## AI provider settings and task limits
+
+- `settings.json` is local, versioned, atomically written, and re-validated by
+  the harness. Unknown providers, paths with control characters, malformed
+  custom commands, and out-of-range limits are dropped or clamped.
+- Provider install/sign-in commands are displayed text with Copy buttons; the
+  browser never executes them. Auth stays in the provider CLI, and DEVSPACE does
+  not store API keys for built-in engines.
+- Custom ACP commands are split into an executable plus argument array and
+  launched without shell interpolation. They receive only their allowlisted
+  environment; foreign provider API keys are stripped from child environments.
+- The local Ollama URL and provider binary paths are explicit user overrides.
+  Invalid overrides fail closed with a visible provider error and do not silently
+  fall back to a different executable.
+- Task limits are snapshot at task start and enforced by the harness. A
+  hand-edited settings file cannot exceed the hard ceilings: 500 tool calls,
+  180 minutes, 200 model turns, 100 batch steps, 8 parallel URLs, or 4 workers.
+- Disabling a provider removes it from task selection without deleting account
+  data or its saved preferences.
+
 ## Test evidence
 
 Engine-independent checks that passed during development:
 
 ```text
-npm run test:devspace   24/24 passed
+npm run test:devspace   29/29 passed
 npm run typecheck       passed
 npm run tokens -- --check passed
 npm audit               1 low (build-time @babel/core)
@@ -233,7 +256,7 @@ npx prettier --check    passed for DEVSPACE new files after formatting
 ```
 
 A local Windows verification build and the `zen/tests/devspace` browser
-mochitest (136 passed, 0 failed, 2 todo) passed; see
+mochitest (157 passed, 0 failed, 3 todo) passed; see
 `DEVSPACE_BUILD_VERIFICATION.md`. Coordinate canvas input, the takeover overlay,
 site-policy controls, native-picker open/cancel, sensitive screenshot
 redaction, screenshot caching/redaction metadata, and Phase 1 benchmark/live

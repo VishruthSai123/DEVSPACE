@@ -38,17 +38,18 @@ not a design review.
 | 30 | Resource drag ordering | Drag a resource above/below another; verify persistence | Passed with synthetic drag events |
 | 31 | External resource Open/Recent | Open Vercel and Supabase from dashboard; verify immediate dashboard dismissal and site load | Passed in built browser (`https://vercel.com/`, `https://supabase.com/`) |
 | 32 | Unlinked project recovery | Switch to a project with `workspaceId: null`; verify workspace creation and resource open | Passed in built browser and browser mochitest |
+| 33 | AI provider setup and limits | Open AI settings; verify provider readiness/setup commands, edit limits, restore defaults, add/remove custom ACP | Passed in browser mochitest and Node harness tests |
 
 ## Static/unit checks already executed
 
 ```text
-npm run test:devspace                 24/24 passed
+npm run test:devspace                 29/29 passed
 npm run typecheck                     passed
 npm run tokens -- --check             passed
 mach configure                        passed (Windows SDK 10.0.26100)
 mach build -j4                        passed (local non-LTO verification build)
 mach mochitest --headless zen/tests/devspace
-                                      136 passed, 0 failed, 2 todo
+                                      157 passed, 0 failed, 3 todo
 mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace
                                       0 errors, 0 warnings
 ```

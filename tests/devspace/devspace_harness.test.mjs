@@ -94,6 +94,66 @@ test("health reports the provider registry", async () => {
   assert.ok(Array.isArray(health.providers));
   assert.ok(health.engines);
   assert.ok(health.providers.some(provider => provider.id === "local"));
+  assert.equal(health.settings.limits.maxToolCalls, 80);
+  assert.equal(health.settings.limits.taskTimeoutMinutes, 15);
+  assert.ok(Array.isArray(health.settings.definitions));
+  assert.equal(health.settings.definitions.length, 6);
+  const claude = health.providers.find(provider => provider.id === "claude-code");
+  assert.ok(claude.setup);
+  assert.ok(claude.setup.signInCommand);
+  assert.ok(claude.capabilities);
+  assert.ok(Array.isArray(claude.capabilities.reasoning));
+});
+
+test("ai settings file drives limits, disabled providers, and custom paths", async () => {
+  const settingsPath = join(DATA_DIR, "settings.json");
+  writeFileSync(
+    settingsPath,
+    JSON.stringify({
+      version: 2,
+      engine: "codex",
+      reasoning: { codex: "high" },
+      limits: {
+        maxToolCalls: 12,
+        taskTimeoutMinutes: 3,
+        maxModelTurns: 9,
+        batchMaxSteps: 17,
+        parallelReadUrls: 2,
+        parallelReadConcurrency: 1,
+      },
+      providers: {
+        paths: { "claude-code": "C:\\definitely-missing\\claude.exe" },
+        disabled: ["local"],
+        custom: [
+          {
+            id: "my-agent",
+            label: "My Agent",
+            command: "C:\\definitely-missing\\my-agent.exe",
+            args: ["acp"],
+          },
+        ],
+      },
+    })
+  );
+  try {
+    const health = await (await request("/health")).json();
+    assert.equal(health.settings.limits.maxToolCalls, 12);
+    assert.equal(health.settings.limits.batchMaxSteps, 17);
+    assert.equal(health.settings.reasoning.codex, "high");
+    assert.equal(health.policy.batchActions.maxSteps, 17);
+    assert.equal(health.policy.parallelRead.maxUrls, 2);
+    assert.equal(health.policy.parallelRead.concurrency, 1);
+    const local = health.providers.find(provider => provider.id === "local");
+    assert.equal(local.disabled, true);
+    assert.equal(local.browserTools, false);
+    const claude = health.providers.find(provider => provider.id === "claude-code");
+    assert.match(claude.error, /configured binary/i);
+    const custom = health.providers.find(provider => provider.id === "acp:my-agent");
+    assert.ok(custom);
+    assert.match(custom.error, /not found|was not found/i);
+  } finally {
+    writeFileSync(settingsPath, JSON.stringify({ version: 2 }));
+  }
 });
 
 test("policy normalizes and stores allowed origins", async () => {
@@ -321,6 +381,14 @@ test("mcp server exposes compact snapshot, wait, and smart vision schemas", asyn
     assert.ok(byName.has("browser_parallel_read"));
     assert.ok(byName.has("devspace_memory_search"));
     assert.ok(byName.has("devspace_flows_list"));
+    assert.equal(
+      byName.get("browser_act").inputSchema.properties.steps.maxItems,
+      100
+    );
+    assert.equal(
+      byName.get("browser_parallel_read").inputSchema.properties.urls.maxItems,
+      8
+    );
     const snapshot = byName.get("browser_snapshot");
     assert.ok(snapshot.inputSchema.properties.full);
     assert.ok(snapshot.inputSchema.properties.maxText);

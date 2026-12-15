@@ -20,6 +20,7 @@ const ICONS = {
 const VIEW_TITLES = {
   activity: "Plan & activity",
   context: "Context",
+  settings: "AI settings",
   history: "History",
   receipts: "Receipts & checkpoints",
   memory: "Project memory",
@@ -67,6 +68,11 @@ const PANEL_MARKUP = `
         <button class="devspace-ai-menu-item" role="menuitem" data-ai-view-target="context">
           <span class="devspace-ai-menu-icon"><img class="devspace-ai-icon" src="${ICONS.link}" alt="" /></span>
           <span><strong>Context &amp; sites</strong><small>Page, project, allowed sites</small></span>
+          <img class="devspace-ai-menu-chevron" src="${ICONS.chevron}" alt="" />
+        </button>
+        <button class="devspace-ai-menu-item" role="menuitem" data-ai-view-target="settings">
+          <span class="devspace-ai-menu-icon"><img class="devspace-ai-icon" src="${ICONS.settings}" alt="" /></span>
+          <span><strong>AI settings</strong><small>Providers, models, limits</small></span>
           <img class="devspace-ai-menu-chevron" src="${ICONS.chevron}" alt="" />
         </button>
         <button class="devspace-ai-menu-item" role="menuitem" data-ai-view-target="history">
@@ -140,7 +146,10 @@ const PANEL_MARKUP = `
           <div class="devspace-ai-setup" id="devspace-ai-setup" hidden>
             <strong>Set up an engine</strong>
             <p id="devspace-ai-setup-text"></p>
-            <button class="devspace-ai-button" data-ai-action="refresh-engines">Check again</button>
+            <div class="devspace-ai-setup-actions">
+              <button class="devspace-ai-button" data-ai-action="refresh-engines">Check again</button>
+              <button class="devspace-ai-button" data-ai-view-target="settings">AI settings</button>
+            </div>
           </div>
         </div>
         <div class="devspace-ai-takeover" id="devspace-ai-takeover" hidden>
@@ -258,6 +267,110 @@ const PANEL_MARKUP = `
             <div class="devspace-ai-domain-list" id="devspace-ai-domain-list"></div>
           </div>
           <div class="devspace-ai-context-list" id="devspace-ai-context-list"></div>
+        </div>
+      </section>
+      <section class="devspace-ai-view devspace-ai-sheet" data-ai-view="settings" hidden>
+        <div class="devspace-ai-sheet-scroll">
+          <div class="devspace-ai-sheet-actions">
+            <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="refresh-engines">Check providers</button>
+            <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="open-data-folder">Data folder</button>
+          </div>
+          <div class="devspace-ai-settings-section">
+            <div class="devspace-ai-settings-heading">
+              <strong>Provider setup</strong>
+              <small>Bring your own signed-in CLI. No DEVSPACE account and no stored API keys.</small>
+            </div>
+            <label class="devspace-ai-settings-field">
+              <span>Provider</span>
+              <select id="devspace-ai-settings-engine" aria-label="Provider to configure"></select>
+            </label>
+            <div class="devspace-ai-provider-detail" id="devspace-ai-provider-detail"></div>
+            <div class="devspace-ai-settings-row">
+              <label class="devspace-ai-settings-field">
+                <span>Custom binary or URL</span>
+                <input id="devspace-ai-provider-path" type="text" placeholder="Auto-detect" spellcheck="false" />
+              </label>
+              <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="save-provider-path">Use</button>
+              <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="clear-provider-path">Auto</button>
+            </div>
+            <label class="devspace-ai-settings-toggle">
+              <input id="devspace-ai-provider-disabled" type="checkbox" />
+              <span>Disable this provider</span>
+            </label>
+            <p class="devspace-ai-settings-note" id="devspace-ai-provider-note"></p>
+          </div>
+          <div class="devspace-ai-settings-section">
+            <div class="devspace-ai-settings-heading">
+              <strong>Model &amp; reasoning</strong>
+              <small>The model applies to new tasks. Leave it empty to use the provider default.</small>
+            </div>
+            <label class="devspace-ai-settings-field">
+              <span>Model</span>
+              <input id="devspace-ai-settings-model" list="devspace-ai-settings-model-options" type="text" placeholder="Auto" spellcheck="false" />
+              <datalist id="devspace-ai-settings-model-options"></datalist>
+            </label>
+            <label class="devspace-ai-settings-field">
+              <span>Reasoning level</span>
+              <select id="devspace-ai-settings-reasoning" aria-label="Reasoning level"></select>
+            </label>
+            <p class="devspace-ai-settings-note" id="devspace-ai-settings-capabilities"></p>
+          </div>
+          <div class="devspace-ai-settings-section">
+            <div class="devspace-ai-settings-heading">
+              <strong>Task limits</strong>
+              <small>These replace the old hardcoded limits. They apply to new tasks and follow the local harness.</small>
+            </div>
+            <div class="devspace-ai-settings-grid">
+              <label class="devspace-ai-settings-field">
+                <span>Browser tool calls</span>
+                <input id="devspace-ai-limit-maxToolCalls" data-limit-key="maxToolCalls" type="number" min="1" max="500" step="1" />
+              </label>
+              <label class="devspace-ai-settings-field">
+                <span>Task time (minutes)</span>
+                <input id="devspace-ai-limit-taskTimeoutMinutes" data-limit-key="taskTimeoutMinutes" type="number" min="1" max="180" step="1" />
+              </label>
+              <label class="devspace-ai-settings-field">
+                <span>Model turns</span>
+                <input id="devspace-ai-limit-maxModelTurns" data-limit-key="maxModelTurns" type="number" min="1" max="200" step="1" />
+              </label>
+              <label class="devspace-ai-settings-field">
+                <span>Batch steps</span>
+                <input id="devspace-ai-limit-batchMaxSteps" data-limit-key="batchMaxSteps" type="number" min="1" max="100" step="1" />
+              </label>
+              <label class="devspace-ai-settings-field">
+                <span>Parallel URLs</span>
+                <input id="devspace-ai-limit-parallelReadUrls" data-limit-key="parallelReadUrls" type="number" min="1" max="8" step="1" />
+              </label>
+              <label class="devspace-ai-settings-field">
+                <span>Parallel workers</span>
+                <input id="devspace-ai-limit-parallelReadConcurrency" data-limit-key="parallelReadConcurrency" type="number" min="1" max="4" step="1" />
+              </label>
+            </div>
+            <div class="devspace-ai-settings-actions">
+              <button class="devspace-ai-button devspace-ai-button-primary" data-ai-action="save-limits">Save limits</button>
+              <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="reset-limits">Restore defaults</button>
+            </div>
+            <p class="devspace-ai-settings-note" id="devspace-ai-settings-limit-note"></p>
+          </div>
+          <div class="devspace-ai-settings-section">
+            <div class="devspace-ai-settings-heading">
+              <strong>Custom ACP engines</strong>
+              <small>Run any local agent CLI that speaks ACP over stdio. Sign in with its own CLI first.</small>
+            </div>
+            <div class="devspace-ai-custom-engines" id="devspace-ai-custom-engines"></div>
+            <div class="devspace-ai-settings-row">
+              <label class="devspace-ai-settings-field">
+                <span>Name</span>
+                <input id="devspace-ai-custom-label" type="text" placeholder="My Agent" />
+              </label>
+              <label class="devspace-ai-settings-field devspace-ai-settings-field-wide">
+                <span>Command</span>
+                <input id="devspace-ai-custom-command" type="text" placeholder="my-agent acp" spellcheck="false" />
+              </label>
+              <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="add-custom-engine">Add</button>
+            </div>
+            <p class="devspace-ai-settings-note">The command is launched locally with the task workspace as its working directory. No shell interpolation is used.</p>
+          </div>
         </div>
       </section>
       <section class="devspace-ai-view devspace-ai-sheet" data-ai-view="history" hidden>
@@ -426,6 +539,9 @@ function modeLabel(value) {
 }
 
 function providerStatus(provider) {
+  if (provider.disabled) {
+    return "Disabled";
+  }
   if (!provider.installed) {
     return "Not installed";
   }
@@ -622,6 +738,7 @@ export class DevSpaceAIPanel {
     status: "idle",
     statusText: "Ready",
     health: null,
+    settings: null,
     harness: "stopped",
     context: null,
     messages: [],
@@ -631,6 +748,7 @@ export class DevSpaceAIPanel {
     taskId: null,
     busy: false,
     engine: "claude-code",
+    settingsEngine: "",
     mode: "ask",
     error: null,
     sitePolicies: [],
@@ -747,6 +865,24 @@ export class DevSpaceAIPanel {
     this.#renderSetup();
     this.#renderStatus();
     this.#renderContextList();
+    this.#renderSettings();
+  }
+
+  setSettings(settings) {
+    this.#state.settings = settings || null;
+    if (!this.#state.settingsEngine) {
+      this.#state.settingsEngine = settings?.engine || this.#state.engine;
+    }
+    this.#renderSettings();
+  }
+
+  setSettingsProvider(engine) {
+    const value = String(engine || "");
+    if (!value) {
+      return;
+    }
+    this.#state.settingsEngine = value;
+    this.#renderSettings();
   }
 
   setSitePolicies(policies) {
@@ -1017,6 +1153,10 @@ export class DevSpaceAIPanel {
     return this.#state.engine;
   }
 
+  get settingsProvider() {
+    return this.#state.settingsEngine;
+  }
+
   addTool(tool) {
     const record = {
       ...tool,
@@ -1116,6 +1256,7 @@ export class DevSpaceAIPanel {
       "chat",
       "activity",
       "context",
+      "settings",
       "history",
       "receipts",
       "memory",
@@ -1146,6 +1287,8 @@ export class DevSpaceAIPanel {
     } else if (target === "context") {
       this.#renderContextList();
       this.#renderAllowedDomains();
+    } else if (target === "settings") {
+      this.#renderSettings();
     } else if (target === "history") {
       this.#callbacks.onRefreshHistory?.();
       this.#renderHistory();
@@ -1294,12 +1437,17 @@ export class DevSpaceAIPanel {
         this.#autoScroll = wasAutoScroll;
         return;
       }
+      const copy = event.target.closest("[data-ai-copy]");
+      if (copy) {
+        this.#callbacks.onCopyText?.(copy.dataset.aiCopy || "");
+        return;
+      }
       const action = event.target.closest("[data-ai-action]");
       if (action) {
         if (action.dataset.aiAction !== "toggle-menu") {
           this.#setMenuOpen(false);
         }
-        this.#handleAction(action.dataset.aiAction);
+        this.#handleAction(action.dataset.aiAction, action);
         return;
       }
       const suggestion = event.target.closest("[data-ai-suggestion]");
@@ -1315,6 +1463,13 @@ export class DevSpaceAIPanel {
         } else {
           this.#callbacks.onRemoveDomain?.(origin);
         }
+        return;
+      }
+      const removeEngine = event.target.closest("[data-ai-custom-remove]");
+      if (removeEngine) {
+        this.#callbacks.onRemoveCustomEngine?.(
+          removeEngine.dataset.aiCustomRemove
+        );
         return;
       }
       const resume = event.target.closest("[data-ai-resume]");
@@ -1458,6 +1613,36 @@ export class DevSpaceAIPanel {
         this.#callbacks.onModelChange?.(event.currentTarget.value.trim());
       });
     this.#root
+      .querySelector("#devspace-ai-settings-engine")
+      ?.addEventListener("change", event => {
+        this.#state.settingsEngine = event.currentTarget.value;
+        this.#renderSettings();
+      });
+    this.#root
+      .querySelector("#devspace-ai-settings-model")
+      ?.addEventListener("change", event => {
+        this.#callbacks.onSaveModel?.(
+          event.currentTarget.value.trim(),
+          this.#state.settingsEngine
+        );
+      });
+    this.#root
+      .querySelector("#devspace-ai-settings-reasoning")
+      ?.addEventListener("change", event => {
+        this.#callbacks.onSaveReasoning?.(
+          event.currentTarget.value,
+          this.#state.settingsEngine
+        );
+      });
+    this.#root
+      .querySelector("#devspace-ai-provider-disabled")
+      ?.addEventListener("change", event => {
+        this.#callbacks.onToggleProviderDisabled?.(
+          event.currentTarget.checked,
+          this.#state.settingsEngine
+        );
+      });
+    this.#root
       .querySelector("#devspace-ai-transcript")
       ?.addEventListener("scroll", event => {
         const element = event.currentTarget;
@@ -1467,7 +1652,7 @@ export class DevSpaceAIPanel {
   }
 
   // eslint-disable-next-line complexity
-  #handleAction(action) {
+  #handleAction(action, element = null) {
     switch (action) {
       case "close":
         this.#callbacks.onRequestClose?.();
@@ -1497,7 +1682,7 @@ export class DevSpaceAIPanel {
         this.#callbacks.onStop?.();
         break;
       case "open-settings":
-        this.setView("context");
+        this.setView("settings");
         break;
       case "open-data-folder":
         this.#callbacks.onOpenDataFolder?.();
@@ -1505,6 +1690,64 @@ export class DevSpaceAIPanel {
       case "add-domain":
         this.#addSitePolicyFromForm();
         break;
+      case "save-provider-path": {
+        const input = this.#root?.querySelector("#devspace-ai-provider-path");
+        this.#callbacks.onSaveProviderPath?.(
+          input?.value.trim() || "",
+          this.#state.settingsEngine
+        );
+        break;
+      }
+      case "clear-provider-path": {
+        const input = this.#root?.querySelector("#devspace-ai-provider-path");
+        if (input) {
+          input.value = "";
+        }
+        this.#callbacks.onClearProviderPath?.(this.#state.settingsEngine);
+        break;
+      }
+      case "use-provider":
+        this.#callbacks.onEngineChange?.(this.#state.settingsEngine);
+        break;
+      case "open-setup-docs":
+        this.#callbacks.onOpenSetupDocs?.(element?.dataset.aiUrl || "");
+        break;
+      case "save-limits":
+        this.#callbacks.onSaveLimits?.(this.#collectLimits());
+        break;
+      case "reset-limits":
+        this.#callbacks.onResetLimits?.();
+        break;
+      case "add-custom-engine": {
+        const label =
+          this.#root?.querySelector("#devspace-ai-custom-label")?.value || "";
+        const command =
+          this.#root?.querySelector("#devspace-ai-custom-command")?.value || "";
+        if (!label.trim() || !command.trim()) {
+          this.addError?.(
+            "Enter a name and command for the custom engine.",
+            "Example: My Agent / my-agent acp"
+          );
+          break;
+        }
+        this.#callbacks.onAddCustomEngine?.({
+          label: label.trim(),
+          command: command.trim(),
+        });
+        const labelInput = this.#root?.querySelector(
+          "#devspace-ai-custom-label"
+        );
+        const commandInput = this.#root?.querySelector(
+          "#devspace-ai-custom-command"
+        );
+        if (labelInput) {
+          labelInput.value = "";
+        }
+        if (commandInput) {
+          commandInput.value = "";
+        }
+        break;
+      }
       case "take-over":
         this.#callbacks.onTakeOver?.();
         break;
@@ -1619,6 +1862,7 @@ export class DevSpaceAIPanel {
     this.#renderReceiptDetail();
     this.#renderFlowDetail();
     this.#renderMemory();
+    this.#renderSettings();
   }
 
   #renderEngines() {
@@ -2244,6 +2488,334 @@ export class DevSpaceAIPanel {
     } else {
       text.textContent =
         "Install Claude Code, OpenAI Codex, Google Antigravity, Gemini CLI, or Ollama, sign in outside DEVSPACE, then check again. No DEVSPACE account is required.";
+    }
+  }
+
+  #settingsProviderList() {
+    const health = this.#state.health;
+    if (Array.isArray(health?.providers) && health.providers.length) {
+      return health.providers;
+    }
+    return Object.values(health?.engines ?? {}).filter(Boolean);
+  }
+
+  #collectLimits() {
+    const limits = {};
+    for (const input of this.#root?.querySelectorAll("[data-limit-key]") ||
+      []) {
+      limits[input.dataset.limitKey] = Number(input.value);
+    }
+    return limits;
+  }
+
+  // eslint-disable-next-line complexity
+  #renderSettings() {
+    const select = this.#root?.querySelector("#devspace-ai-settings-engine");
+    if (!select) {
+      return;
+    }
+    const settings = this.#state.settings || {};
+    const providers = this.#settingsProviderList();
+    const disabled = new Set(settings.providers?.disabled || []);
+    select.replaceChildren();
+    if (!providers.length) {
+      select.append(
+        createElement(this.#document, "option", {
+          text:
+            this.#state.harness === "running" ? "No providers" : "Checking…",
+          attributes: { value: "" },
+        })
+      );
+    } else {
+      for (const provider of providers) {
+        const status = providerStatus(provider);
+        const option = createElement(this.#document, "option", {
+          text: `${provider.label} — ${status}`,
+          attributes: { value: provider.id },
+        });
+        option.disabled = false;
+        select.append(option);
+      }
+    }
+    const engine =
+      this.#state.settingsEngine || settings.engine || this.#state.engine || "";
+    if (engine && !providers.some(provider => provider.id === engine)) {
+      select.append(
+        createElement(this.#document, "option", {
+          text: `${engine} — not detected`,
+          attributes: { value: engine },
+        })
+      );
+    }
+    if (engine) {
+      select.value = engine;
+    }
+    const provider = providers.find(item => item.id === engine) || null;
+    const detail = this.#root.querySelector("#devspace-ai-provider-detail");
+    if (detail) {
+      this.#renderProviderDetail(detail, provider, settings);
+    }
+    const pathInput = this.#root.querySelector("#devspace-ai-provider-path");
+    if (pathInput && this.#document.activeElement !== pathInput) {
+      pathInput.value = settings.providers?.paths?.[engine] || "";
+    }
+    if (pathInput) {
+      pathInput.placeholder =
+        provider?.id === "local"
+          ? "http://127.0.0.1:11434"
+          : provider?.path || "Auto-detect";
+    }
+    const disabledInput = this.#root.querySelector(
+      "#devspace-ai-provider-disabled"
+    );
+    if (disabledInput) {
+      disabledInput.checked = disabled.has(engine);
+      disabledInput.disabled = !provider;
+    }
+    const note = this.#root.querySelector("#devspace-ai-provider-note");
+    if (note) {
+      note.textContent = provider
+        ? "Selecting a provider here configures it. Use “Use for new tasks” to make it active. A custom path overrides auto-detection; clear it with Auto to search PATH again."
+        : "Start the local harness to detect providers.";
+    }
+    const modelInput = this.#root.querySelector("#devspace-ai-settings-model");
+    if (modelInput && this.#document.activeElement !== modelInput) {
+      modelInput.value = settings.models?.[engine] || "";
+    }
+    const datalist = this.#root.querySelector(
+      "#devspace-ai-settings-model-options"
+    );
+    if (datalist) {
+      datalist.replaceChildren();
+      const models = provider?.models?.length
+        ? provider.models
+        : MODEL_SUGGESTIONS[engine] || [];
+      for (const model of models) {
+        datalist.append(
+          createElement(this.#document, "option", {
+            attributes: { value: model },
+          })
+        );
+      }
+    }
+    const reasoning = this.#root.querySelector(
+      "#devspace-ai-settings-reasoning"
+    );
+    const capabilities = provider?.capabilities || {};
+    const levels = Array.isArray(capabilities.reasoning)
+      ? capabilities.reasoning
+      : [];
+    if (reasoning) {
+      reasoning.replaceChildren(
+        createElement(this.#document, "option", {
+          text: "Provider default",
+          attributes: { value: "" },
+        })
+      );
+      for (const level of levels) {
+        reasoning.append(
+          createElement(this.#document, "option", {
+            text: level,
+            attributes: { value: level },
+          })
+        );
+      }
+      const current = settings.reasoning?.[engine] || "";
+      reasoning.value = levels.includes(current) ? current : "";
+      reasoning.disabled = !levels.length;
+    }
+    const capabilitiesText = this.#root.querySelector(
+      "#devspace-ai-settings-capabilities"
+    );
+    if (capabilitiesText) {
+      const parts = [];
+      if (capabilities.tools) {
+        parts.push("Browser tools");
+      }
+      if (capabilities.vision === true) {
+        parts.push("Vision");
+      } else if (capabilities.vision === false) {
+        parts.push("No vision");
+      }
+      if (levels.length) {
+        parts.push(`Reasoning: ${levels.join(", ")}`);
+      } else if (capabilities.reasoning === "session") {
+        parts.push("Reasoning levels come from the agent session");
+      } else {
+        parts.push("Reasoning: provider default");
+      }
+      if (capabilities.modelDiscovery === "session") {
+        parts.push("Models are listed by the agent");
+      } else if (capabilities.modelDiscovery === "ollama") {
+        parts.push("Models come from Ollama");
+      }
+      capabilitiesText.textContent = parts.length
+        ? parts.join(" · ")
+        : "Capabilities are reported by the provider.";
+    }
+    const limits = settings.limits || {};
+    for (const input of this.#root.querySelectorAll("[data-limit-key]")) {
+      if (this.#document.activeElement === input) {
+        continue;
+      }
+      const value = limits[input.dataset.limitKey];
+      if (value !== undefined) {
+        input.value = String(value);
+      }
+    }
+    const limitNote = this.#root.querySelector(
+      "#devspace-ai-settings-limit-note"
+    );
+    if (limitNote) {
+      const task = this.#state.health?.task;
+      limitNote.textContent = task
+        ? `Active task: ${task.toolCalls || 0}/${task.limits?.maxToolCalls || "?"} tool calls, ${task.modelTurns || 0}/${task.limits?.maxModelTurns || "?"} turns. New values apply to the next task.`
+        : "Limits are stored locally and applied by the harness when a task starts.";
+    }
+    this.#renderCustomEngines(settings);
+  }
+
+  #renderProviderDetail(detail, provider, settings) {
+    detail.replaceChildren();
+    if (!provider) {
+      detail.append(
+        createElement(this.#document, "p", {
+          className: "devspace-ai-settings-note",
+          text: "Provider status is unavailable until the local harness starts.",
+        })
+      );
+      return;
+    }
+    const status = providerStatus(provider);
+    const head = createElement(this.#document, "div", {
+      className: "devspace-ai-provider-detail-head",
+      children: [
+        createElement(this.#document, "strong", { text: provider.label }),
+        createElement(this.#document, "span", {
+          className: `devspace-ai-provider-badge${status === "Ready" ? " is-ready" : ""}`,
+          text: status,
+        }),
+      ],
+    });
+    detail.append(head);
+    if (status === "Ready" && provider.id !== this.#state.engine) {
+      detail.append(
+        createElement(this.#document, "button", {
+          className:
+            "devspace-ai-button devspace-ai-button-small devspace-ai-provider-use",
+          text: "Use for new tasks",
+          attributes: { type: "button" },
+          dataset: { aiAction: "use-provider" },
+        })
+      );
+    }
+    const rows = [
+      [
+        "Binary",
+        provider.path || settings.providers?.paths?.[provider.id] || "Auto",
+      ],
+      ["Version", provider.version || "Unknown"],
+      ["Auth", provider.authMethod || "Provider CLI"],
+    ];
+    for (const [label, value] of rows) {
+      detail.append(
+        createElement(this.#document, "div", {
+          className: "devspace-ai-provider-row",
+          children: [
+            createElement(this.#document, "span", { text: label }),
+            createElement(this.#document, "code", { text: String(value) }),
+          ],
+        })
+      );
+    }
+    const setup = provider.setup || {};
+    const blocks = [
+      ["Install", setup.installCommand],
+      ["Sign in", setup.signInCommand],
+    ];
+    for (const [label, command] of blocks) {
+      if (!command) {
+        continue;
+      }
+      detail.append(
+        createElement(this.#document, "div", {
+          className: "devspace-ai-provider-command",
+          children: [
+            createElement(this.#document, "span", { text: label }),
+            createElement(this.#document, "code", { text: command }),
+            createElement(this.#document, "button", {
+              className: "devspace-ai-button devspace-ai-button-small",
+              text: "Copy",
+              attributes: { type: "button" },
+              dataset: { aiCopy: command },
+            }),
+          ],
+        })
+      );
+    }
+    if (setup.docsUrl) {
+      detail.append(
+        createElement(this.#document, "button", {
+          className:
+            "devspace-ai-button devspace-ai-button-small devspace-ai-provider-docs",
+          text: "Open setup guide",
+          attributes: { type: "button" },
+          dataset: {
+            aiAction: "open-setup-docs",
+            aiUrl: setup.docsUrl,
+          },
+        })
+      );
+    }
+    const help = provider.error || provider.hint;
+    if (help) {
+      detail.append(
+        createElement(this.#document, "p", {
+          className: "devspace-ai-settings-note",
+          text: help,
+        })
+      );
+    }
+  }
+
+  #renderCustomEngines(settings) {
+    const list = this.#root?.querySelector("#devspace-ai-custom-engines");
+    if (!list) {
+      return;
+    }
+    const custom = settings.providers?.custom || [];
+    list.replaceChildren();
+    if (!custom.length) {
+      list.append(
+        createElement(this.#document, "p", {
+          className: "devspace-ai-settings-note",
+          text: "No custom engines yet. Add a local ACP agent command below.",
+        })
+      );
+      return;
+    }
+    for (const entry of custom) {
+      list.append(
+        createElement(this.#document, "div", {
+          className: "devspace-ai-custom-engine",
+          children: [
+            createElement(this.#document, "div", {
+              children: [
+                createElement(this.#document, "strong", { text: entry.label }),
+                createElement(this.#document, "code", {
+                  text: [entry.command, ...(entry.args || [])].join(" "),
+                }),
+              ],
+            }),
+            createElement(this.#document, "button", {
+              className: "devspace-ai-button devspace-ai-button-small",
+              text: "Remove",
+              attributes: { type: "button" },
+              dataset: { aiCustomRemove: entry.id },
+            }),
+          ],
+        })
+      );
     }
   }
 

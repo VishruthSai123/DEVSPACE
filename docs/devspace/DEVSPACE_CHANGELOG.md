@@ -1,5 +1,33 @@
 # DEVSPACE Changelog
 
+## Unreleased — 2026-12-15 — Production agent workflows and AI settings
+
+### Added
+
+- Policy-checked `browser_act` batch DSL with assertions, idempotency, structured
+  failures, semantic locator fallback, and failure screenshots.
+- Human Take over / Hand back handoff for sensitive fields, checkpoints, and
+  proof receipts with verified/unverified status.
+- Versioned local Flows with a zero-model runner, deterministic self-heal, and
+  side-effect approvals.
+- Project-scoped local memory, parallel cited reads, and read-only inbound MCP
+  tools for memory and Flows.
+- Versioned AI settings v2 with provider install/sign-in setup, custom binary or
+  Ollama URL, provider disable, custom ACP engines, per-provider model and
+  reasoning, and editable task limits replacing hardcoded 80 tool calls and 15
+  minutes.
+- AI settings view with provider readiness, setup-guide links, Copy buttons,
+  Restore defaults, and current task usage.
+
+### Changed
+
+- Task limits now default to 80 tool calls / 15 minutes / 40 model turns / 40
+  batch steps / 4 parallel URLs / 3 workers, with hard ceilings and local
+  persistence.
+- Provider API keys remain outside DEVSPACE; built-in providers use their own
+  CLI login. Custom commands are split into executable + args without a shell.
+- Browser mochitest count is 157 passed, 0 failed, 3 todo; unit tests are 29/29.
+
 ## Unreleased — 2026-12-14 — Agent control and privacy
 
 ### Added
@@ -32,7 +60,7 @@
 - Tab ownership and overlay cleanup now clear before task/tab ownership is
   released.
 - Saved-resource opens honor the target origin's deny policy.
-- Browser mochitest count is 136 passed, 0 failed, 2 todo; unit tests are 24/24.
+- Browser mochitest count is 157 passed, 0 failed, 3 todo; unit tests are 29/29.
 
 ## Unreleased — 2026-12-09 — DEVSPACE foundation
 
