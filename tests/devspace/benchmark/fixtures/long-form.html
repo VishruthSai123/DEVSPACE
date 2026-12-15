@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Long workspace form</title></head>
+  <body>
+    <main>
+      <h1>Workspace setup</h1>
+      <form id="long-form">
+        <label>Field 1 <input id="f1" name="f1" type="text" /></label>
+        <label>Field 2 <input id="f2" name="f2" type="text" /></label>
+        <label>Field 3 <input id="f3" name="f3" type="text" /></label>
+        <label>Field 4 <input id="f4" name="f4" type="text" /></label>
+        <label>Field 5 <input id="f5" name="f5" type="text" /></label>
+        <label>Field 6 <input id="f6" name="f6" type="text" /></label>
+        <label>Field 7 <input id="f7" name="f7" type="text" /></label>
+        <label>Field 8 <input id="f8" name="f8" type="text" /></label>
+        <label>Field 9 <input id="f9" name="f9" type="text" /></label>
+        <label>Field 10 <input id="f10" name="f10" type="text" /></label>
+        <label>Field 11 <input id="f11" name="f11" type="text" /></label>
+        <label>Field 12 <input id="f12" name="f12" type="text" /></label>
+        <button id="save" type="submit">Save setup</button>
+      </form>
+      <p id="result" role="status">Not saved</p>
+    </main>
+    <script>
+      document.getElementById("long-form").addEventListener("submit", event => {
+        event.preventDefault();
+        const values = [];
+        for (let index = 1; index <= 12; index++) {
+          values.push(document.getElementById(`f${index}`).value.trim());
+        }
+        const complete = values.every(Boolean);
+        document.getElementById("result").textContent = complete
+          ? `Saved 12 fields: ${values.join(",")}`
+          : "Incomplete form";
+      });
+    </script>
+  </body>
+</html>

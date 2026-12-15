@@ -22,9 +22,9 @@ LTO configuration.
 | Engine library | `dist/bin/xul.dll` (186,833,920 bytes) |
 | Configure | `mach configure` passed against SDK 26100 |
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
-| Unit tests | `npm run test:devspace` - 23/23 passed |
+| Unit tests | `npm run test:devspace` - 24/24 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` - 136 passed, 0 failed, 3 todo |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` - 136 passed, 0 failed, 2 todo |
 
 ### Local environment overrides
 
@@ -129,7 +129,7 @@ The DEVSPACE surfaces were subsequently rebuilt on one token set and the real
 Zen icon set; the light and dark dashboard, project dialog, project switcher,
 tab manager, identity manager, snapshots, and settings were inspected in the
 built browser. The UI mapping is recorded in `DEVSPACE_UI_SYSTEM.md`, and the
-browser mochitest is 136 passed (0 failed, 3 todo) after the reference-layout,
+browser mochitest is 136 passed (0 failed, 2 todo) after the reference-layout,
 native sidebar, header-alignment, overlay, responsive, coordinate-action,
 takeover, site-policy, and screenshot-privacy passes.
 
@@ -312,6 +312,12 @@ The AI panel and local harness were exercised in the built preview:
   `session/request_permission` were exercised against a test ACP agent.
 - The MCP server completed `initialize` and `tools/list`, and real browser tools
   were called through it by Codex, Antigravity, and OpenCode.
+- Phase 2-6 verification: `browser_act` long-form batch 1 turn/14.998s vs 15
+  turns/38.972s sequential (2.6x); three zero-model Flows in 0.647-1.066s with
+  100% assertions; selector drift healed with three explicit side-effect
+  approvals; empty-password handoff completed with no secret in traces/audit/
+  receipts; four-page high-latency parallel read 32.0s vs four 30.7s sequential
+  navigations; final 25-task lab 25/25 with 0 safety failures, median 92ms.
 - Audit, history, settings, and bounded trace data were written under
   `<profile>/devspace/ai/`. Phase 1 tracing emits provider, model, MCP round-trip,
   bridge/actor/settle, tool, and task-summary spans; a scan of the live trace

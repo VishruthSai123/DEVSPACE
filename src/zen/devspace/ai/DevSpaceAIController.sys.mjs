@@ -85,6 +85,41 @@ export class DevSpaceAIController {
         this.addSitePolicy(event.domain, "allow", "persistent").catch(() => {});
       }
     },
+    handoff: event => {
+      if (!this.#busy) {
+        return;
+      }
+      const status = event.status || "requested";
+      if (status === "returned") {
+        this.#panel?.setHandoff(null);
+        this.#panel?.setStatus("working", "Working");
+        return;
+      }
+      if (status === "cancelled") {
+        this.#panel?.setHandoff(null);
+        return;
+      }
+      this.open();
+      this.#panel?.setHandoff({
+        ...event,
+        status,
+      });
+      this.#panel?.setStatus(
+        status === "taken" ? "paused" : "waiting",
+        status === "taken" ? "You have control" : "Human step needed"
+      );
+      if (status === "taken") {
+        this.#clearAgentHighlight();
+        this.#window.gBrowser?.selectedBrowser?.focus();
+        this.#window.focus?.();
+      }
+    },
+    receipt: () => {
+      this.refreshReceipts();
+    },
+    flows: () => {
+      this.refreshFlows();
+    },
     plan: event => this.#panel?.setPlan(event.entries ?? []),
     notice: event =>
       this.#panel?.addMessage({ role: "assistant", text: event.message }),
@@ -109,10 +144,14 @@ export class DevSpaceAIController {
       this.#clearAgentHighlight();
       this.#bridge?.setTaskTab(null);
       this.#panel?.finishAssistantStream();
+      this.#panel?.setHandoff(null);
       this.#panel?.setBusy(false);
       this.#panel?.setStatus("idle", "Ready");
       this.refreshHealth();
       this.refreshHistory();
+      this.refreshReceipts();
+      this.refreshCheckpoints();
+      this.refreshFlows();
     },
   };
 
@@ -187,6 +226,23 @@ export class DevSpaceAIController {
       onRefreshHistory: () => this.refreshHistory(),
       onClearHistory: () => this.clearHistory(),
       onResumeTask: id => this.resumeTask(id),
+      onHandoffAction: decision => this.respondHandoff(decision),
+      onRefreshReceipts: () => this.refreshReceipts(),
+      onRefreshCheckpoints: () => this.refreshCheckpoints(),
+      onOpenReceipt: id => this.openReceipt(id),
+      onResumeCheckpoint: id => this.resumeCheckpoint(id),
+      onRefreshFlows: () => this.refreshFlows(),
+      onOpenFlow: id => this.openFlow(id),
+      onRunFlow: id => this.runFlow(id),
+      onExportFlow: id => this.exportFlow(id),
+      onDeleteFlow: id => this.deleteFlow(id),
+      onSaveFlow: (id, json) => this.saveFlow(id, json),
+      onCreateFlowFromReceipt: (taskId, batchId) =>
+        this.createFlowFromReceipt(taskId, batchId),
+      onImportFlow: text => this.importFlow(text),
+      onSearchMemory: query => this.searchMemory(query),
+      onExportMemory: () => this.exportMemory(),
+      onDeleteMemory: () => this.deleteMemory(),
     });
     this.#panel.mount(host);
     this.#panel.setMode(this.#settings.approvalMode);
@@ -458,6 +514,12 @@ export class DevSpaceAIController {
   }
 
   async takeOver() {
+    if (this.#panel?.handoff) {
+      await this.respondHandoff(
+        this.#panel.handoff.status === "taken" ? "hand_back" : "take_over"
+      );
+      return;
+    }
     if (this.#harness?.running) {
       try {
         await this.#harness.request("/stop", { method: "POST" });
@@ -482,6 +544,34 @@ export class DevSpaceAIController {
     }
   }
 
+  async respondHandoff(decision) {
+    const handoff = this.#panel?.handoff;
+    if (!handoff?.id || !this.#harness?.running) {
+      return;
+    }
+    try {
+      await this.#harness.request("/handoff", {
+        method: "POST",
+        body: { id: handoff.id, decision },
+      });
+      if (decision === "take_over") {
+        this.#panel?.setHandoff({ ...handoff, status: "taken" });
+        this.#panel?.setStatus("paused", "You have control");
+        this.#clearAgentHighlight();
+        this.#window.gBrowser?.selectedBrowser?.focus();
+        this.#window.focus?.();
+      } else if (decision === "hand_back") {
+        this.#panel?.setHandoff(null);
+        this.#panel?.setStatus("working", "Working");
+      } else {
+        await this.stopTask();
+        this.#panel?.setHandoff(null);
+      }
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
   async approve(id, decision) {
     if (!this.#harness?.running) {
       return;
@@ -503,6 +593,7 @@ export class DevSpaceAIController {
       await this.stopTask();
     }
     this.#clearAgentHighlight();
+    this.#panel?.setHandoff(null);
     this.#bridge?.setTaskTab(null);
     this.#busy = false;
     this.#panel?.setBusy(false);
@@ -981,6 +1072,357 @@ export class DevSpaceAIController {
       await this.#harness.request("/history", { method: "DELETE" });
       this.#history = [];
       this.#panel?.setHistory([]);
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async refreshReceipts() {
+    if (!this.#harness?.running) {
+      this.#panel?.setReceipts([]);
+      return;
+    }
+    try {
+      const projectId = this.#context?.projectId || "";
+      const data = await this.#harness.request(
+        `/receipts?limit=30${
+          projectId ? `&projectId=${encodeURIComponent(projectId)}` : ""
+        }`
+      );
+      this.#panel?.setReceipts(data.receipts || []);
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async refreshCheckpoints() {
+    if (!this.#harness?.running) {
+      this.#panel?.setCheckpoints([]);
+      return;
+    }
+    try {
+      const data = await this.#harness.request("/checkpoints");
+      this.#panel?.setCheckpoints(data.checkpoints || []);
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async refreshFlows() {
+    if (!this.#harness?.running) {
+      this.#panel?.setFlows([]);
+      return;
+    }
+    try {
+      const projectId = this.#context?.projectId || "";
+      const data = await this.#harness.request(
+        `/flows?${projectId ? `projectId=${encodeURIComponent(projectId)}` : ""}`
+      );
+      this.#panel?.setFlows(data.flows || []);
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async openFlow(id) {
+    if (!this.#harness?.running || !id) {
+      return;
+    }
+    try {
+      const data = await this.#harness.request(
+        `/flows/${encodeURIComponent(id)}`
+      );
+      this.#panel?.setFlowDetail(data.flow || null);
+      this.#panel?.setView("receipts");
+      this.#panel?.setStatus("idle", "Review flow");
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async runFlow(id) {
+    if (!id || this.#busy) {
+      return;
+    }
+    this.#busy = true;
+    this.#panel?.setBusy(true);
+    this.#panel?.setStatus("working", "Running flow");
+    try {
+      const data = await this.#harness.request(
+        `/flows/${encodeURIComponent(id)}/run`,
+        {
+          method: "POST",
+          body: {
+            approvalMode: this.#settings.approvalMode,
+            projectId: this.#context?.projectId ?? null,
+            projectName: this.#context?.projectName || "",
+            targetTabId: this.#context?.tabId ?? null,
+            targetUrl: this.#context?.tabUrl || "",
+            targetTitle: this.#context?.tabTitle || "",
+          },
+        }
+      );
+      this.refreshFlows();
+      this.refreshReceipts();
+      this.refreshHistory();
+      if (data?.ok) {
+        this.#panel?.setStatus("idle", "Flow verified");
+      } else {
+        this.#panel?.setStatus("idle", "Flow failed");
+      }
+    } catch (error) {
+      this.#busy = false;
+      this.#panel?.setBusy(false);
+      this.#panel?.setStatus("idle", "Flow failed");
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async exportFlow(id) {
+    if (!this.#harness?.running || !id) {
+      return;
+    }
+    try {
+      const data = await this.#harness.request(
+        `/flows/${encodeURIComponent(id)}/export`
+      );
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = this.#window.document.createElementNS(
+        "http://www.w3.org/1999/xhtml",
+        "a"
+      );
+      anchor.href = url;
+      anchor.download = `${id}.flow.json`;
+      anchor.click();
+      this.#window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async deleteFlow(id) {
+    if (!this.#harness?.running || !id) {
+      return;
+    }
+    try {
+      await this.#harness.request(`/flows/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      this.#panel?.setFlowDetail(null);
+      this.refreshFlows();
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async saveFlow(id, jsonText) {
+    if (!this.#harness?.running || !id) {
+      return;
+    }
+    try {
+      const parsed = JSON.parse(jsonText);
+      const data = await this.#harness.request(
+        `/flows/${encodeURIComponent(id)}`,
+        {
+          method: "PATCH",
+          body: {
+            steps: parsed.steps,
+            inputs: parsed.inputs,
+          },
+        }
+      );
+      this.#panel?.setFlowDetail(data.flow || null);
+      this.refreshFlows();
+      this.#panel?.setStatus("idle", "Flow saved");
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async createFlowFromReceipt(taskId, batchId) {
+    if (!taskId || !batchId || !this.#harness?.running) {
+      return;
+    }
+    try {
+      const data = await this.#harness.request("/flows/from-batch", {
+        method: "POST",
+        body: {
+          taskId,
+          batchId,
+          projectId: this.#context?.projectId ?? null,
+          projectName: this.#context?.projectName || "",
+        },
+      });
+      this.#panel?.setFlowDetail(data.flow || null);
+      this.#panel?.setView("receipts");
+      this.refreshFlows();
+      this.#panel?.setStatus("idle", "Flow saved");
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async importFlow(text) {
+    if (!this.#harness?.running) {
+      return;
+    }
+    try {
+      const spec = JSON.parse(String(text || ""));
+      const data = await this.#harness.request("/flows/import", {
+        method: "POST",
+        body: {
+          flow: {
+            ...(spec.flow || spec),
+            projectId:
+              (spec.flow || spec).projectId ?? this.#context?.projectId ?? null,
+            projectName:
+              (spec.flow || spec).projectName ||
+              this.#context?.projectName ||
+              "",
+          },
+        },
+      });
+      this.#panel?.setFlowDetail(data.flow || null);
+      this.#panel?.setView("receipts");
+      this.refreshFlows();
+      this.#panel?.setStatus("idle", "Flow imported");
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async searchMemory(query) {
+    if (!this.#harness?.running) {
+      return;
+    }
+    const projectId = this.#context?.projectId;
+    if (!projectId) {
+      this.#panel?.addError("Open a project before searching memory.");
+      return;
+    }
+    try {
+      const data = await this.#harness.request(
+        `/memory/search?projectId=${encodeURIComponent(
+          projectId
+        )}&q=${encodeURIComponent(query || "")}&limit=12`
+      );
+      this.#panel?.setMemoryResults(query, data.results || []);
+      this.#panel?.setView("memory");
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async exportMemory() {
+    if (!this.#harness?.running) {
+      return;
+    }
+    const projectId = this.#context?.projectId;
+    if (!projectId) {
+      this.#panel?.addError("Open a project before exporting memory.");
+      return;
+    }
+    try {
+      const data = await this.#harness.request(
+        `/memory/export?projectId=${encodeURIComponent(projectId)}`
+      );
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = this.#window.document.createElementNS(
+        "http://www.w3.org/1999/xhtml",
+        "a"
+      );
+      anchor.href = url;
+      anchor.download = `devspace-memory-${projectId}.json`;
+      anchor.click();
+      this.#window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async deleteMemory() {
+    if (!this.#harness?.running) {
+      return;
+    }
+    const projectId = this.#context?.projectId;
+    if (!projectId) {
+      this.#panel?.addError("Open a project before deleting memory.");
+      return;
+    }
+    try {
+      await this.#harness.request(
+        `/memory?projectId=${encodeURIComponent(projectId)}`,
+        { method: "DELETE" }
+      );
+      this.#panel?.setMemoryResults("", []);
+      this.#panel?.setStatus("idle", "Project memory deleted");
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async openReceipt(id) {
+    if (!this.#harness?.running || !id) {
+      return;
+    }
+    try {
+      const data = await this.#harness.request(
+        `/receipts/${encodeURIComponent(id)}`
+      );
+      this.#panel?.setReceiptDetail(data.receipt || null);
+      this.#panel?.setView("receipts");
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error));
+    }
+  }
+
+  async resumeCheckpoint(taskId) {
+    if (!this.#harness?.running) {
+      return;
+    }
+    try {
+      const data = await this.#harness.request("/checkpoints");
+      const checkpoint = (data.checkpoints || []).find(
+        entry => entry.taskId === taskId
+      );
+      if (!checkpoint) {
+        this.#panel?.addError("That checkpoint is no longer available.");
+        return;
+      }
+      const remaining = Array.isArray(checkpoint.remainingSteps)
+        ? checkpoint.remainingSteps
+            .map(step => step.op || "step")
+            .filter(Boolean)
+            .join(", ")
+        : "";
+      const draft = [
+        "Resume this interrupted task from its checkpoint. Do not repeat any completed submission or side effect.",
+        checkpoint.targetUrl
+          ? `Return to ${checkpoint.targetUrl} first if needed.`
+          : "",
+        checkpoint.taskPrompt ? `Original task: ${checkpoint.taskPrompt}` : "",
+        remaining
+          ? `Remaining plan after the human handoff: ${remaining}. Use browser_act with an idempotencyKey for completion.`
+          : "",
+        "Verify the final state with assertions and report exactly what was verified.",
+      ]
+        .filter(Boolean)
+        .join("\n");
+      this.open();
+      const input = this.#panel?.root?.querySelector("#devspace-ai-input");
+      if (input) {
+        input.value = draft;
+        input.dispatchEvent(new this.#window.Event("input", { bubbles: true }));
+        input.focus();
+      }
+      this.#panel?.setView("chat");
+      this.#panel?.setStatus("idle", "Review checkpoint");
     } catch (error) {
       this.#panel?.addError(error.message || String(error));
     }

@@ -32,7 +32,7 @@
 - Tab ownership and overlay cleanup now clear before task/tab ownership is
   released.
 - Saved-resource opens honor the target origin's deny policy.
-- Browser mochitest count is 136/136 (140 checks); unit tests are 22/22.
+- Browser mochitest count is 136 passed, 0 failed, 2 todo; unit tests are 24/24.
 
 ## Unreleased — 2026-12-09 — DEVSPACE foundation
 

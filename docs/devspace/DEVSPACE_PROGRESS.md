@@ -216,7 +216,7 @@ Updated: 2026-12-13
 | Check | Result |
 | --- | --- |
 | `npm ci` | Passed |
-| `npm run test:devspace` | 23/23 passed |
+| `npm run test:devspace` | 24/24 passed |
 | `npm run typecheck` | Passed |
 | `npm run tokens -- --check` | Passed |
 | Targeted `mach lint zen/devspace` | 0 code errors; only clang-format setup failure |
@@ -225,7 +225,7 @@ Updated: 2026-12-13
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 136 passed, 0 failed, 3 todo (headless), including the reference layout, omnibox, quick-connect, dashboard resource-open dismissal, unlinked-project workspace repair, AI empty/active state, approval origin/sensitive UI, coordinate takeover controls, site-policy controls, AI docked split geometry, long-chat transcript scrolling, live Zen theme inheritance, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
+| Browser mochitests | Passed: `zen/tests/devspace` 136 passed, 0 failed, 2 todo (headless), including the reference layout, omnibox, quick-connect, dashboard resource-open dismissal, unlinked-project workspace repair, AI empty/active state, approval origin/sensitive UI, coordinate takeover controls, site-policy controls, AI docked split geometry, long-chat transcript scrolling, live Zen theme inheritance, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -295,8 +295,8 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   project created and linked its workspace and rendered its resource card.
   Hover evidence: `devspace-dashboard-hover.png` (dark readable Open ink on a
   light card-hover row with a distinct control border).
-- Final verification: lint 0, unit 23/23, typecheck passed, token check passed,
-  browser mochitest 136 passed with 0 failures (3 todo). Evidence:
+- Final verification: lint 0, unit 24/24, typecheck passed, token check passed,
+  browser mochitest 136 passed with 0 failures (2 todo). Evidence:
   `devspace-dashboard.png`,
   `devspace-dashboard-light.png`, `devspace-dashboard-tablet.png`,
   `devspace-dashboard-tablet-light.png`, `devspace-dashboard-mobile.png`,
@@ -384,6 +384,25 @@ No external action is claimed as completed in this document.
       live 5-task Codex suite verified 5/5 with screenshots 3→0, turns 48→20,
       snapshot bytes -85%; screenshot cache/redaction smoke passed. Details and
       artifacts in `DEVSPACE_AI.md` and `DEVSPACE_AGENT_EVOLUTION_PLAN.md`.
+- [x] Phase 2 secure batch actions + assertions: `browser_act` DSL, per-step
+      policy/approvals, idempotency, structured failures and screenshot artifacts,
+      semantic locator fallback, trace/receipt integration. Long form: 15 turns /
+      38.97s sequential -> 1 turn / 14.998s batch (2.6x).
+- [x] Phase 3 Takeover & Return/checkpoints/receipts: human handoff card, Take
+      over/Hand back/checkTarget, sanitized checkpoint files and review-resume
+      draft, proof receipts with verified/unverified status, project receipt
+      history. Empty-password handoff passed; secret scans clean.
+- [x] Phase 4 local Flows: verified batches compile to versioned specs, editable
+      Flow library, zero-model runner, deterministic self-heal with side-effect
+      approvals, export/import, failed-run guard. Three flows verified in
+      0.647-1.066s with 0 model turns.
+- [x] Phase 5 local memory + parallel workers/microplatform: SQLite project memory
+      with cited search/export/delete/isolation, four-page parallel read workers,
+      read-only MCP tools for memory/Flows/parallel reads. High-latency parallel
+      comparison and fast-local benchmark recorded; 4-page cited comparison passed.
+- [x] Phase 6 UX/hardening/docs: handoff/Flow/memory/receipt surfaces, receipt
+      telemetry, snapshot provenance, alt-text injection coverage, final 25/25
+      security benchmark with 0 failures, final docs and benchmark reports.
 - [x] Settings and task data under `<profile>/devspace/ai/`.
 - [x] Native right-side AI sidebar that shrinks the browser content viewport,
       with a persisted draggable width, tablet reflow, and mobile full-screen

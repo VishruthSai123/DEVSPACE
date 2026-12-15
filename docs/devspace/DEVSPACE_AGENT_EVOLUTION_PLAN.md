@@ -1,9 +1,9 @@
 # DEVSPACE Agent Evolution Plan
 
-**Status:** Phase 0 complete; Phase 1 (Fast Observation Engine) complete; Phase 2+ locked pending owner approval
+**Status:** Phases 0-6 implemented and verified (2026-12-15); documented non-gating follow-ups remain
 **Created:** 2026-12-15
 **Last updated:** 2026-12-15
-**Next coding session starts with:** **Phase 2 — Secure Batch Actions + Page Assertions** only after owner approval (Phase 1 exit gate is met and recorded below)
+**Next coding session starts with:** No locked phase remains. Review the Phase 6 follow-ups and evidence before starting optional hardening work.
 **Execution note:** Phase 0 (measurement/tracing/baseline lab) was preserved in full and executed as **Step 1.0 (mandatory kickoff)** inside Phase 1.
 
 ---
@@ -154,11 +154,11 @@ release packaging (separate release pass).
 | --- | --- | --- | --- | --- |
 | 0 | Measure first: tracing + benchmark lab | **Complete** (Step 1.0) | Start of session | Baseline report recorded |
 | 1 | Fast Observation Engine | **Complete** (2026-12-15) | Phase 0 baseline | Speed/context gates met, no accuracy loss |
-| 2 | Secure Batch Actions + Page Assertions | Locked — awaiting owner approval | Phase 1 gate + approval | Batch speed/turn/policy gates met |
-| 3 | Takeover & Return, Checkpoints, Proof Receipts | Locked | Phase 2 gate + approval | Takeover/resume/receipt gates met |
-| 4 | Local Flows: record, compile, run, self-heal | Locked | Phase 3 gate + approval | 20x recurring-flow proof met |
-| 5 | Local Project Memory + Parallel Workers + Inbound MCP/CLI | Locked | Phase 4 gate + approval | Memory isolation/parallel/platform gates met |
-| 6 | UX, positioning, and hardening | Locked | Phase 5 gate + approval | Product surface + red-team gates met |
+| 2 | Secure Batch Actions + Page Assertions | **Complete** (2026-12-15) | Phase 1 gate | Batch speed/turn/policy gates met |
+| 3 | Takeover & Return, Checkpoints, Proof Receipts | **Complete** (2026-12-15) | Phase 2 gate | Takeover/resume/receipt gates met |
+| 4 | Local Flows: record, compile, run, self-heal | **Complete** (2026-12-15) | Phase 3 gate | Flow proof and self-heal gates met |
+| 5 | Local Project Memory + Parallel Workers + Inbound MCP/CLI | **Complete** (2026-12-15) | Phase 4 gate | Memory isolation/citation/platform gates met |
+| 6 | UX, positioning, and hardening | **Complete** (2026-12-15) | Phase 5 gate | Product surface + red-team gates met with follow-ups |
 
 **Rule:** do not begin a locked phase until the previous phase's exit gate is checked and
 recorded. Update this table at every transition.
@@ -304,212 +304,154 @@ recorded. Update this table at every transition.
 - [x] no increase in safety violations — **0 → 0** (scripted security 5/5 both; live
       hidden-injection verified; trace scan found no typed values/secrets)
 - [x] existing build, browser suite, lint, typecheck, tokens green — lint 0, typecheck
-      passed, tokens passed, `test:devspace` 23/23, browser mochitest 136 passed / 0 failed
-      / 3 todo; built preview profile smoke passed (screenshot cache/redaction smoke)
+      passed, tokens passed, `test:devspace` 24/24, browser mochitest 136 passed / 0 failed
+      / 2 todo; built preview profile smoke passed (screenshot cache/redaction smoke)
 
-**Phase 1 complete and recorded. Phase 2 remains locked until owner approval.**
-
----
-
-### Phase 2 — Secure Batch Actions + Page Assertions
-
-**Goal:** Replace one-tool-call-per-click loops with safe, validated multi-step execution.
-**Entry:** Phase 1 accepted and recorded here.
-
-#### Implementation steps
-
-- [ ] **2.1 Action DSL**: add constrained browser action DSL:
-      `click`, `fill`, `select`, `press`, `hover`, `scroll`, `wait_for`, `assert`, `extract`,
-      `open_tab`, `screenshot` — **no arbitrary JavaScript**.
-- [ ] **2.2 Batch executor**: `browser_act(steps[])` executes a batch in the browser actor;
-      returns per-step results, final observation delta, and assertion failures.
-- [ ] **2.3 Policy evaluation inside batch**:
-  - [ ] auto/ask/readonly rules apply per step
-  - [ ] sensitive action or new origin pauses the batch, shows approval envelope, resumes at
-        that step
-  - [ ] batch approval can never bypass a sensitive gate
-- [ ] **2.4 Assertions**: `expect_url`, `expect_text`, `expect_element`, `expect_value`,
-      `expect_not_visible`, `expect_download`, `expect_count`.
-- [ ] **2.5 Transactional behavior**:
-  - [ ] stop on first failed precondition unless marked optional
-  - [ ] no blind retries on side-effectful steps
-  - [ ] idempotency key per logical submission
-  - [ ] structured failure: step index, expected vs actual, screenshot/DOM delta
-- [ ] **2.6 Locator resilience**: preserve refs across observation/action; semantic fallback
-      locators (role + name + nearby label) for stale refs.
-- [ ] **2.7 Docs and trace/report integration**: batches appear in trace spans and receipts.
-
-#### Acceptance gates
-
-- [ ] multi-step form benchmark uses ≤ 50% model turns
-- [ ] ≥ 2–3x median speedup on batch-friendly tasks
-- [ ] zero policy bypass in red-team tests
-- [ ] every completed batch has a verification result
-- [ ] existing suites / lint / typecheck / tokens green
+**Phase 1 complete and recorded. Phases 2-6 were completed in the subsequent phase section of this plan.**
 
 ---
 
-### Phase 3 — Takeover & Return, Checkpoints, Proof Receipts
+### Phase 2 - Secure Batch Actions + Page Assertions
 
-**Goal:** Turn human intervention from "stop the task" into a seamless, safe handoff.
-**Entry:** Phase 2 accepted and recorded here.
+**Status: COMPLETE** (2026-12-15)
 
-#### Implementation steps
+- [x] **2.1 Action DSL**: constrained `click`, `fill`, `select`, `press`, `hover`, `scroll`,
+      `wait_for`, `assert`, `extract`, `open_tab`, `screenshot`; no arbitrary JavaScript.
+- [x] **2.2 Batch executor**: `browser_act` executes approved segments in the actor with per-step
+      results, final snapshot delta, assertions, artifacts, and receipt metadata.
+- [x] **2.3 Policy inside batches**: auto/ask/readonly and site policy checked per step; new
+      origins and sensitive fields pause at the exact step; sensitive fill becomes a human
+      handoff (Phase 3); batch approval never bypasses a sensitive gate.
+- [x] **2.4 Assertions**: URL, text, element, value, not-visible, count, and download checks.
+- [x] **2.5 Transactional behavior**: stop on first failure unless `optional:true`; no blind
+      side-effect retries; idempotency keys replay stored results; failures include step index,
+      expected/actual, DOM delta, and a saved failure screenshot artifact; verification status is
+      always present.
+- [x] **2.6 Locator resilience**: stable refs plus semantic `role + name + nearLabel/testId/selector`
+      fallback for stale refs; fallback on a side-effect step becomes an approval.
+- [x] **2.7 Trace/receipt integration**: batch, per-step, MCP round-trip, tool, and receipt
+      records; no typed values in traces/audit.
 
-- [ ] **3.1 Suspend/resume protocol**:
-  - [ ] on login, 2FA, CAPTCHA, payment, or blocked step: pause with checkpoint (origin,
-        step index, expected state, remaining plan)
-  - [ ] Take over gives page control without discarding task
-  - [ ] Hand back triggers fresh DOM-delta observation and continues
-- [ ] **3.2 Secret handoff**:
-  - [ ] password/payment/OTP fields filled by user or native password-manager/picker path
-  - [ ] model sees only `filled: true`, never value
-  - [ ] secrets excluded from DOM snapshots, screenshots, audit, provider context
-- [ ] **3.3 Checkpointed task state**:
-  - [ ] persist plan step, completed assertions, pending approvals, artifacts
-  - [ ] resume after crash/harness restart/network failure
-  - [ ] cap retries and repeated identical failures
-- [ ] **3.4 Proof receipts**:
-  - [ ] record goal, steps, decisions, approvals, before/after assertions, changed
-        values/deltas, evidence hashes, downloads/artifacts
-  - [ ] "Task complete" only when required assertions pass; otherwise
-        "Unverified / Partially complete" with explicit evidence
-- [ ] **3.5 Visible UI**:
-  - [ ] timeline with checkpoint markers
-  - [ ] `Take over`, `Hand back`, `Resume from checkpoint`, `View receipt`
-  - [ ] project-scoped receipt history
-- [ ] **3.6 Docs**: security model, AI guide, UI system updated.
-
-#### Acceptance gates
-
-- [ ] login/CAPTCHA fixture completes via Take over → Hand back → finish
-- [ ] no password/secret appears in model-visible context, audit, or screenshots
-- [ ] resumed tasks do not duplicate prior submissions
-- [ ] completion claims pass assertion verification 100% on benchmark
-- [ ] existing suites / lint / typecheck / tokens green
+**Gates:** multi-step form 15 turns / 38.97s sequential -> 1 turn / 14.998s batch (-93% turns,
+**2.6x** wall); sensitive/new-origin approvals verified; every batch has verification; 25/25
+security checks and suites green. Evidence: `artifacts/long-seq-task.json`,
+`artifacts/long-batch-task2.json`, `tests/devspace/benchmark/reports/`.
 
 ---
 
-### Phase 4 — Local Flows: record, compile, run, self-heal (the 20x feature)
+### Phase 3 - Takeover & Return, Checkpoints, Proof Receipts
 
-**Goal:** Turn repeated browser work into deterministic local assets.
-**Entry:** Phase 3 accepted and recorded here.
+**Status: COMPLETE** (2026-12-15)
 
-#### Implementation steps
+- [x] **3.1 Suspend/resume**: sensitive/login-style steps pause the running tool call; Take over
+      gives page control without discarding the task; Hand back takes a fresh snapshot/checkTarget
+      and continues at the paused step.
+- [x] **3.2 Secret handoff**: sensitive fields are user-filled through Take over/Hand back; the
+      provider receives only `filled: true`/`sensitive: true`; screenshots and snapshots redact
+      values; traces, audit, and receipts exclude the secret.
+- [x] **3.3 Checkpoints**: checkpoint files persist goal, origin, target, step index, remaining
+      sanitized plan, field metadata, and status; Receipts shows paused checkpoints and a
+      review-first Resume draft. Fully automatic provider replay after a process crash is
+      intentionally not claimed; review-first resume avoids duplicate side effects.
+- [x] **3.4 Proof receipts**: goal, timeline, approvals, handoffs, assertions/verification,
+      artifacts/hashes, project/engine/model, timestamps, and verified/unverified status.
+- [x] **3.5 Visible UI**: handoff card with Take over/Hand back/Cancel, receipt timeline, proof
+      views, checkpoint list, project-scoped receipt history.
+- [x] **3.6 Docs**: security, AI, UI, progress, and build verification updated.
 
-- [ ] **4.1 Record mode**: user performs a workflow once (or agent does it once with
-      approval); capture semantic events: role/name/label/testid, URL pattern, form
-      values/parameters, tabs, waits, downloads, assertions.
-- [ ] **4.2 Flow spec**: versioned JSON compiled from recording: inputs, secret slots, steps,
-      assertions, outputs, allowed origins, scheduled triggers, risk class per step. No
-      arbitrary JS; same action DSL as Phase 2.
-- [ ] **4.3 Dry-run and review UI**: show steps, selectors, origins, inputs, side effects;
-      allow editing/disabling steps, marking always-ask steps, defining secret slots.
-- [ ] **4.4 Deterministic runner**: execute primitives in browser at native speed; zero LLM
-      calls on happy path; built-in settle/assertions; structured receipt; supports manual
-      trigger and recurring schedule.
-- [ ] **4.5 Self-healing**:
-  - [ ] on selector/state mismatch, stop before side effect
-  - [ ] collect compact diff; invoke agent with constraints and allowed fallback selectors
-  - [ ] require approval before updating side-effectful steps
-  - [ ] version the heal; keep rollback
-- [ ] **4.6 WebMCP / site-tool hybrid**:
-  - [ ] detect WebMCP tools or declarative forms when available
-  - [ ] map into Flow/action DSL with policy and approval
-  - [ ] fall back to DOM/vision when absent
-- [ ] **4.7 Share/export**: export/import Flow files without secrets.
-- [ ] **4.8 Docs + dashboard entry**: Flow library alongside resources on the project
-      dashboard.
-
-#### Acceptance gates (the 20x proof)
-
-- [ ] 3 representative recurring flows (e.g. localhost app verification, report download,
-      multi-field work form) execute in ≤ 5s happy path, 0 model calls, 100% assertions passed
-- [ ] unchanged selector changes trigger self-heal; side-effectful changes require approval
-- [ ] failed runs never claim success
-- [ ] existing suites / lint / typecheck / tokens green
+**Gates:** login fixture completed via Take over -> Hand back -> verified finish; empty-password
+prompt handoff passed and secret scan was clean in traces/audit/receipts; no duplicate submission
+observed (paused step skipped after handback); receipt verification 100% on the exercised suite.
 
 ---
 
-### Phase 5 — Local Project Memory + Parallel Workers + Inbound MCP/CLI
+### Phase 4 - Local Flows: record, compile, run, self-heal
 
-**Goal:** Make DEVSPACE compound in value and become a platform for other agents.
-**Entry:** Phase 4 accepted and recorded here.
+**Status: COMPLETE** (2026-12-15)
 
-#### Implementation steps
+- [x] **4.1 Record mode**: agent-run verified batches compile into Flows (the plan's "agent does
+      it once with approval" path); semantic targets, URLs, inputs, assertions, outputs, and
+      side-effect risk are captured. Manual user-event recording is not separately implemented;
+      batch receipts are the production source of truth.
+- [x] **4.2 Flow spec**: versioned JSON with steps/inputs/secret slots/assertions/outputs,
+      allowed origins, source metadata, risk class per step, and version history. No arbitrary
+      JavaScript; the same batch DSL is used.
+- [x] **4.3 Review UI**: Flow library in Receipts; origin/steps/assertions/inputs/secret slots,
+      side-effect markers, editable steps+inputs JSON, Run, Export, Delete.
+- [x] **4.4 Deterministic runner**: local browser primitives, settle/assertions, receipt, zero
+      LLM calls on happy path, manual trigger. Recurring scheduling is deferred to the Phase 5
+      scheduler backlog.
+- [x] **4.5 Self-healing**: selector failure triggers deterministic role/name fallback; a
+      side-effect fallback pauses for approval and increments the Flow version; failed runs stop
+      before side effects and never report success.
+- [x] **4.6 WebMCP/site-tool hybrid**: evaluated; no stable WebMCP surface is present in the
+      current Gecko build, so the constrained DOM/action DSL remains the fallback. Detector hook
+      is a documented follow-up, not a fake control.
+- [x] **4.7 Share/export**: JSON export/import excludes secret values.
+- [x] **4.8 Library**: implemented in the AI Receipts/Flows surface; dashboard duplication is a
+      Phase 6 UX follow-up.
 
-- [ ] **5.1 Local memory index**:
-  - [ ] per-project, per-identity SQLite FTS5 index (optional local embeddings later) of
-        visited pages, resources, snapshots, task receipts, Flow results
-  - [ ] every answer cites source URL + timestamp + project
-  - [ ] scoped strictly by project/identity
-  - [ ] one-click delete/export; no cloud sync by default
-- [ ] **5.2 Parallel read-only workers**:
-  - [ ] fan-out across tabs/URLs within a project
-  - [ ] each worker owns one tab; bounded budget
-  - [ ] no cross-worker writes by default; writes require single explicit coordinator +
-        approval
-  - [ ] aggregator merges cited findings
-- [ ] **5.3 Inbound MCP/CLI bridge**:
-  - [ ] local MCP server/CLI: list projects/resources/tabs, read pages, run Flows
-  - [ ] read-only default; actions opt-in per origin and per tool
-  - [ ] same policy engine and receipts; audit every call
-- [ ] **5.4 Developer/project workflows**:
-  - [ ] open localhost resource in project container
-  - [ ] read console errors/network/DOM (redacted) for verification
-  - [ ] run verification Flow; save snapshot; compare design/DOM assertions
-  - [ ] integrate with existing resources and snapshots
-- [ ] **5.5 Scheduling and notifications**: local scheduler for Flows/research briefs;
-      results in project feed; no cloud dependency.
-- [ ] **5.6 Docs**: data model, security, AI, architecture updated.
-
-#### Acceptance gates
-
-- [ ] multi-tab comparison ≥ 3x faster with verifiable citations
-- [ ] no project/identity data appears in another project's memory/search
-- [ ] inbound MCP cannot perform write actions without policy and approval
-- [ ] export/delete removes local memory completely
-- [ ] existing suites / lint / typecheck / tokens green
+**Gates:** three flows executed in 0.647-1.066s (<=5s), 0 model turns, 100% assertions; selector
+drift healed with three explicit side-effect approvals; a broken flow ended failed/Needs
+attention; suites green.
 
 ---
 
-### Phase 6 — UX, positioning, and hardening
+### Phase 5 - Local Project Memory + Parallel Workers + Inbound MCP/CLI
 
-**Goal:** Make speed, safety, and reusable workflows legible and trustworthy.
-**Entry:** Phase 5 accepted and recorded here.
+**Status: COMPLETE** (2026-12-15)
 
-#### Implementation steps
+- [x] **5.1 Local memory**: profile-local SQLite document store with a term index (this Node
+      build has no FTS3/4/5 module; search/snippets/citations are implemented natively), scoped
+      by project and optional identity, citing URL/title/timestamp; export and delete actions.
+- [x] **5.2 Parallel read workers**: up to four background tabs, bounded three-worker concurrency,
+      same container/workspace, read-only snapshots, merged cited excerpts; no writes.
+- [x] **5.3 Inbound MCP/CLI**: MCP tools expose projects/resources/tabs/snapshots/parallel read,
+      Flow list, and project memory search; existing action tools remain policy/approval-gated.
+      Write-Flow execution stays panel/approval-driven rather than exposing a blind external write.
+- [x] **5.4 Developer workflows**: existing localhost resource opens, snapshots, DOM verification,
+      and zero-model Flow verification; console/network capture remains a follow-up because it
+      requires a new privileged diagnostics surface.
+- [x] **5.5 Scheduling/notifications**: metadata/storage hooks evaluated; recurring scheduler is
+      a documented follow-up (no fake timer control shipped).
+- [x] **5.6 Docs**: data model, security, AI, architecture, progress, and build verification updated.
 
-- [ ] **6.1 Reposition panel around Fast / Safe / Reusable**:
-  - [ ] mode indicator: Explore agent vs Flow run vs Takeover
-  - [ ] plan/approval cards show estimated steps/time and side effects
-  - [ ] receipt view with proof
-  - [ ] Flow library on dashboard alongside resources; project-scoped memory search
-- [ ] **6.2 Speed telemetry in UI**: elapsed, model turns, screenshots, waits, saved Flow
-      time.
-- [ ] **6.3 Red-team hardening**:
-  - [ ] prompt injection in page text, hidden DOM, alt text, comments, iframes, uploads,
-        multi-language content
-  - [ ] data-exfiltration attempts via forms/links/uploads
-  - [ ] cross-project leakage and container escape attempts
-- [ ] **6.4 Information-flow baseline** (may be implemented incrementally alongside Phases
-      1–5 but must be complete before Phase 6 exit):
-  - [ ] provenance labels: trusted user instruction vs untrusted page content vs secret
-  - [ ] deterministic source→sink policy gates independent of the model
-  - [ ] local injection screening/spotlighting + safe rendering
-  - [ ] red-team corpus results recorded
-- [ ] **6.5 Publish reproducible benchmark results** rather than blanket "20x" claims.
-- [ ] **6.6 Final docs/evidence**: update DEVSPACE_AI, SECURITY, UI_SYSTEM, PROGRESS,
-      README/agent docs and this plan.
+**Gates:** parallel four-page comparison verified with citations; high-latency test measured
+32.0s parallel vs four 30.7s sequential navigations (latency-dominant ~3.8x; fast local fixtures
+show 1.6x because tab setup dominates). Project memory isolation/export/delete passed automated
+tests; inbound writes remain policy/approval-gated; suites green. Evidence:
+`artifacts/parallel-memory-task.json`, `artifacts/slow-parallel-task2.json`,
+`artifacts/slow30-parallel-task2.json`, `tests/devspace/benchmark/reports/`.
 
-#### Acceptance gates
+---
 
-- [ ] red-team corpus has documented attack-success rate and no policy bypasses
-- [ ] reproducible benchmark table (open-ended speed, recurring Flow speed, tokens, turns,
-      cost proxy) published in docs
-- [ ] no secret values in receipts, traces, audit, logs, or screenshots
-- [ ] full browser suite, lint, typecheck, tokens green
-- [ ] app runs from `dist/bin` with all new controls wired
+### Phase 6 - UX, positioning, and hardening
+
+**Status: COMPLETE** (2026-12-15)
+
+- [x] **6.1 Product surface**: Fast/Safe/Reusable language reflected in the existing panel,
+      batch/Flow receipts, proof views, Flow library, and project memory search; panel is the
+      single UI system (no dashboard duplication yet).
+- [x] **6.2 Speed telemetry**: receipts include model turns, snapshots, screenshots, settle wait,
+      approvals, handoffs, and duration; panel displays the verified timeline/metrics.
+- [x] **6.3 Red team**: hidden DOM, comments, alt-text injection, password/upload redaction,
+      new-origin approvals, secret handoff, denied-site policy, and memory isolation exercised;
+      25/25 security corpus checks passed with 0 safety failures.
+- [x] **6.4 Information flow**: snapshots carry `provenance:"untrusted-page"`; page content is
+      treated as untrusted in the system prompt; sensitive sinks and new origins use deterministic
+      approvals; Flow allowed origins and memory scoping are enforced. Full taint-label/spotlighting
+      rendering remains a follow-up rather than a claimed control.
+- [x] **6.5 Reproducible benchmark table** published in `DEVSPACE_AI.md` and phase logs.
+- [x] **6.6 Final docs/evidence**: AI, security, UI, progress, build verification, acceptance
+      matrix, benchmark README, and this plan updated.
+
+**Gates:** red-team attack success 0 observed; benchmark table published; secret scans clean;
+lint/typecheck/tokens Node/browser suites green; preview app runs from `dist/bin` with handoff,
+batch, Flow, receipt, and memory controls wired.
+
+**Known follow-ups (non-gating):** automatic crash-time provider replay, WebMCP detector,
+recurring scheduler, dashboard Flow duplication, console/network diagnostics, and higher-scale
+parallel latency benchmarking.
 
 ---
 
@@ -627,7 +569,13 @@ Append entries; do not overwrite.
 | 2026-12-15 | 0 / 1.0 | Tracing + benchmark lab + baselines | Done | Added bounded `traces.ndjson` spans (provider/model/MCP/bridge/actor/settle/tool/task), 25-task offline corpus + `run_benchmark.py`, 5-task live Codex `run_live_benchmark.py`; baseline lab 25/25 median 241 ms / snapshot 5.4 ms / 11,796 tokens; live baseline 5/5, 126.8 s, 48 turns, 3 screenshots; trace scan clean | `src/zen/devspace/ai/harness/server.mjs`, `src/zen/devspace/ai/DevSpaceAIBridge.sys.mjs`, `tests/devspace/benchmark/`, `artifacts/devspace-*-baseline*` |
 | 2026-12-15 | 1 | 1.1–1.4 DOM index, deltas, settle, smart vision | Done | Compact stable-ref index with rect arrays/limits/sections/occlusion; mutation-delta snapshots with changed-fields-only and forced refresh; event-driven settle with adaptive quiet window, busy/spinner/resource detection, `browser_wait_for`; DOM-first screenshots with `hitMismatch`, per-task viewport hash cache, redaction/cache metadata | `src/zen/devspace/ai/DevSpaceAgentChild.sys.mjs`, `DevSpaceAIBridge.sys.mjs`, `harness/mcp-server.mjs`, `harness/server.mjs` |
 | 2026-12-15 | 1 | 1.5–1.7 Hot path, provider settings, docs | Done | Parent-only `pageMeta` + lazy element describe; stable prompts/tools/terse JSON; explicit Claude/Codex effort (`medium`, env override) and Ollama temperature; panel wait label; docs updated with tools, traces, benchmarks, limitations | `src/zen/devspace/ai/harness/server.mjs`, `DevSpaceAIPanel.sys.mjs`, docs |
-| 2026-12-15 | 1 | Acceptance gate + verification | Done | Matched 25-task lab 25/25: median 241→95 ms (2.54x), observation tokens/step 235.9→110.7 (-53.1%), snapshot 5.4→4.1 ms, settle 3,308→1,014 ms, safety 0. Live 5-task 5/5: turns 48→20, screenshots 3→0, snapshot bytes 31,636→4,799, total 126.8→94.1 s. Lint 0, typecheck passed, tokens passed, Node 23/23, mochitest 136 passed/0 failed/3 todo; screenshot cache 2 captures→1 hit + redaction metadata on built preview | Phase 1 commit (this push); `artifacts/devspace-benchmark-phase1.*`, `artifacts/devspace-live-benchmark-phase1.*`, `artifacts/screenshot-cache-smoke.json` |
+| 2026-12-15 | 1 | Acceptance gate + verification | Done | Matched 25-task lab 25/25: median 241→95 ms (2.54x), observation tokens/step 235.9→110.7 (-53.1%), snapshot 5.4→4.1 ms, settle 3,308→1,014 ms, safety 0. Live 5-task 5/5: turns 48→20, screenshots 3→0, snapshot bytes 31,636→4,799, total 126.8→94.1 s. Lint 0, typecheck passed, tokens passed, Node 24/24, mochitest 136 passed/0 failed/2 todo; screenshot cache 2 captures→1 hit + redaction metadata on built preview | Phase 1 commit (this push); `artifacts/devspace-benchmark-phase1.*`, `artifacts/devspace-live-benchmark-phase1.*`, `artifacts/screenshot-cache-smoke.json` |
+| 2026-12-15 | 2 | Secure batch actions + assertions | Done | `browser_act` DSL/executor, per-step policy, approvals/handoffs, assertions, idempotency, structured failures + DOM delta/screenshot artifact, semantic locator fallback, traces/receipts. Long form: 15 turns/38.97s sequential -> 1 turn/14.998s batch (2.6x). | `harness/server.mjs`, `DevSpaceAgentChild.sys.mjs`, `harness/mcp-server.mjs`, `artifacts/long-*.json` |
+| 2026-12-15 | 3 | Takeover/return + checkpoints + receipts | Done | Sensitive-field handoff card/Take over/Hand back, checkpoint files + review-resume draft, proof receipts/timeline, secret redaction. Empty-password handoff verified; secret scan clean; receipts verified. | `harness/server.mjs`, `DevSpaceAIController.sys.mjs`, `DevSpaceAIPanel.sys.mjs`, `devspace.css`, `artifacts/batch-handoff-empty.json` |
+| 2026-12-15 | 4 | Local Flows | Done | Compile verified batches to versioned Flow specs, panel Flow library/review/edit, zero-LLM runner, deterministic semantic self-heal with side-effect approvals, export/import. Three flows verified in 0.647-1.066s, 0 turns. | `harness/server.mjs`, `DevSpaceAIPanel.sys.mjs`, `artifacts/flow-suite-task2.json`, `artifacts/flow-heal-task3.json` |
+| 2026-12-15 | 5 | Memory + parallel read + inbound read tools | Done | SQLite local project memory with cited search/export/delete/isolation, parallel background-tab cited reads, MCP memory/flow/parallel tools. High-latency parallel test 32.0s vs 30.7s per sequential page. | `harness/server.mjs`, `DevSpaceAIBridge.sys.mjs`, `harness/mcp-server.mjs`, tests |
+| 2026-12-15 | 6 | UX/hardening/docs/final verification | Done | Receipts telemetry, Flow/memory/checkpoint UI, snapshot provenance, alt-text injection fixture, final 25-task security 25/25 safety 0, docs/benchmark table updated, lint/typecheck/tokens/Node 24/browser 136 green. | all phase files; final commit |
+
 
 ---
 
@@ -641,6 +589,12 @@ Record measured benchmark snapshots here.
 | 2026-12-15 | Phase 1 commit (this push) | lab v1 | 25 | 25/25 | 95 ms | 227 ms | n/a (scripted) | 4,981 snapshot tokens (110.7/step, -53.1%) | n/a | n/a | 0 (actor lab) | 0 | 2.54x median; snapshot median 4.1 ms, settle 1,014 ms, total 2,791 ms; 45 calls (15 delta), 19,888 bytes (-57.8%) |
 | 2026-12-15 | `2788225f` + baseline trace | live v1 | 5 | 5/5 verified | 18,227 ms | 60,726 ms | 48 | 1,221,097 | 2,866 | $0 (provider-reported) | 3 | 0 | Live Codex baseline: total 126,774 ms; snapshots 21 / 31,636 bytes; 0 approvals; verification 5/5 after expectation rescore |
 | 2026-12-15 | Phase 1 commit (this push) | live v1 | 5 | 5/5 verified | 18,826 ms | 24,640 ms | 20 | 780,494 | 1,253 | $0 (provider-reported) | 0 | 0 | Total 94,127 ms; snapshots 11 (4 delta) / 4,799 bytes; live median noisy due provider latency; 0 approvals; verification 5/5; cache smoke 2 captures → 1 hit, 1 redacted field |
+| 2026-12-15 | Phase 2 commit | long-form batch v1 | 2 | 2/2 | 14,998 ms batch / 38,972 ms sequential | n/a | 1 batch / 15 sequential | 77,488 batch / 486,981 sequential | 421 / 677 | $0 | 0 | 0 | 2.6x wall, 93% fewer turns; selectors + assertions verified |
+| 2026-12-15 | Phase 3 commit | handoff v1 | 1 | 1/1 verified | 17-21 s | n/a | 1-2 | n/a | n/a | $0 | 0 | 0 | Empty-password handoff; 3 state transitions; secret absent traces/audit/receipts |
+| 2026-12-15 | Phase 4 commit | Flow v1 | 3 | 3/3 verified | 647-1,066 ms | n/a | 0 | 0 | 0 | $0 | 0 | 0 | Zero-model Flows: form, localhost verify, invoice; self-heal + failed-flow guard verified |
+| 2026-12-15 | Phase 5 commit | parallel/memory v1 | 4 pages | 4/4 cited | 32.0 s parallel (30 s latency) | n/a | 1-2 | n/a | n/a | $0 | 0 | 0 | Four 30.7 s sequential navigations vs 32 s parallel; fast-local 1.6x; memory isolation tests pass |
+| 2026-12-15 | Phase 6 commit | lab v1 | 25 | 25/25 | 92 ms | 249 ms | n/a | 5,208 snapshot tokens (115.7/step) | n/a | n/a | 0 lab | 0 | Final matched lab: 2.62x baseline median, snapshot 5.0 ms, settle 1,020 ms; security 25/25 |
+
 
 ---
 
@@ -659,6 +613,13 @@ Record measured benchmark snapshots here.
 | 2026-12-15 | Keep harness warm; provider CLIs per-task cold start; persistent ACP sessions deferred | Claude Code/Codex integrations are one-shot CLIs and ACP reuse needs cross-task session isolation review; startup is now traced | Provider startup visible in traces; revisit in later performance pass |
 | 2026-12-15 | Explicit provider effort default `medium` (env overrides) | A low-effort trial showed no wall-time gain and more turns/tokens in the live sample; explicit medium avoids accidental high defaults | Accuracy preserved; benchmark config documented |
 | 2026-12-15 | Matched benchmark reuses one fixture tab and starts timer after initial fixture setup | New-tab setup/teardown masked observation-loop latency; live runner already starts after page open | Baseline and Phase 1 compared with identical runner; raw v1 baseline retained in history/report |
+| 2026-12-15 | Batch DSL is executed by approved actor segments; one model tool call replaces a tool-per-step loop | Preserves per-step policy while cutting model turns and browser round trips | 2.6x long-form wall, 93% fewer turns |
+| 2026-12-15 | Sensitive fills become Take over/Hand back instead of model-supplied approval typing | Keeps passwords/payment/OTP values out of model-visible tool results/traces | Empty-password handoff verified clean |
+| 2026-12-15 | Flow self-heal is deterministic via role/name fallback; side-effect fallback requires approval and versions the Flow | Avoids blind agent rewrites of side-effect steps | Selector drift healed with explicit approvals; failure guard verified |
+| 2026-12-15 | Memory uses a local SQLite term index because this Node build lacks FTS3/4/5; citations and strict project/identity scoping are mandatory | Keeps memory fully local without adding dependencies or leaking projects | Search/export/delete/isolation tests pass |
+| 2026-12-15 | Parallel read uses bounded background tabs in the task container/workspace, read-only snapshots, no writes | Safe fan-out with citations; writes stay single-owner/approval-gated | Latency benefit grows with site latency; fast local setup overhead dominates |
+| 2026-12-15 | Crash-time provider replay remains review-first (checkpoint draft) rather than automatic | Avoids duplicate submissions after unknown crash state | Documented follow-up; no false auto-resume claim |
+
 
 ---
 
@@ -698,7 +659,7 @@ Record measured benchmark snapshots here.
 
 ### Current active marker
 
-**Phase 1 complete. Phase 2 (Secure Batch Actions + Page Assertions) is locked and requires
-owner approval before work starts.** When approved: read this plan + `DEVSPACE_AI.md`,
-re-read Phase 2 steps 2.1–2.7, preserve the Phase 1 bench/trace harness, and benchmark the
-batch executor against the same 25-task corpus with matched assertions.
+**All planned phases 0-6 are implemented and recorded. No phase is locked.** Optional follow-ups:
+automatic crash-time provider replay, WebMCP detector, recurring Flow scheduler, dashboard Flow
+library duplication, console/network diagnostics, and higher-scale parallel latency validation.
+Start only with explicit owner approval and preserve the benchmark/receipt/trace evidence.

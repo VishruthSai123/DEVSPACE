@@ -21,6 +21,23 @@ function hashToken(value) {
   return hash.toString(16);
 }
 
+function citationUrl(value) {
+  try {
+    const url = new URL(String(value));
+    url.username = "";
+    url.password = "";
+    url.hash = "";
+    for (const key of [...url.searchParams.keys()]) {
+      if (/pass|token|secret|key|auth|session|code|otp|card|cvc/i.test(key)) {
+        url.searchParams.delete(key);
+      }
+    }
+    return url.href.slice(0, 2000);
+  } catch {
+    return "";
+  }
+}
+
 function systemPrincipal() {
   return Services.scriptSecurityManager.getSystemPrincipal();
 }
@@ -184,7 +201,7 @@ export class DevSpaceAIBridge {
     }
   }
 
-  async #waitForNavigation(tab, expected = "") {
+  async #waitForNavigation(tab, expected = "", timeout = 20000) {
     const browser = tab.linkedBrowser;
     let before = "";
     try {
@@ -211,7 +228,7 @@ export class DevSpaceAIBridge {
       }
       await new Promise(resolve => this.#window.setTimeout(resolve, 20));
     }
-    await this.#waitForLoad(browser, 20000);
+    await this.#waitForLoad(browser, timeout);
   }
 
   async #settle(tab, { timeout = 1200, quiet = 60 } = {}) {
@@ -328,6 +345,142 @@ export class DevSpaceAIBridge {
       matched: !!result?.matched,
       ...result,
     });
+  }
+
+  async describeTarget(target) {
+    const tab = this.#targetTab();
+    return this.#query(tab, "DevSpace:DescribeTarget", { target });
+  }
+
+  async checkTarget(target) {
+    const tab = this.#targetTab();
+    return this.#query(tab, "DevSpace:CheckTarget", { target });
+  }
+
+  async parallelRead({ urls = [], maxChars = 1200 } = {}) {
+    const list = (Array.isArray(urls) ? urls : [])
+      .slice(0, 4)
+      .map(value => normalizeUrl(value));
+    if (!list.length) {
+      throw new Error("Parallel read needs one or more HTTP(S) URLs.");
+    }
+    const sourceTab = this.#taskTabId
+      ? this.#findTab(this.#taskTabId)
+      : this.#window.gBrowser.selectedTab;
+    const userContextId = Number(sourceTab?.getAttribute("usercontextid")) || 0;
+    const limit = Math.max(200, Math.min(Number(maxChars) || 1200, 4000));
+    const results = new Array(list.length);
+    let cursor = 0;
+    const readOne = async url => {
+      let tab = null;
+      const started = Date.now();
+      try {
+        tab = this.#window.gBrowser.addTab(url, {
+          triggeringPrincipal: systemPrincipal(),
+          inBackground: true,
+          relatedToCurrent: true,
+          userContextId,
+          skipAnimation: true,
+        });
+        await this.#waitForNavigation(tab, url, 45000);
+        const snapshot = await this.#query(
+          tab,
+          "DevSpace:Snapshot",
+          { maxText: Math.min(limit * 2, 6000) },
+          2
+        );
+        const text = (snapshot.sections || [])
+          .map(
+            section =>
+              `${section.heading ? `${section.heading}: ` : ""}${section.text || ""}`
+          )
+          .join("\n")
+          .trim();
+        return {
+          ok: true,
+          url: snapshot.url || url,
+          title: snapshot.title || "",
+          excerpt: text.slice(0, limit),
+          textLength: text.length,
+          durationMs: Date.now() - started,
+          citation: {
+            url: citationUrl(snapshot.url || url),
+            title: snapshot.title || "",
+            retrievedAt: new Date().toISOString(),
+          },
+        };
+      } catch (error) {
+        return {
+          ok: false,
+          url,
+          error: String(error?.message || error).slice(0, 240),
+          durationMs: Date.now() - started,
+        };
+      } finally {
+        if (tab?.isConnected) {
+          this.#window.gBrowser.removeTab(tab, { animate: false });
+        }
+      }
+    };
+    const worker = async () => {
+      while (cursor < list.length) {
+        const index = cursor++;
+        results[index] = await readOne(list[index]);
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(3, list.length) }, () => worker())
+    );
+    const activeTab = this.#window.gBrowser.selectedTab;
+    if (activeTab?.isConnected) {
+      this.#window.gBrowser.selectedTab = activeTab;
+    }
+    return {
+      workers: results,
+      scope: {
+        containerId: userContextId,
+        workspaceId: sourceTab?.getAttribute("zen-workspace-id") || "",
+      },
+    };
+  }
+
+  async batch(params = {}) {
+    const tab = this.#targetTab();
+    const beforeUrl = tab.linkedBrowser?.currentURI?.spec || "";
+    let result;
+    try {
+      result = await this.#query(
+        tab,
+        "DevSpace:Batch",
+        {
+          steps: Array.isArray(params.steps) ? params.steps : [],
+          approvedSensitiveIndex: params.approvedSensitiveIndex,
+        },
+        1
+      );
+    } catch (error) {
+      if (/destroyed|not available|no longer|not yet/i.test(String(error))) {
+        await this.#waitForLoad(tab.linkedBrowser, 10000);
+        return {
+          ok: false,
+          steps: [],
+          nextIndex: 0,
+          navigationInterrupted: true,
+          error:
+            "The page navigated during the batch. Remaining steps were not executed; observe the new page before continuing.",
+          ...this.#pageResult(tab),
+        };
+      }
+      throw error;
+    }
+    if (result?.pause === "navigation") {
+      await this.#awaitPossibleNavigation(tab, beforeUrl);
+      await this.#settle(tab, { timeout: 1200, quiet: 60 });
+      this.#adoptTab(tab);
+    } else if (!result?.navigationInterrupted) {
+      await this.#settle(tab, { timeout: 800, quiet: 40 });
+    }
+    return this.#pageResult(tab, result);
   }
 
   async resetTask() {
@@ -1089,6 +1242,18 @@ export class DevSpaceAIBridge {
         break;
       case "waitFor":
         result = await this.waitFor(params);
+        break;
+      case "describeTarget":
+        result = await this.describeTarget(params.target);
+        break;
+      case "checkTarget":
+        result = await this.checkTarget(params.target);
+        break;
+      case "parallelRead":
+        result = await this.parallelRead(params);
+        break;
+      case "batch":
+        result = await this.batch(params);
         break;
       case "resetTask":
         result = await this.resetTask();

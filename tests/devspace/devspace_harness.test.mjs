@@ -84,7 +84,7 @@ test.before(async () => {
 
 test.after(() => {
   child?.kill();
-  rmSync(DATA_DIR, { recursive: true, force: true });
+  rmSync(DATA_DIR, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
 });
 
 test("health reports the provider registry", async () => {
@@ -317,6 +317,10 @@ test("mcp server exposes compact snapshot, wait, and smart vision schemas", asyn
     const tools = response.result.tools;
     const byName = new Map(tools.map(tool => [tool.name, tool]));
     assert.ok(byName.has("browser_wait_for"));
+    assert.ok(byName.has("browser_act"));
+    assert.ok(byName.has("browser_parallel_read"));
+    assert.ok(byName.has("devspace_memory_search"));
+    assert.ok(byName.has("devspace_flows_list"));
     const snapshot = byName.get("browser_snapshot");
     assert.ok(snapshot.inputSchema.properties.full);
     assert.ok(snapshot.inputSchema.properties.maxText);
@@ -328,4 +332,60 @@ test("mcp server exposes compact snapshot, wait, and smart vision schemas", asyn
   } finally {
     mcp.kill();
   }
+});
+
+test("project memory is cited, isolated, exportable, and deletable", async () => {
+  const index = async (projectId, content) => {
+    const response = await request("/memory/index", {
+      method: "POST",
+      body: JSON.stringify({
+        projectId,
+        kind: "page",
+        url: `https://${projectId}.example/page`,
+        title: `${projectId} pricing`,
+        content,
+      }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).ok, true);
+  };
+  await index("project-a", "Alpha product pricing is twenty dollars.");
+  await index("project-b", "Beta product pricing is twenty five dollars.");
+
+  const searchA = await (
+    await request("/memory/search?projectId=project-a&q=pricing")
+  ).json();
+  assert.equal(searchA.results.length, 1);
+  assert.match(searchA.results[0].url, /project-a\.example/);
+  assert.match(searchA.results[0].citation, /project-a\.example/);
+  assert.ok(searchA.results[0].timestamp);
+
+  const searchB = await (
+    await request("/memory/search?projectId=project-b&q=pricing")
+  ).json();
+  assert.equal(searchB.results.length, 1);
+  assert.match(searchB.results[0].url, /project-b\.example/);
+
+  const leak = await (
+    await request("/memory/search?projectId=project-a&q=beta")
+  ).json();
+  assert.equal(leak.results.length, 0);
+
+  const exported = await (
+    await request("/memory/export?projectId=project-a")
+  ).json();
+  assert.equal(exported.documents.length, 1);
+
+  const removed = await (
+    await request("/memory?projectId=project-a", { method: "DELETE" })
+  ).json();
+  assert.equal(removed.removed, 1);
+  const after = await (
+    await request("/memory/search?projectId=project-a&q=pricing")
+  ).json();
+  assert.equal(after.results.length, 0);
+  const stillThere = await (
+    await request("/memory/search?projectId=project-b&q=pricing")
+  ).json();
+  assert.equal(stillThere.results.length, 1);
 });

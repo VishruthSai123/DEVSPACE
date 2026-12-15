@@ -83,6 +83,12 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
         return this.#waitSettled(message.data);
       case "DevSpace:WaitFor":
         return this.#waitFor(message.data);
+      case "DevSpace:Batch":
+        return this.#batch(message.data);
+      case "DevSpace:DescribeTarget":
+        return this.#describeBatchTarget(message.data?.target);
+      case "DevSpace:CheckTarget":
+        return this.#checkBatchTarget(message.data?.target);
       case "DevSpace:VisualState":
         return this.#visualState();
       case "DevSpace:Reset":
@@ -1668,6 +1674,7 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
       },
       scroll,
       viewport,
+      provenance: "untrusted-page",
     };
     if (selection) {
       result.selection = selection;
@@ -2162,6 +2169,736 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
     element.dispatchEvent(new win.Event("input", { bubbles: true }));
     element.dispatchEvent(new win.Event("change", { bubbles: true }));
     return { ok: true, name: file.name, size: file.size };
+  }
+
+  #refForElement(element) {
+    let ref = this.#refByElement.get(element);
+    if (!ref) {
+      ref = `e${this.#nextRef++}`;
+      this.#refByElement.set(element, ref);
+    }
+    this.#refs.set(ref, element);
+    return ref;
+  }
+
+  #visibleInteractiveItems() {
+    const items = [];
+    this.#collectElements(
+      this.#window().document,
+      { frame: "", shadow: false },
+      (element, context) => {
+        if (
+          element.getAttribute("aria-hidden") === "true" ||
+          !this.#isVisible(element)
+        ) {
+          return;
+        }
+        items.push({ element, context });
+      }
+    );
+    return items;
+  }
+
+  #nearLabelMatches(element, nearLabel) {
+    const needle = collapse(nearLabel).toLowerCase();
+    if (!needle) {
+      return true;
+    }
+    let node = element;
+    for (let depth = 0; node && depth < 6; depth++) {
+      const text = collapse(
+        node.innerText || node.textContent || ""
+      ).toLowerCase();
+      if (text.includes(needle)) {
+        return true;
+      }
+      node = node.parentElement;
+    }
+    return false;
+  }
+
+  #semanticMatches(element, target = {}) {
+    const role = String(target.role || "").toLowerCase();
+    if (role && this.#roleFor(element).toLowerCase() !== role) {
+      return false;
+    }
+    const name = String(
+      target.name ?? target.label ?? target.text ?? ""
+    ).trim();
+    if (name) {
+      const actual = this.#accessibleName(element).toLowerCase();
+      if (actual !== name.toLowerCase()) {
+        return false;
+      }
+    }
+    if (target.testId) {
+      const actual =
+        element.getAttribute("data-testid") ||
+        element.getAttribute("data-test") ||
+        "";
+      if (actual !== String(target.testId)) {
+        return false;
+      }
+    }
+    return this.#nearLabelMatches(
+      element,
+      target.nearLabel || target.near || ""
+    );
+  }
+
+  #findBatchTargets(target = {}) {
+    const doc = this.#window().document;
+    const results = [];
+    const seen = new Set();
+    const add = (element, matchedBy) => {
+      if (!element || seen.has(element) || !this.#isVisible(element)) {
+        return;
+      }
+      seen.add(element);
+      results.push({ element, matchedBy });
+    };
+    if (target.selector) {
+      try {
+        for (const element of doc.querySelectorAll(String(target.selector))) {
+          add(element, "selector");
+        }
+      } catch {
+        // Invalid selectors are reported when no other target matches.
+      }
+    }
+    if (results.length) {
+      return results;
+    }
+    if (target.testId) {
+      try {
+        const escaped = String(target.testId).replace(/"/g, '\\"');
+        for (const element of doc.querySelectorAll(
+          `[data-testid="${escaped}"], [data-test="${escaped}"]`
+        )) {
+          add(element, "testId");
+        }
+      } catch {
+        // Fall through to semantic matching.
+      }
+    }
+    if (results.length) {
+      return results;
+    }
+    const hasSemantic =
+      target.role ||
+      target.name ||
+      target.label ||
+      target.text ||
+      target.testId ||
+      target.nearLabel ||
+      target.near;
+    if (!hasSemantic) {
+      return results;
+    }
+    for (const item of this.#visibleInteractiveItems()) {
+      if (this.#semanticMatches(item.element, target)) {
+        results.push({ element: item.element, matchedBy: "semantic" });
+      }
+    }
+    return results;
+  }
+
+  #resolveBatchTarget(target) {
+    let normalized = {};
+    if (typeof target === "string") {
+      normalized = { ref: target };
+    } else if (target && typeof target === "object") {
+      normalized = target;
+    }
+    if (normalized.ref) {
+      const element = this.#refs.get(String(normalized.ref));
+      if (element?.isConnected && this.#isVisible(element)) {
+        return {
+          element,
+          ref: String(normalized.ref),
+          matchedBy: "ref",
+          usedFallback: false,
+        };
+      }
+    }
+    if (
+      normalized.selector ||
+      normalized.testId ||
+      normalized.role ||
+      normalized.name ||
+      normalized.label ||
+      normalized.text ||
+      normalized.nearLabel ||
+      normalized.near
+    ) {
+      const matches = this.#findBatchTargets(normalized);
+      if (matches.length) {
+        const match = matches[0];
+        return {
+          element: match.element,
+          ref: this.#refForElement(match.element),
+          matchedBy: match.matchedBy,
+          usedFallback:
+            match.matchedBy === "semantic" &&
+            !!(normalized.ref || normalized.selector || normalized.testId),
+        };
+      }
+    }
+    const error = new Error(
+      normalized.ref
+        ? `Element ${normalized.ref} is stale and no semantic fallback matched.`
+        : "No visible element matched that target."
+    );
+    error.code = "target_not_found";
+    error.expected = normalized;
+    throw error;
+  }
+
+  #describeResolvedTarget(resolved) {
+    const { element } = resolved;
+    const rect = this.#elementRect(element);
+    return {
+      found: true,
+      ref: resolved.ref,
+      matchedBy: resolved.matchedBy,
+      usedFallback: resolved.usedFallback,
+      tag: element.tagName.toLowerCase(),
+      type: (element.getAttribute("type") || "").toLowerCase(),
+      role: this.#roleFor(element),
+      label: this.#accessibleName(element),
+      selector: this.#selectorFor(element),
+      href: element.tagName === "A" ? String(element.href || "") : "",
+      sensitive: this.#isSensitive(element),
+      rect: [
+        Math.round(rect.x),
+        Math.round(rect.y),
+        Math.round(rect.width),
+        Math.round(rect.height),
+      ],
+    };
+  }
+
+  #resolvedTargetSummary(resolved) {
+    if (!resolved?.element) {
+      return resolved?.ref ? { ref: resolved.ref } : undefined;
+    }
+    return {
+      ref: resolved.ref,
+      matchedBy: resolved.matchedBy,
+      usedFallback: resolved.usedFallback,
+      tag: resolved.element.tagName.toLowerCase(),
+      role: this.#roleFor(resolved.element),
+      label: this.#accessibleName(resolved.element),
+      selector: this.#selectorFor(resolved.element),
+    };
+  }
+
+  #describeBatchTarget(target) {
+    try {
+      const resolved = this.#resolveBatchTarget(target);
+      return this.#describeResolvedTarget(resolved);
+    } catch (error) {
+      return {
+        found: false,
+        code: error.code || "target_not_found",
+        message: String(error.message || error).slice(0, 200),
+      };
+    }
+  }
+
+  #checkBatchTarget(target) {
+    try {
+      const resolved = this.#resolveBatchTarget(target);
+      const element = resolved.element;
+      return {
+        found: true,
+        ref: resolved.ref,
+        label: this.#accessibleName(element),
+        tag: element.tagName.toLowerCase(),
+        type: (element.getAttribute("type") || "").toLowerCase(),
+        sensitive: this.#isSensitive(element),
+        filled: !!String(element.value ?? "").trim(),
+        disabled: !!element.disabled,
+      };
+    } catch {
+      return { found: false, filled: false };
+    }
+  }
+
+  #batchTarget(step = {}) {
+    if (step.target) {
+      return step.target;
+    }
+    const targetingOp = [
+      "click",
+      "fill",
+      "select",
+      "press",
+      "hover",
+      "scroll",
+    ].includes(String(step.op || "").toLowerCase());
+    const target = {
+      ref: step.ref,
+      selector: step.selector,
+      testId: step.testId,
+      role: step.role,
+      name: step.name,
+      label: step.label,
+      text: targetingOp ? step.text : undefined,
+      nearLabel: step.nearLabel,
+      near: step.near,
+    };
+    return Object.values(target).some(value => value) ? target : null;
+  }
+
+  #batchCoordinates(step = {}) {
+    const target =
+      step.target && typeof step.target === "object" ? step.target : {};
+    const x = Number(step.x ?? target.x);
+    const y = Number(step.y ?? target.y);
+    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+  }
+
+  #batchAssertionError(code, message, expected, actual) {
+    const error = new Error(message);
+    error.code = code;
+    if (expected !== undefined) {
+      error.expected = expected;
+    }
+    if (actual !== undefined) {
+      error.actual = actual;
+    }
+    return error;
+  }
+
+  #countBatchTargets(target = {}) {
+    if (target.selector) {
+      try {
+        return Array.from(
+          this.#window().document.querySelectorAll(String(target.selector))
+        ).filter(element => this.#isVisible(element)).length;
+      } catch {
+        throw this.#batchAssertionError(
+          "invalid_selector",
+          "That selector is not valid.",
+          target.selector,
+          "invalid"
+        );
+      }
+    }
+    return this.#visibleInteractiveItems().filter(item =>
+      this.#semanticMatches(item.element, target)
+    ).length;
+  }
+
+  #extractBatchValue(element, field, attribute) {
+    const sensitive = this.#isSensitive(element);
+    if (field === "value") {
+      return sensitive ? "[redacted]" : String(element.value ?? "");
+    }
+    if (field === "href") {
+      return String(element.href || element.getAttribute("href") || "");
+    }
+    if (field === "attribute") {
+      return String(element.getAttribute(String(attribute || "")) ?? "");
+    }
+    return String(element.innerText || element.textContent || "");
+  }
+
+  // eslint-disable-next-line complexity
+  async #batchAssert(step = {}) {
+    const rawKind = String(
+      step.kind || step.check || step.type || ""
+    ).toLowerCase();
+    const kind = rawKind.replace(/^expect[_-]?/, "");
+    const target = this.#batchTarget(step);
+    if (kind === "url") {
+      const expected = String(step.equals ?? step.url ?? step.value ?? "");
+      const actual = String(this.#window().document.location?.href || "");
+      const mode = step.match || "contains";
+      let matched;
+      if (mode === "equals") {
+        matched = actual === expected;
+      } else if (mode === "prefix") {
+        matched = actual.startsWith(expected);
+      } else {
+        matched = actual.includes(expected);
+      }
+      if (step.state === "absent") {
+        matched = !matched;
+      }
+      if (!matched) {
+        throw this.#batchAssertionError(
+          "assertion_failed",
+          `URL assertion failed: expected ${expected}.`,
+          expected,
+          actual.slice(0, 500)
+        );
+      }
+      return { assertion: { kind, mode } };
+    }
+    if (kind === "text") {
+      const expected = String(step.text ?? step.value ?? "");
+      if (!expected) {
+        throw this.#batchAssertionError(
+          "invalid_assertion",
+          "Text assertion needs text.",
+          "non-empty text",
+          "empty"
+        );
+      }
+      const actual = String(this.#window().document.body?.innerText || "");
+      const present = actual.includes(expected);
+      const matched = step.state === "absent" ? !present : present;
+      if (!matched) {
+        throw this.#batchAssertionError(
+          "assertion_failed",
+          `Text assertion failed: "${expected}" was ${
+            present ? "present" : "missing"
+          }.`,
+          expected,
+          present ? "present" : "missing"
+        );
+      }
+      return { assertion: { kind, state: step.state || "present" } };
+    }
+    if (kind === "element" || kind === "not_visible") {
+      const resolved = target ? this.#describeBatchTarget(target) : null;
+      const visible = !!resolved?.found;
+      const state =
+        kind === "not_visible" ? "hidden" : String(step.state || "visible");
+      const matched =
+        state === "absent" || state === "hidden" ? !visible : visible;
+      if (!matched) {
+        throw this.#batchAssertionError(
+          "assertion_failed",
+          `Element assertion failed: expected ${state}.`,
+          state,
+          visible ? "visible" : "not_found"
+        );
+      }
+      return {
+        assertion: { kind, state, sensitive: !!resolved?.sensitive },
+      };
+    }
+    if (kind === "value") {
+      const resolved = this.#resolveBatchTarget(target);
+      const expected = String(step.value ?? step.text ?? "");
+      const sensitive = this.#isSensitive(resolved.element);
+      const actualRaw = String(resolved.element.value ?? "");
+      if (actualRaw !== expected) {
+        throw this.#batchAssertionError(
+          "assertion_failed",
+          "Value assertion failed.",
+          expected,
+          sensitive ? "[redacted]" : actualRaw.slice(0, 200)
+        );
+      }
+      return { assertion: { kind, sensitive } };
+    }
+    if (kind === "count") {
+      const count = this.#countBatchTargets(target || {});
+      const equals = Number(step.equals ?? step.count ?? step.value);
+      const atLeast = Number(step.atLeast);
+      const atMost = Number(step.atMost);
+      let matched = true;
+      if (Number.isFinite(equals)) {
+        matched = matched && count === equals;
+      }
+      if (Number.isFinite(atLeast)) {
+        matched = matched && count >= atLeast;
+      }
+      if (Number.isFinite(atMost)) {
+        matched = matched && count <= atMost;
+      }
+      if (!matched) {
+        throw this.#batchAssertionError(
+          "assertion_failed",
+          `Count assertion failed: expected ${equals ?? `${atLeast ?? 0}..${atMost ?? "any"}`}, got ${count}.`,
+          { equals, atLeast, atMost },
+          count
+        );
+      }
+      return { assertion: { kind, count } };
+    }
+    if (kind === "download") {
+      throw this.#batchAssertionError(
+        "unsupported_assertion",
+        "expect_download is evaluated by the browser harness.",
+        kind,
+        "harness"
+      );
+    }
+    throw this.#batchAssertionError(
+      "invalid_assertion",
+      `Unsupported assertion "${kind}".`,
+      kind,
+      "unsupported"
+    );
+  }
+
+  #batchExtract(step = {}) {
+    const field = String(step.field || "text").toLowerCase();
+    if (!["text", "value", "href", "attribute"].includes(field)) {
+      throw this.#batchAssertionError(
+        "invalid_extract",
+        `Unsupported extract field "${field}".`,
+        "text|value|href|attribute",
+        field
+      );
+    }
+    const max = Math.max(1, Math.min(Number(step.max) || 20, 50));
+    const maxLength = Math.max(
+      80,
+      Math.min(Number(step.maxLength) || 2000, 8000)
+    );
+    const values = [];
+    let sensitive = false;
+    if (step.selector) {
+      let nodes;
+      try {
+        nodes = Array.from(
+          this.#window().document.querySelectorAll(String(step.selector))
+        );
+      } catch {
+        throw this.#batchAssertionError(
+          "invalid_selector",
+          "That selector is not valid.",
+          step.selector,
+          "invalid"
+        );
+      }
+      for (const element of nodes) {
+        if (values.length >= max || !this.#isVisible(element)) {
+          continue;
+        }
+        sensitive = sensitive || this.#isSensitive(element);
+        values.push(this.#extractBatchValue(element, field, step.attribute));
+      }
+    } else {
+      const target = this.#batchTarget(step);
+      if (target) {
+        const resolved = this.#resolveBatchTarget(target);
+        sensitive = this.#isSensitive(resolved.element);
+        values.push(
+          this.#extractBatchValue(resolved.element, field, step.attribute)
+        );
+      } else {
+        values.push(String(this.#window().document.body?.innerText || ""));
+      }
+    }
+    const clean = values.map(value => value.slice(0, maxLength));
+    return {
+      extract: { field, count: clean.length, sensitive },
+      data: step.multiple ? clean.slice(0, max) : clean[0] || "",
+    };
+  }
+
+  // eslint-disable-next-line complexity
+  async #runBatchStep(step, index, approvedSensitiveIndex = -1) {
+    const op = String(step.op || "").toLowerCase();
+    const target = this.#batchTarget(step);
+    if (op === "click") {
+      const coordinates = this.#batchCoordinates(step);
+      let result;
+      let ref = "";
+      let targetSummary;
+      if (coordinates) {
+        result = this.#click(coordinates);
+      } else {
+        const resolved = this.#resolveBatchTarget(target);
+        ref = resolved.ref;
+        targetSummary = this.#resolvedTargetSummary(resolved);
+        result = this.#click({ ref });
+      }
+      if (result.mayNavigate) {
+        return {
+          ...result,
+          target: targetSummary || (ref ? { ref } : undefined),
+          pauseAfterNavigation: true,
+        };
+      }
+      return {
+        ...result,
+        target: targetSummary || (ref ? { ref } : undefined),
+      };
+    }
+    if (op === "fill") {
+      const resolved = this.#resolveBatchTarget(target);
+      const sensitive = this.#isSensitive(resolved.element);
+      if (sensitive && index !== approvedSensitiveIndex) {
+        const error = this.#batchAssertionError(
+          "sensitive_requires_approval",
+          "This field is sensitive and requires approval before batch fill.",
+          { sensitive: true },
+          "approval_required"
+        );
+        error.element = this.#describeResolvedTarget(resolved);
+        throw error;
+      }
+      const value = String(step.value ?? step.text ?? "");
+      const result = this.#type({ ref: resolved.ref, text: value });
+      return {
+        ...result,
+        filled: true,
+        target: this.#resolvedTargetSummary(resolved),
+      };
+    }
+    if (op === "select") {
+      const resolved = this.#resolveBatchTarget(target);
+      const result = this.#select({
+        ref: resolved.ref,
+        value: String(step.value ?? ""),
+      });
+      return {
+        ...result,
+        target: this.#resolvedTargetSummary(resolved),
+      };
+    }
+    if (op === "press") {
+      let ref = "";
+      let targetSummary;
+      if (target) {
+        const resolved = this.#resolveBatchTarget(target);
+        ref = resolved.ref;
+        targetSummary = this.#resolvedTargetSummary(resolved);
+      }
+      const result = this.#key({
+        ref,
+        key: String(step.key || "Enter"),
+        modifiers: step.modifiers || {},
+      });
+      if (result.mayNavigate) {
+        return {
+          ...result,
+          target: targetSummary,
+          pauseAfterNavigation: true,
+        };
+      }
+      return { ...result, target: targetSummary };
+    }
+    if (op === "hover") {
+      const coordinates = this.#batchCoordinates(step);
+      let result;
+      let ref = "";
+      let targetSummary;
+      if (coordinates) {
+        result = await this.#hover(coordinates);
+      } else {
+        const resolved = this.#resolveBatchTarget(target);
+        ref = resolved.ref;
+        targetSummary = this.#resolvedTargetSummary(resolved);
+        result = await this.#hover({ ref });
+      }
+      return {
+        ...result,
+        target: targetSummary || (ref ? { ref } : undefined),
+      };
+    }
+    if (op === "scroll") {
+      let ref = "";
+      if (target) {
+        ref = this.#resolveBatchTarget(target).ref;
+      }
+      const result = this.#scroll({
+        direction: step.direction === "up" ? "up" : "down",
+        ref,
+      });
+      return result;
+    }
+    if (op === "wait_for") {
+      let ref = step.ref || "";
+      if (!ref && target) {
+        ref = this.#resolveBatchTarget(target).ref;
+      }
+      const result = await this.#waitFor({
+        text: step.text,
+        state: step.state,
+        selector: step.selector,
+        url: step.url,
+        ref,
+        timeoutMs: step.timeoutMs,
+      });
+      if (!result.matched) {
+        throw this.#batchAssertionError(
+          "wait_timeout",
+          "The wait condition did not match before the timeout.",
+          step,
+          result.reason || "timeout"
+        );
+      }
+      return { wait: result };
+    }
+    if (op === "assert") {
+      return await this.#batchAssert(step);
+    }
+    if (op === "extract") {
+      return this.#batchExtract(step);
+    }
+    throw this.#batchAssertionError(
+      "unsupported_op",
+      `Unsupported batch op "${op}".`,
+      "click|fill|select|press|hover|scroll|wait_for|assert|extract",
+      op
+    );
+  }
+
+  // eslint-disable-next-line complexity
+  async #batch({ steps = [], approvedSensitiveIndex = -1 } = {}) {
+    if (!Array.isArray(steps) || !steps.length) {
+      throw new Error("A browser batch needs at least one step.");
+    }
+    if (steps.length > 40) {
+      throw new Error("A browser batch is limited to 40 steps.");
+    }
+    const results = [];
+    const approved = Number.isInteger(approvedSensitiveIndex)
+      ? approvedSensitiveIndex
+      : -1;
+    for (let index = 0; index < steps.length; index++) {
+      const step = steps[index] || {};
+      const started = this.#window().performance.now();
+      try {
+        const result = await this.#runBatchStep(step, index, approved);
+        results.push({
+          index,
+          op: String(step.op || "").toLowerCase(),
+          ok: true,
+          durationMs:
+            Math.round((this.#window().performance.now() - started) * 10) / 10,
+          ...result,
+        });
+        if (result?.pauseAfterNavigation) {
+          return {
+            ok: true,
+            steps: results,
+            nextIndex: index + 1,
+            pause: "navigation",
+          };
+        }
+      } catch (error) {
+        const failure = {
+          index,
+          op: String(step.op || "").toLowerCase(),
+          ok: false,
+          code: error.code || "step_failed",
+          message: String(error.message || error).slice(0, 300),
+          durationMs:
+            Math.round((this.#window().performance.now() - started) * 10) / 10,
+          ...(error.expected !== undefined ? { expected: error.expected } : {}),
+          ...(error.actual !== undefined ? { actual: error.actual } : {}),
+          ...(error.element ? { element: error.element } : {}),
+        };
+        results.push(failure);
+        return {
+          ok: false,
+          steps: results,
+          nextIndex: index,
+          failedStep: failure,
+        };
+      }
+    }
+    return { ok: true, steps: results, nextIndex: steps.length };
   }
 
   async #waitSettled({ timeout = 1200, quiet = 100 } = {}) {

@@ -7,8 +7,10 @@ Updated: 2026-12-15
 DEVSPACE AI is implemented as a local, self-hosted browser agent. It is not a
 hosted AI service and does not include DEVSPACE-paid inference.
 
-Phase 1 of `DEVSPACE_AGENT_EVOLUTION_PLAN.md` (Fast Observation Engine) and
-its mandatory Step 1.0 tracing/benchmark lab are implemented and measured.
+Phases 1-6 of `DEVSPACE_AGENT_EVOLUTION_PLAN.md` are implemented and measured:
+Fast Observation Engine, secure batch actions/assertions, Take over/Hand back with checkpoints
+and proof receipts, local Flows with deterministic self-heal, local project memory/parallel
+cited reads, and the final UX/hardening pass. Documented non-gating follow-ups remain.
 
 The working vertical slice covers:
 
@@ -350,6 +352,9 @@ Read-only:
 - `browser_wait_for` — wait for `text`, `selector`, `url`, or a snapshot `ref`
   to be `present` (default) or `absent`, with a bounded timeout. It removes the
   need to poll snapshots in a model loop.
+- `browser_parallel_read` — read up to four HTTP(S) pages in parallel in
+  background tabs scoped to the task container/workspace; returns cited excerpts,
+  read-only with no writes.
 - `browser_page_info` — URL, title, selection, viewport, scroll, and page size.
   Not required on every step; policy lookups now use a parent-only page-meta
   bridge call that avoids an actor round trip.
@@ -364,11 +369,17 @@ Read-only:
   `privacy.redactedFields` / `privacy.redacted` metadata and cache status.
 - `browser_tabs`
 - `browser_downloads`
+- `devspace_flows_list`
+- `devspace_memory_search`
 - `devspace_projects`
 - `devspace_resources`
 
 Approval-gated:
 
+- `browser_act` — policy-checked batch DSL (`click`, `fill`, `select`, `press`,
+  `hover`, `scroll`, `wait_for`, `assert`, `extract`, `open_tab`, `screenshot`).
+  Executes in approved actor segments, stops on failure, supports idempotency
+  keys and structured assertion/DOM/screenshot failures.
 - `browser_click` — a snapshot `ref`, or `x`/`y` viewport CSS coordinates for
   canvas/WebGL/game/chart/image-based controls.
 - `browser_type`
@@ -551,6 +562,32 @@ verified two consecutive viewport screenshots on a password page: the second
 returned `Unchanged viewport cache hit` and both reported one redacted field.
 A scan of the live trace file found no typed names/emails or fixture secrets.
 
+## Takeover, receipts, Flows, and memory
+
+- Sensitive fields pause a tool call with a human handoff. `Take over` gives page
+  control without discarding the task; `Hand back` takes a fresh snapshot and
+  target-filled check, then the paused batch/single action resumes. The provider
+  sees `filled: true`, never the value.
+- Checkpoints persist the goal, target, step index, remaining sanitized plan, and
+  field metadata under `checkpoints/`; Receipts shows paused checkpoints and a
+  review-first Resume draft.
+- Proof receipts record goal, timeline, decisions, approvals, handoffs, assertion
+  verification, artifacts/hashes, project/engine/model, and timestamps. A failed
+  or assertion-free task is `failed`/`unverified`, never presented as verified.
+- A verified browser batch can be compiled into a versioned Flow. Flows expose
+  editable steps/inputs, secret slots, allowed origins, risk classes, assertions,
+  export/import, manual zero-model runs, and semantic selector self-heal. A
+  side-effect fallback requires approval and creates a new Flow version.
+- Local project memory is a profile-scoped SQLite document/term index with cited
+  search and export/delete. Parallel reads use up to four background tabs with
+  three workers, same container/workspace, read-only snapshots, and merged
+  citations.
+- Final Phase 2-6 measurements: long form 15 turns/38.97s sequential ? 1 turn/
+  14.998s batch (2.6x); three Flows verified in 0.647-1.066s with 0 model turns;
+  selector drift healed with three approvals; broken Flow ended failed; four-page
+  high-latency parallel read 32.0s vs four 30.7s sequential navigations; final
+  25-task lab 25/25, median 92ms, snapshot 5.0ms, safety 0.
+
 ## Validation
 
 The implementation was exercised in the built browser with the real browser
@@ -672,9 +709,9 @@ Validated flows:
 Automated checks:
 
 - `npm run typecheck`
-- `npm run test:devspace` (23/23)
+- `npm run test:devspace` (24/24)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 136 passed, 0 failed, 3 todo (139 subtests), including
+- Browser mochitest 136 passed, 0 failed, 2 todo (139 subtests), including
   coordinate actions, the takeover control, site-policy controls, the native AI
   sidebar, 160 ms transition, header alignment, overlay tokens, content-resize
   checks, and the AI empty/active transcript state
@@ -711,6 +748,14 @@ Automated checks:
   so it can be optimized later without hiding cold-start cost.
 - Provider reasoning effort defaults are explicit and environment-overridable;
   changing them can affect accuracy and latency and should be benchmarked.
+- Automatic provider-task replay after a hard crash is intentionally review-first;
+  checkpoint files and a resume draft are provided, not a silent duplicate retry.
+- WebMCP/site-tool detection, recurring Flow scheduling, dashboard Flow duplication,
+  console/network diagnostics, and taint/spotlighting rendering remain documented
+  follow-ups. The constrained DOM/action DSL is the fallback.
+- Parallel-read latency is network-dependent; fast local fixtures are dominated by
+  tab setup, while high-latency pages show the expected fan-out benefit. Claims
+  must use the measured benchmark, not a blanket multiplier.
 - JavaScript alert/confirm/prompt dialogs are not automated. Native file pickers
   are intentionally user-driven: after approval, the user chooses the actual
   file; the agent cannot choose a path or automate the dialog. Downloads go to
@@ -734,9 +779,8 @@ Automated checks:
 
 ## Next steps
 
-1. Phase 2 (Secure Batch Actions + Page Assertions) requires Phase 1 gate
-   acceptance and explicit owner approval before starting; see
-   `DEVSPACE_AGENT_EVOLUTION_PLAN.md`.
+1. All planned phases 0-6 are implemented; see the plan's non-gating follow-ups
+   before starting optional hardening work.
 2. Bundle the harness as a signed helper (or embed a small Rust helper) and
    remove the external Node requirement.
 3. Add a scoped WebDriver BiDi fallback for JavaScript dialogs without making

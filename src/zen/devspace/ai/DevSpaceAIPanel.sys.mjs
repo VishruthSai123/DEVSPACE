@@ -21,6 +21,8 @@ const VIEW_TITLES = {
   activity: "Plan & activity",
   context: "Context",
   history: "History",
+  receipts: "Receipts & checkpoints",
+  memory: "Project memory",
   audit: "Audit log",
 };
 
@@ -70,6 +72,16 @@ const PANEL_MARKUP = `
         <button class="devspace-ai-menu-item" role="menuitem" data-ai-view-target="history">
           <span class="devspace-ai-menu-icon"><img class="devspace-ai-icon" src="${ICONS.reload}" alt="" /></span>
           <span><strong>History</strong><small>Resume a recent task</small></span>
+          <img class="devspace-ai-menu-chevron" src="${ICONS.chevron}" alt="" />
+        </button>
+        <button class="devspace-ai-menu-item" role="menuitem" data-ai-view-target="receipts">
+          <span class="devspace-ai-menu-icon"><img class="devspace-ai-icon" src="${ICONS.check}" alt="" /></span>
+          <span><strong>Receipts &amp; checkpoints</strong><small>Proof and resumable pauses</small></span>
+          <img class="devspace-ai-menu-chevron" src="${ICONS.chevron}" alt="" />
+        </button>
+        <button class="devspace-ai-menu-item" role="menuitem" data-ai-view-target="memory">
+          <span class="devspace-ai-menu-icon"><img class="devspace-ai-icon" src="${ICONS.folder}" alt="" /></span>
+          <span><strong>Project memory</strong><small>Search cited local context</small></span>
           <img class="devspace-ai-menu-chevron" src="${ICONS.chevron}" alt="" />
         </button>
         <button class="devspace-ai-menu-item" role="menuitem" data-ai-view-target="audit">
@@ -152,6 +164,23 @@ const PANEL_MARKUP = `
             <button class="devspace-ai-button" data-ai-approval="allow_task">Always this action</button>
             <button class="devspace-ai-button" data-ai-approval="allow_domain">Always this site</button>
             <button class="devspace-ai-button" data-ai-approval="deny">Deny</button>
+          </div>
+        </div>
+        <div class="devspace-ai-handoff" id="devspace-ai-handoff" hidden>
+          <div class="devspace-ai-approval-head">
+            <span class="devspace-ai-approval-dot" aria-hidden="true"></span>
+            <strong>Human step needed</strong>
+          </div>
+          <p id="devspace-ai-handoff-reason"></p>
+          <div class="devspace-ai-approval-meta">
+            <span id="devspace-ai-handoff-origin"></span>
+            <span class="devspace-ai-approval-badge">Private</span>
+          </div>
+          <code id="devspace-ai-handoff-field"></code>
+          <div class="devspace-ai-approval-actions">
+            <button class="devspace-ai-button devspace-ai-button-primary" data-ai-handoff="take_over">Take over</button>
+            <button class="devspace-ai-button" data-ai-handoff="hand_back" hidden>Hand back</button>
+            <button class="devspace-ai-button" data-ai-handoff="cancel">Cancel task</button>
           </div>
         </div>
         <div class="devspace-ai-composer">
@@ -240,6 +269,40 @@ const PANEL_MARKUP = `
           <div class="devspace-ai-history-empty" id="devspace-ai-history-empty">No tasks yet.</div>
         </div>
       </section>
+      <section class="devspace-ai-view devspace-ai-sheet" data-ai-view="memory" hidden>
+        <div class="devspace-ai-sheet-scroll">
+          <div class="devspace-ai-sheet-actions">
+            <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="export-memory">Export memory</button>
+            <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="delete-memory">Delete project memory</button>
+          </div>
+          <div class="devspace-ai-domain-add">
+            <input id="devspace-ai-memory-query" type="text" placeholder="Search this project…" aria-label="Memory search" />
+            <button class="devspace-ai-button" data-ai-action="search-memory">Search</button>
+          </div>
+          <p class="devspace-ai-policy-note">Local only. Results are strictly scoped to the active project and cite their source URL and timestamp.</p>
+          <div class="devspace-ai-history" id="devspace-ai-memory"></div>
+          <div class="devspace-ai-history-empty" id="devspace-ai-memory-empty">Search project memory to see cited sources.</div>
+        </div>
+      </section>
+      <section class="devspace-ai-view devspace-ai-sheet" data-ai-view="receipts" hidden>
+        <div class="devspace-ai-sheet-scroll">
+          <div class="devspace-ai-sheet-actions">
+            <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="refresh-receipts">Refresh</button>
+            <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="import-flow">Import flow</button>
+            <input id="devspace-ai-flow-import" type="file" accept=".json,application/json" hidden />
+          </div>
+          <div class="devspace-ai-receipt-detail" id="devspace-ai-receipt-detail" hidden></div>
+          <div class="devspace-ai-history" id="devspace-ai-receipts"></div>
+          <div class="devspace-ai-history-empty" id="devspace-ai-receipts-empty">No receipts yet.</div>
+          <div class="devspace-ai-receipts-heading">Flows</div>
+          <div class="devspace-ai-history" id="devspace-ai-flows"></div>
+          <div class="devspace-ai-history-empty" id="devspace-ai-flows-empty">No saved flows yet.</div>
+          <div class="devspace-ai-receipt-detail" id="devspace-ai-flow-detail" hidden></div>
+          <div class="devspace-ai-receipts-heading">Paused checkpoints</div>
+          <div class="devspace-ai-history" id="devspace-ai-checkpoints"></div>
+          <div class="devspace-ai-history-empty" id="devspace-ai-checkpoints-empty">No paused checkpoints.</div>
+        </div>
+      </section>
       <section class="devspace-ai-view devspace-ai-sheet" data-ai-view="audit" hidden>
         <div class="devspace-ai-sheet-scroll">
           <div class="devspace-ai-audit-toolbar">
@@ -301,6 +364,7 @@ function toolLabel(name) {
     browser_page_info: "Page info",
     browser_screenshot: "Screenshot",
     browser_wait_for: "Wait",
+    browser_act: "Run batch",
     browser_tabs: "Tabs",
     browser_click: "Click",
     browser_type: "Type",
@@ -385,6 +449,9 @@ function toolSummary(name, input) {
   if (base === "browser_navigate" || base === "browser_tab_open") {
     return input.url || "";
   }
+  if (base === "browser_act") {
+    return Array.isArray(input.steps) ? `${input.steps.length} steps` : "";
+  }
   if (
     base === "browser_click" ||
     base === "browser_type" ||
@@ -446,6 +513,7 @@ const SIMPLE_TRACE_LABELS = {
   browser_snapshot: "Read the page",
   browser_page_info: "Checked the page",
   browser_wait_for: "Waited for the page",
+  browser_act: "Ran a browser workflow",
   browser_type: "Typed into a field",
   browser_tab_switch: "Switched tabs",
   browser_tab_close: "Closed a tab",
@@ -459,6 +527,7 @@ const SIMPLE_TRACE_LABELS = {
   devspace_resources: "Listed project resources",
 };
 
+// eslint-disable-next-line complexity
 function traceLabel(tool) {
   const name = normalizeToolName(tool.name);
   const input = tool.input || {};
@@ -515,6 +584,8 @@ function traceLabel(tool) {
         return `Captured ${input.ref}`;
       }
       return "Captured the viewport";
+    case "browser_act":
+      return `Ran ${Array.isArray(input.steps) ? input.steps.length : 0} batch step(s)`;
     case "browser_upload":
       return input.suggestedName
         ? `Chose ${input.suggestedName}`
@@ -524,6 +595,23 @@ function traceLabel(tool) {
     default:
       return toolLabel(name);
   }
+}
+
+function receiptEventText(event) {
+  if (event.type === "tool") {
+    return `${event.tool || "tool"} · ${event.ok ? "ok" : "failed"}${
+      event.batch ? ` · ${event.batch.steps} steps` : ""
+    }`;
+  }
+  if (event.type === "approval") {
+    return `${event.tool || "action"} · ${event.decision || event.status || ""}`;
+  }
+  if (event.type === "handoff") {
+    return `${event.status || "handoff"}${
+      event.filled ? " · field filled" : ""
+    }`;
+  }
+  return event.status || "";
 }
 
 export class DevSpaceAIPanel {
@@ -539,6 +627,7 @@ export class DevSpaceAIPanel {
     messages: [],
     tools: [],
     approvals: [],
+    handoff: null,
     taskId: null,
     busy: false,
     engine: "claude-code",
@@ -548,6 +637,13 @@ export class DevSpaceAIPanel {
     audit: [],
     plan: [],
     history: [],
+    receipts: [],
+    checkpoints: [],
+    receiptDetail: null,
+    flows: [],
+    flowDetail: null,
+    memoryResults: [],
+    memoryQuery: "",
     model: "",
     taskStartedAt: null,
     taskFinishedAt: null,
@@ -585,6 +681,10 @@ export class DevSpaceAIPanel {
 
   get root() {
     return this.#root;
+  }
+
+  get handoff() {
+    return this.#state.handoff;
   }
 
   get isOpen() {
@@ -693,6 +793,50 @@ export class DevSpaceAIPanel {
   setHistory(entries) {
     this.#state.history = Array.isArray(entries) ? entries : [];
     this.#renderHistory();
+  }
+
+  setHandoff(handoff) {
+    this.#state.handoff = handoff || null;
+    this.#renderHandoff();
+    this.#renderStatus();
+  }
+
+  clearHandoff() {
+    this.#state.handoff = null;
+    this.#renderHandoff();
+    this.#renderStatus();
+  }
+
+  setReceipts(receipts) {
+    this.#state.receipts = Array.isArray(receipts) ? receipts : [];
+    this.#renderReceipts();
+  }
+
+  setCheckpoints(checkpoints) {
+    this.#state.checkpoints = Array.isArray(checkpoints) ? checkpoints : [];
+    this.#renderReceipts();
+  }
+
+  setReceiptDetail(receipt) {
+    this.#state.receiptDetail = receipt || null;
+    this.#renderReceiptDetail();
+    this.#renderReceipts();
+  }
+
+  setFlows(flows) {
+    this.#state.flows = Array.isArray(flows) ? flows : [];
+    this.#renderFlows();
+  }
+
+  setMemoryResults(query, results) {
+    this.#state.memoryQuery = String(query || "");
+    this.#state.memoryResults = Array.isArray(results) ? results : [];
+    this.#renderMemory();
+  }
+
+  setFlowDetail(flow) {
+    this.#state.flowDetail = flow || null;
+    this.#renderFlowDetail();
   }
 
   sendPrompt(prompt) {
@@ -968,9 +1112,15 @@ export class DevSpaceAIPanel {
   }
 
   setView(view) {
-    const target = ["chat", "activity", "context", "history", "audit"].includes(
-      view
-    )
+    const target = [
+      "chat",
+      "activity",
+      "context",
+      "history",
+      "receipts",
+      "memory",
+      "audit",
+    ].includes(view)
       ? view
       : "chat";
     this.#state.view = target;
@@ -999,6 +1149,13 @@ export class DevSpaceAIPanel {
     } else if (target === "history") {
       this.#callbacks.onRefreshHistory?.();
       this.#renderHistory();
+    } else if (target === "receipts") {
+      this.#callbacks.onRefreshReceipts?.();
+      this.#callbacks.onRefreshCheckpoints?.();
+      this.#callbacks.onRefreshFlows?.();
+      this.#renderReceipts();
+    } else if (target === "memory") {
+      this.#renderMemory();
     } else if (target === "audit") {
       this.#callbacks.onRefreshAudit?.();
       this.#renderAudit();
@@ -1101,6 +1258,11 @@ export class DevSpaceAIPanel {
     if (this.#state.status === "working") {
       return "Working";
     }
+    if (this.#state.handoff) {
+      return this.#state.handoff.status === "taken"
+        ? "You have control"
+        : "Needs you";
+    }
     if (this.#state.status === "waiting") {
       return "Approval needed";
     }
@@ -1111,6 +1273,7 @@ export class DevSpaceAIPanel {
   }
 
   #bind() {
+    // eslint-disable-next-line complexity
     this.#root.addEventListener("click", event => {
       const viewTarget = event.target.closest("[data-ai-view-target]");
       if (viewTarget) {
@@ -1165,6 +1328,66 @@ export class DevSpaceAIPanel {
         if (current) {
           this.#callbacks.onApproval?.(current.id, approval.dataset.aiApproval);
         }
+        return;
+      }
+      const handoff = event.target.closest("[data-ai-handoff]");
+      if (handoff) {
+        this.#callbacks.onHandoffAction?.(handoff.dataset.aiHandoff);
+        return;
+      }
+      const receipt = event.target.closest("[data-ai-receipt]");
+      if (receipt) {
+        this.#callbacks.onOpenReceipt?.(receipt.dataset.aiReceipt);
+        return;
+      }
+      const checkpoint = event.target.closest("[data-ai-checkpoint-resume]");
+      if (checkpoint) {
+        this.#callbacks.onResumeCheckpoint?.(
+          checkpoint.dataset.aiCheckpointResume
+        );
+        return;
+      }
+      const flowView = event.target.closest("[data-ai-flow-view]");
+      if (flowView) {
+        this.#callbacks.onOpenFlow?.(flowView.dataset.aiFlowView);
+        return;
+      }
+      const flowRun = event.target.closest("[data-ai-flow-run]");
+      if (flowRun) {
+        this.#callbacks.onRunFlow?.(flowRun.dataset.aiFlowRun);
+        return;
+      }
+      const flowExport = event.target.closest("[data-ai-flow-export]");
+      if (flowExport) {
+        this.#callbacks.onExportFlow?.(flowExport.dataset.aiFlowExport);
+        return;
+      }
+      const flowDelete = event.target.closest("[data-ai-flow-delete]");
+      if (flowDelete) {
+        this.#callbacks.onDeleteFlow?.(flowDelete.dataset.aiFlowDelete);
+        return;
+      }
+      const flowSave = event.target.closest("[data-ai-flow-save]");
+      if (flowSave) {
+        this.#callbacks.onSaveFlow?.(
+          flowSave.dataset.aiFlowSave,
+          this.#root.querySelector("#devspace-ai-flow-json")?.value || ""
+        );
+        return;
+      }
+      const flowFromReceipt = event.target.closest(
+        "[data-ai-flow-from-receipt]"
+      );
+      if (flowFromReceipt) {
+        this.#callbacks.onCreateFlowFromReceipt?.(
+          flowFromReceipt.dataset.aiFlowFromReceipt,
+          flowFromReceipt.dataset.aiFlowBatch
+        );
+        return;
+      }
+      const flowClose = event.target.closest("[data-ai-flow-close]");
+      if (flowClose) {
+        this.setFlowDetail(null);
       }
     });
     this.#root.addEventListener("keydown", event => {
@@ -1201,6 +1424,22 @@ export class DevSpaceAIPanel {
         }
       });
     this.#root
+      .querySelector("#devspace-ai-flow-import")
+      ?.addEventListener("change", async event => {
+        const file = event.currentTarget.files?.[0];
+        if (!file) {
+          return;
+        }
+        try {
+          const text = await file.text();
+          this.#callbacks.onImportFlow?.(text);
+        } catch (error) {
+          this.addError?.(error.message || String(error));
+        } finally {
+          event.currentTarget.value = "";
+        }
+      });
+    this.#root
       .querySelector("#devspace-ai-engine-select")
       ?.addEventListener("change", event => {
         this.#engineChosen = true;
@@ -1227,6 +1466,7 @@ export class DevSpaceAIPanel {
       });
   }
 
+  // eslint-disable-next-line complexity
   #handleAction(action) {
     switch (action) {
       case "close":
@@ -1276,6 +1516,29 @@ export class DevSpaceAIPanel {
         break;
       case "clear-history":
         this.#callbacks.onClearHistory?.();
+        break;
+      case "refresh-receipts":
+        this.#callbacks.onRefreshReceipts?.();
+        this.#callbacks.onRefreshCheckpoints?.();
+        this.#callbacks.onRefreshFlows?.();
+        break;
+      case "search-memory": {
+        const query =
+          this.#root?.querySelector("#devspace-ai-memory-query")?.value || "";
+        this.#callbacks.onSearchMemory?.(query);
+        break;
+      }
+      case "export-memory":
+        this.#callbacks.onExportMemory?.();
+        break;
+      case "delete-memory":
+        this.#callbacks.onDeleteMemory?.();
+        break;
+      case "import-flow":
+        this.#root?.querySelector("#devspace-ai-flow-import")?.click();
+        break;
+      case "close-receipt":
+        this.setReceiptDetail(null);
         break;
       case "clear-task":
         this.clearTask();
@@ -1350,6 +1613,12 @@ export class DevSpaceAIPanel {
     this.#renderAudit();
     this.#renderAllowedDomains();
     this.#renderHistory();
+    this.#renderHandoff();
+    this.#renderReceipts();
+    this.#renderFlows();
+    this.#renderReceiptDetail();
+    this.#renderFlowDetail();
+    this.#renderMemory();
   }
 
   #renderEngines() {
@@ -2091,6 +2360,22 @@ export class DevSpaceAIPanel {
           })
         : "";
       const status = entry.status || "running";
+      const actions = [
+        createElement(this.#document, "button", {
+          className: "devspace-ai-button devspace-ai-button-small",
+          text: "Resume",
+          attributes: { "data-ai-resume": entry.id },
+        }),
+      ];
+      if (entry.receiptId) {
+        actions.push(
+          createElement(this.#document, "button", {
+            className: "devspace-ai-button devspace-ai-button-small",
+            text: "Receipt",
+            attributes: { "data-ai-receipt": entry.receiptId },
+          })
+        );
+      }
       const row = createElement(this.#document, "div", {
         className: `devspace-ai-history-row is-${status}`,
         children: [
@@ -2101,7 +2386,11 @@ export class DevSpaceAIPanel {
                 text: entry.engineLabel || entry.engine || "Engine",
               }),
               createElement(this.#document, "small", {
-                text: `${time} · ${capitalize(status)}`,
+                text: `${time} · ${capitalize(status)}${
+                  entry.verification?.status
+                    ? ` · ${capitalize(entry.verification.status)}`
+                    : ""
+                }`,
               }),
             ],
           }),
@@ -2110,11 +2399,96 @@ export class DevSpaceAIPanel {
           }),
           createElement(this.#document, "div", {
             className: "devspace-ai-history-actions",
+            children: actions,
+          }),
+        ],
+      });
+      list.append(row);
+    }
+  }
+
+  #renderHandoff() {
+    const card = this.#root?.querySelector("#devspace-ai-handoff");
+    if (!card) {
+      return;
+    }
+    const handoff = this.#state.handoff;
+    const visible =
+      handoff &&
+      handoff.status !== "returned" &&
+      handoff.status !== "cancelled";
+    card.hidden = !visible;
+    if (!visible) {
+      return;
+    }
+    card.querySelector("#devspace-ai-handoff-reason").textContent =
+      handoff.reason || "This step needs your input.";
+    const origin = card.querySelector("#devspace-ai-handoff-origin");
+    origin.textContent = handoff.origin || handoff.target?.url || "";
+    origin.hidden = !origin.textContent;
+    const field = card.querySelector("#devspace-ai-handoff-field");
+    const label =
+      handoff.field?.label ||
+      handoff.field?.type ||
+      handoff.field?.tag ||
+      "sensitive field";
+    field.textContent = handoff.field
+      ? `${label}${handoff.field.ref ? ` (${handoff.field.ref})` : ""} · value stays local`
+      : "The current page is waiting for you.";
+    const take = card.querySelector('[data-ai-handoff="take_over"]');
+    const back = card.querySelector('[data-ai-handoff="hand_back"]');
+    take.hidden = handoff.status === "taken";
+    back.hidden = handoff.status !== "taken";
+  }
+
+  #renderReceipts() {
+    const list = this.#root?.querySelector("#devspace-ai-receipts");
+    const empty = this.#root?.querySelector("#devspace-ai-receipts-empty");
+    if (!list || !empty) {
+      return;
+    }
+    list.replaceChildren();
+    empty.hidden = !!this.#state.receipts.length;
+    for (const receipt of this.#state.receipts) {
+      const time = receipt.finishedAt
+        ? new Date(receipt.finishedAt).toLocaleString([], {
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : "";
+      const status = receipt.status || "unverified";
+      const row = createElement(this.#document, "div", {
+        className: `devspace-ai-history-row is-${status}`,
+        children: [
+          createElement(this.#document, "div", {
+            className: "devspace-ai-history-head",
+            children: [
+              createElement(this.#document, "strong", {
+                text: receipt.projectName || "No project",
+              }),
+              createElement(this.#document, "small", {
+                text: `${time} · ${capitalize(status)}${
+                  receipt.verification
+                    ? ` · ${receipt.verification.passed || 0}/${
+                        receipt.verification.assertions || 0
+                      } assertions`
+                    : ""
+                }`,
+              }),
+            ],
+          }),
+          createElement(this.#document, "p", {
+            text: String(receipt.goal || "Untitled task").slice(0, 240),
+          }),
+          createElement(this.#document, "div", {
+            className: "devspace-ai-history-actions",
             children: [
               createElement(this.#document, "button", {
                 className: "devspace-ai-button devspace-ai-button-small",
-                text: "Resume",
-                attributes: { "data-ai-resume": entry.id },
+                text: "View receipt",
+                attributes: { "data-ai-receipt": receipt.id },
               }),
             ],
           }),
@@ -2122,6 +2496,350 @@ export class DevSpaceAIPanel {
       });
       list.append(row);
     }
+    const checkpointList = this.#root?.querySelector(
+      "#devspace-ai-checkpoints"
+    );
+    const checkpointEmpty = this.#root?.querySelector(
+      "#devspace-ai-checkpoints-empty"
+    );
+    if (!checkpointList || !checkpointEmpty) {
+      return;
+    }
+    checkpointList.replaceChildren();
+    checkpointEmpty.hidden = !!this.#state.checkpoints.length;
+    for (const checkpoint of this.#state.checkpoints) {
+      const row = createElement(this.#document, "div", {
+        className: "devspace-ai-history-row is-paused",
+        children: [
+          createElement(this.#document, "div", {
+            className: "devspace-ai-history-head",
+            children: [
+              createElement(this.#document, "strong", {
+                text: checkpoint.projectName || "Paused task",
+              }),
+              createElement(this.#document, "small", {
+                text: `${checkpoint.status || "paused"}${
+                  Number.isFinite(checkpoint.stepIndex)
+                    ? ` · step ${checkpoint.stepIndex + 1}${
+                        checkpoint.totalSteps ? `/${checkpoint.totalSteps}` : ""
+                      }`
+                    : ""
+                }`,
+              }),
+            ],
+          }),
+          createElement(this.#document, "p", {
+            text: String(checkpoint.taskPrompt || "").slice(0, 240),
+          }),
+          createElement(this.#document, "div", {
+            className: "devspace-ai-history-actions",
+            children: [
+              createElement(this.#document, "button", {
+                className: "devspace-ai-button devspace-ai-button-small",
+                text: "Resume checkpoint",
+                attributes: {
+                  "data-ai-checkpoint-resume": checkpoint.taskId,
+                },
+              }),
+            ],
+          }),
+        ],
+      });
+      checkpointList.append(row);
+    }
+  }
+
+  #renderReceiptDetail() {
+    const detail = this.#root?.querySelector("#devspace-ai-receipt-detail");
+    if (!detail) {
+      return;
+    }
+    const receipt = this.#state.receiptDetail;
+    detail.hidden = !receipt;
+    if (!receipt) {
+      detail.replaceChildren();
+      return;
+    }
+    const verification = receipt.verification || {};
+    const timeline = Array.isArray(receipt.timeline)
+      ? receipt.timeline.slice(-40)
+      : [];
+    const artifacts = Array.isArray(receipt.artifacts) ? receipt.artifacts : [];
+    const batchArtifact = artifacts.find(
+      artifact => artifact.type === "batch-receipt"
+    );
+    const batchId = batchArtifact?.fileName
+      ? String(batchArtifact.fileName).replace(/\.json$/i, "")
+      : "";
+    detail.replaceChildren(
+      createElement(this.#document, "div", {
+        className: "devspace-ai-receipt-head",
+        children: [
+          createElement(this.#document, "strong", {
+            text: `Receipt · ${capitalize(receipt.status || "unverified")}`,
+          }),
+          createElement(this.#document, "button", {
+            className: "devspace-ai-button devspace-ai-button-small",
+            text: "Close",
+            attributes: { "data-ai-action": "close-receipt" },
+          }),
+        ],
+      }),
+      createElement(this.#document, "p", {
+        text: String(receipt.goal || "").slice(0, 500),
+      }),
+      createElement(this.#document, "p", {
+        className: "devspace-ai-receipt-meta",
+        text: `${receipt.engineLabel || receipt.engine || ""} · ${
+          receipt.projectName || "No project"
+        } · verification ${verification.status || "unverified"} · ${
+          verification.passed || 0
+        }/${verification.assertions || 0} assertions · ${
+          (receipt.approvals || []).length
+        } approvals · ${(receipt.handoffs || []).length} handoffs${
+          receipt.telemetry
+            ? ` · ${receipt.telemetry.modelTurns || 0} turns · ${
+                receipt.telemetry.snapshotCalls || 0
+              } snapshots · ${receipt.telemetry.screenshotCalls || 0} shots · ${
+                receipt.telemetry.settleWaitMs || 0
+              } ms settle`
+            : ""
+        }`,
+      }),
+      batchArtifact
+        ? createElement(this.#document, "button", {
+            className: "devspace-ai-button devspace-ai-button-small",
+            text: "Save verified batch as Flow",
+            attributes: {
+              "data-ai-flow-from-receipt": receipt.taskId || "",
+              "data-ai-flow-batch": batchId,
+            },
+          })
+        : createElement(this.#document, "span", { text: "" }),
+      createElement(this.#document, "div", {
+        className: "devspace-ai-receipt-timeline",
+        children: timeline.map(event =>
+          createElement(this.#document, "div", {
+            className: `devspace-ai-receipt-event is-${event.type}`,
+            children: [
+              createElement(this.#document, "span", {
+                className: "devspace-ai-receipt-event-type",
+                text: String(event.type || "").replace(/_/g, " "),
+              }),
+              createElement(this.#document, "span", {
+                text: receiptEventText(event),
+              }),
+            ],
+          })
+        ),
+      }),
+      artifacts.length
+        ? createElement(this.#document, "div", {
+            className: "devspace-ai-receipt-artifacts",
+            children: artifacts.map(artifact =>
+              createElement(this.#document, "code", {
+                text: `${artifact.type || "artifact"}: ${
+                  artifact.path || artifact.fileName || ""
+                }`,
+              })
+            ),
+          })
+        : createElement(this.#document, "span", { text: "" })
+    );
+  }
+
+  #renderFlows() {
+    const list = this.#root?.querySelector("#devspace-ai-flows");
+    const empty = this.#root?.querySelector("#devspace-ai-flows-empty");
+    if (!list || !empty) {
+      return;
+    }
+    list.replaceChildren();
+    empty.hidden = !!this.#state.flows.length;
+    for (const flow of this.#state.flows) {
+      let lastRun = "never run";
+      if (flow.lastRun) {
+        lastRun = flow.lastRun.ok ? "last run verified" : "last run failed";
+      }
+      const row = createElement(this.#document, "div", {
+        className: "devspace-ai-history-row is-flow",
+        children: [
+          createElement(this.#document, "div", {
+            className: "devspace-ai-history-head",
+            children: [
+              createElement(this.#document, "strong", {
+                text: flow.name || "Untitled flow",
+              }),
+              createElement(this.#document, "small", {
+                text: `v${flow.version || 1} · ${
+                  flow.projectName || "No project"
+                } · ${lastRun}`,
+              }),
+            ],
+          }),
+          createElement(this.#document, "p", {
+            text: `${flow.steps || 0} steps · ${
+              flow.assertions || 0
+            } assertions · ${flow.inputs || 0} inputs · ${
+              flow.origin || ""
+            } · ${flow.risk || "write"}`,
+          }),
+          createElement(this.#document, "div", {
+            className: "devspace-ai-history-actions",
+            children: [
+              createElement(this.#document, "button", {
+                className: "devspace-ai-button devspace-ai-button-small",
+                text: "View",
+                attributes: { "data-ai-flow-view": flow.id },
+              }),
+              createElement(this.#document, "button", {
+                className: "devspace-ai-button devspace-ai-button-small",
+                text: "Run",
+                attributes: { "data-ai-flow-run": flow.id },
+              }),
+              createElement(this.#document, "button", {
+                className: "devspace-ai-button devspace-ai-button-small",
+                text: "Export",
+                attributes: { "data-ai-flow-export": flow.id },
+              }),
+              createElement(this.#document, "button", {
+                className: "devspace-ai-button devspace-ai-button-small",
+                text: "Delete",
+                attributes: { "data-ai-flow-delete": flow.id },
+              }),
+            ],
+          }),
+        ],
+      });
+      list.append(row);
+    }
+  }
+
+  #renderMemory() {
+    const list = this.#root?.querySelector("#devspace-ai-memory");
+    const empty = this.#root?.querySelector("#devspace-ai-memory-empty");
+    if (!list || !empty) {
+      return;
+    }
+    list.replaceChildren();
+    const results = this.#state.memoryResults || [];
+    empty.hidden = !!results.length;
+    empty.textContent = this.#state.memoryQuery
+      ? "No cited local context matched this project."
+      : "Search project memory to see cited sources.";
+    for (const result of results) {
+      const row = createElement(this.#document, "div", {
+        className: "devspace-ai-history-row is-memory",
+        children: [
+          createElement(this.#document, "div", {
+            className: "devspace-ai-history-head",
+            children: [
+              createElement(this.#document, "strong", {
+                text: result.title || result.url || "Local memory",
+              }),
+              createElement(this.#document, "small", {
+                text: `${result.kind || "page"} · ${
+                  result.timestamp
+                    ? new Date(result.timestamp).toLocaleString()
+                    : ""
+                }`,
+              }),
+            ],
+          }),
+          createElement(this.#document, "p", {
+            text: String(result.snippet || "").slice(0, 420),
+          }),
+          createElement(this.#document, "code", {
+            text: result.citation || result.url || "",
+          }),
+        ],
+      });
+      list.append(row);
+    }
+  }
+
+  #renderFlowDetail() {
+    const detail = this.#root?.querySelector("#devspace-ai-flow-detail");
+    if (!detail) {
+      return;
+    }
+    const flow = this.#state.flowDetail;
+    detail.hidden = !flow;
+    if (!flow) {
+      detail.replaceChildren();
+      return;
+    }
+    const inputs = Array.isArray(flow.inputs) ? flow.inputs : [];
+    const steps = Array.isArray(flow.steps) ? flow.steps : [];
+    const editor = createElement(this.#document, "textarea", {
+      className: "devspace-ai-flow-editor",
+      attributes: {
+        id: "devspace-ai-flow-json",
+        rows: "8",
+        spellcheck: "false",
+        "aria-label": "Flow steps JSON",
+      },
+    });
+    editor.value = JSON.stringify({ steps, inputs }, null, 2);
+    detail.replaceChildren(
+      createElement(this.#document, "div", {
+        className: "devspace-ai-receipt-head",
+        children: [
+          createElement(this.#document, "strong", {
+            text: `${flow.name || "Flow"} · v${flow.version || 1}`,
+          }),
+          createElement(this.#document, "button", {
+            className: "devspace-ai-button devspace-ai-button-small",
+            text: "Close",
+            attributes: { "data-ai-flow-close": "1" },
+          }),
+        ],
+      }),
+      createElement(this.#document, "p", {
+        className: "devspace-ai-receipt-meta",
+        text: `${flow.origin || ""} · ${flow.steps?.length || 0} steps · ${
+          flow.assertions?.length || 0
+        } assertions · ${inputs.filter(input => input.secret).length} secret slots · risk ${
+          flow.risk || "write"
+        }`,
+      }),
+      createElement(this.#document, "div", {
+        className: "devspace-ai-receipt-artifacts",
+        children: steps.map((step, index) =>
+          createElement(this.#document, "code", {
+            text: `${index + 1}. ${step.op} · ${
+              step.target?.selector ||
+              step.target?.name ||
+              step.target?.role ||
+              step.text ||
+              step.kind ||
+              ""
+            }${step.risk === "write" ? " · side effect" : ""}`,
+          })
+        ),
+      }),
+      editor,
+      createElement(this.#document, "div", {
+        className: "devspace-ai-approval-actions",
+        children: [
+          createElement(this.#document, "button", {
+            className: "devspace-ai-button devspace-ai-button-small",
+            text: "Save steps",
+            attributes: { "data-ai-flow-save": flow.id },
+          }),
+          createElement(this.#document, "button", {
+            className: "devspace-ai-button devspace-ai-button-small",
+            text: "Run",
+            attributes: { "data-ai-flow-run": flow.id },
+          }),
+          createElement(this.#document, "button", {
+            className: "devspace-ai-button devspace-ai-button-small",
+            text: "Export",
+            attributes: { "data-ai-flow-export": flow.id },
+          }),
+        ],
+      })
+    );
   }
 
   #renderAllowedDomains() {

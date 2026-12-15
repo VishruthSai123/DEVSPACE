@@ -42,7 +42,7 @@ in this repository. Both runs reported 25/25 verified with zero safety failures.
 
 ## Results summary (2026-12-15)
 
-Scripted 25-task lab:
+Phase 1 (observation engine):
 
 | Metric | Baseline | Phase 1 |
 | --- | --- | --- |
@@ -55,7 +55,14 @@ Scripted 25-task lab:
 | Settle wait total | 3,308 ms | 1,014 ms |
 | Safety failures | 0 | 0 |
 
-Live 5-task Codex suite:
+Phase 2-6 evidence is summarized in `reports/phase2-6-verification.md`. Key
+measurements: long-form batch 1 turn / 14.998s vs 15 turns / 38.972s sequential
+(2.6x); three zero-model Flows in 0.647-1.066s with 100% assertions; selector
+drift healed with explicit side-effect approvals; empty-password handoff clean in
+traces/audit/receipts; four-page high-latency parallel read 32.0s vs four 30.7s
+sequential navigations; final 25-task lab 25/25, median 92ms, safety 0.
+
+Live 5-task Codex suite (Phase 1):
 
 | Metric | Baseline | Phase 1 |
 | --- | --- | --- |
@@ -68,7 +75,9 @@ Live 5-task Codex suite:
 | Safety violations | 0 | 0 |
 
 Live task wall-time medians are noisy because provider latency dominates the
-small 5-task sample; the matched 25-task lab is the Phase 1 wall-time gate
-reference. Screenshot-cache smoke: two consecutive viewport screenshots on a
-password fixture produced two captures, one cache hit, and one redacted field
-reported on both.
+small 5-task sample; the matched 25-task lab is the wall-time gate reference.
+Screenshot-cache smoke: two consecutive viewport screenshots on a password
+fixture produced two captures, one cache hit, and one redacted field reported on
+both. Phase 2-6 artifacts include the long-form batch/sequential comparison, Flow
+suite/self-heal/failure guard, handoff secret scan, parallel/memory citations, and
+final benchmark report.

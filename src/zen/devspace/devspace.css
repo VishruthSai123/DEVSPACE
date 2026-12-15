@@ -7199,6 +7199,119 @@
   box-shadow: none;
 }
 
+.devspace-ai-handoff {
+  margin: 0 0 8px;
+  padding: 11px 12px;
+  border: 1px solid color-mix(in srgb, var(--devspace-create) 44%, var(--devspace-border));
+  border-radius: var(--devspace-radius-page);
+  background: color-mix(in srgb, var(--devspace-create) 7%, var(--devspace-card));
+}
+
+.devspace-ai-handoff p {
+  margin: 6px 0;
+  color: var(--devspace-text);
+  font-size: var(--devspace-font-meta);
+}
+
+.devspace-ai-handoff code {
+  display: block;
+  max-height: 48px;
+  overflow: hidden;
+  color: var(--devspace-text-muted);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: var(--devspace-font-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.devspace-ai-receipts-heading {
+  margin: 14px 0 6px;
+  color: var(--devspace-text-muted);
+  font-size: var(--devspace-font-caption);
+  font-weight: 600;
+}
+
+.devspace-ai-receipt-detail {
+  margin: 0 0 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--devspace-border);
+  border-radius: var(--devspace-radius-page);
+  background: var(--devspace-card);
+}
+
+.devspace-ai-receipt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.devspace-ai-receipt-meta {
+  margin: 0 0 8px;
+  color: var(--devspace-text-muted);
+  font-size: var(--devspace-font-caption);
+}
+
+.devspace-ai-receipt-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.devspace-ai-receipt-event {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--devspace-border);
+  color: var(--devspace-text);
+  font-size: var(--devspace-font-caption);
+}
+
+.devspace-ai-receipt-event-type {
+  color: var(--devspace-text-muted);
+  text-transform: capitalize;
+}
+
+.devspace-ai-receipt-artifacts {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 8px;
+}
+
+.devspace-ai-receipt-artifacts code {
+  overflow-wrap: anywhere;
+  color: var(--devspace-text-muted);
+  font-size: var(--devspace-font-caption);
+}
+
+.devspace-ai-flow-editor {
+  width: 100%;
+  min-height: 120px;
+  margin: 8px 0;
+  padding: 8px;
+  border: 1px solid var(--devspace-border);
+  border-radius: var(--devspace-radius-md);
+  background: var(--devspace-bg);
+  color: var(--devspace-text);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: var(--devspace-font-caption);
+  resize: vertical;
+}
+
+#devspace-ai-memory code {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  color: var(--devspace-text-muted);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: var(--devspace-font-caption);
+}
+
 .devspace-ai-approval-actions .devspace-ai-button {
   min-height: 28px;
   font-size: var(--devspace-font-meta);

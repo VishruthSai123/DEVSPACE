@@ -82,6 +82,130 @@ const TOOLS = [
       },
     }
   ),
+  tool(
+    "browser_act",
+    "Execute a policy-checked multi-step browser workflow in one call. Steps run in order and stop at the first failed precondition/assertion unless optional:true. Sensitive fields and new origins pause for approval at that exact step. Use assert steps to verify completion and pass a stable idempotencyKey for submissions. No arbitrary JavaScript.",
+    {
+      steps: {
+        type: "array",
+        minItems: 1,
+        maxItems: 40,
+        items: {
+          type: "object",
+          properties: {
+            op: {
+              type: "string",
+              enum: [
+                "click",
+                "fill",
+                "select",
+                "press",
+                "hover",
+                "scroll",
+                "wait_for",
+                "assert",
+                "extract",
+                "open_tab",
+                "screenshot",
+              ],
+            },
+            target: {
+              type: "object",
+              properties: {
+                ref: { type: "string" },
+                selector: { type: "string" },
+                role: { type: "string" },
+                name: { type: "string" },
+                label: { type: "string" },
+                text: { type: "string" },
+                testId: { type: "string" },
+                nearLabel: { type: "string" },
+                x: { type: "number" },
+                y: { type: "number" },
+              },
+              additionalProperties: false,
+            },
+            ref: { type: "string" },
+            x: { type: "number" },
+            y: { type: "number" },
+            value: { type: "string" },
+            key: { type: "string" },
+            modifiers: {
+              type: "object",
+              properties: {
+                ctrl: { type: "boolean" },
+                alt: { type: "boolean" },
+                shift: { type: "boolean" },
+                meta: { type: "boolean" },
+              },
+            },
+            direction: { type: "string", enum: ["up", "down"] },
+            state: {
+              type: "string",
+              enum: ["present", "absent", "visible", "hidden"],
+            },
+            selector: { type: "string" },
+            url: { type: "string" },
+            timeoutMs: { type: "number" },
+            kind: {
+              type: "string",
+              enum: [
+                "url",
+                "text",
+                "element",
+                "value",
+                "not_visible",
+                "count",
+                "download",
+              ],
+            },
+            equals: { type: "string" },
+            match: { type: "string", enum: ["contains", "equals", "prefix"] },
+            count: { type: "number" },
+            atLeast: { type: "number" },
+            atMost: { type: "number" },
+            fileName: { type: "string" },
+            source: { type: "string" },
+            field: {
+              type: "string",
+              enum: ["text", "value", "href", "attribute"],
+            },
+            attribute: { type: "string" },
+            multiple: { type: "boolean" },
+            max: { type: "number" },
+            maxLength: { type: "number" },
+            fullPage: { type: "boolean" },
+            optional: { type: "boolean" },
+          },
+          required: ["op"],
+          additionalProperties: false,
+        },
+      },
+      idempotencyKey: {
+        type: "string",
+        description:
+          "Stable key for a logical submission; replaying it returns the stored result without repeating side effects.",
+      },
+    },
+    ["steps"]
+  ),
+  tool(
+    "browser_parallel_read",
+    "Read up to four HTTP(S) pages in parallel in background tabs owned by the task tab's container, returning cited excerpts. Read-only; no actions or writes.",
+    {
+      urls: {
+        type: "array",
+        minItems: 1,
+        maxItems: 4,
+        items: { type: "string" },
+      },
+      maxChars: {
+        type: "number",
+        description: "Maximum excerpt characters per page (200-4000).",
+      },
+    },
+    ["urls"]
+  ),
   tool("browser_tabs", "List open browser tabs and the agent's task tab."),
   tool(
     "browser_click",
@@ -232,6 +356,22 @@ const TOOLS = [
     { projectId: { type: "string" } }
   ),
   tool(
+    "devspace_flows_list",
+    "List saved local Flows for a project. Read-only.",
+    { projectId: { type: "string" } }
+  ),
+  tool(
+    "devspace_memory_search",
+    "Search this project's local memory with cited source URLs and timestamps. Read-only and strictly project-scoped.",
+    {
+      query: { type: "string" },
+      projectId: { type: "string" },
+      identityId: { type: "string" },
+      limit: { type: "number" },
+    },
+    ["query"]
+  ),
+  tool(
     "devspace_open_resource",
     "Open a saved DEVSPACE resource in a new tab using its project identity. Requires user approval.",
     {
@@ -277,6 +417,27 @@ async function callHarness(toolName, args) {
 }
 
 function formatResult(result) {
+  if (result?.kind === "batch") {
+    const content = [{ type: "text", text: String(result.text ?? "") }];
+    for (const image of result.images || []) {
+      content.push({
+        type: "image",
+        data: image.data,
+        mimeType: image.mimeType || "image/png",
+      });
+      let privacy = "";
+      if (image.privacy?.redactedFields) {
+        privacy = ` Sensitive fields redacted: ${image.privacy.redactedFields}.`;
+      } else if (image.privacy?.redacted) {
+        privacy = " Sensitive fields redacted.";
+      }
+      content.push({
+        type: "text",
+        text: `Batch screenshot (${image.width}×${image.height} ${image.mode || "viewport"}).${privacy}`,
+      });
+    }
+    return { content };
+  }
   if (result?.kind === "image") {
     const width = result.width ?? 0;
     const height = result.height ?? 0;

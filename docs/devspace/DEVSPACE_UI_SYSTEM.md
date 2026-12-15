@@ -171,7 +171,7 @@ presentation.
   with another identity, Move up, Move down, Edit, and Remove.
 - Project dialog, project switcher, tab manager, identity manager, resource
   cards, and tool cards were inspected after the revamp.
-- `zen/tests/devspace` is green: 136/136 passed (140 checks), including
+- `zen/tests/devspace` is green: 136 passed, 0 failed, 2 todo, including
   resource Open hiding the dashboard while the new tab is still loading and
   unlinked-project workspace repair.
 - Dashboard hover states were normalized: one neutral 96/4 card-hover tint,
@@ -282,3 +282,18 @@ and the tab-manager project filter. Icon-only actions retain `title` and
 `aria-label` tooltips. The browser URL bar placeholder (`Search...`) and other
 Zen strings were restored by refreshing the en-US locale pack through
 `npm run l10n:packs` (now part of `npm run import`).
+
+
+## Agent workspaces: handoff, Flow, receipt, and memory views
+
+- The AI panel keeps one surface and one Zen token system. New secondary views are
+  Receipts & checkpoints (proof timeline, Flow library, checkpoint drafts) and
+  Project memory (cited search, export/delete).
+- Human handoff uses the existing card geometry with a Private badge: Take over,
+  Hand back, and Cancel. Taking over focuses page content without closing the
+  panel; values entered by the person are never rendered into the transcript.
+- Flow review shows steps, side-effect markers, inputs/secret slots, editable JSON,
+  Run, Export, and Delete. Receipts show verification, approvals, handoffs,
+  artifacts, telemetry, and a copyable proof timeline.
+- All panels inherit live Zen light/dark tokens and the existing 20px page-radius
+  system; no separate agent palette or radius scale was introduced.

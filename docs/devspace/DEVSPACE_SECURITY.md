@@ -195,12 +195,37 @@ privacy review, explicit user disclosure, and opt-in behavior where applicable.
   verified on the release branch.
 - The final license/compliance review must be completed by the owner's counsel.
 
+## Batch, handoff, Flows, and memory controls
+
+- `browser_act` evaluates policy per step. New origins and sensitive fields pause
+  at that step; a batch approval cannot skip a sensitive gate. Side-effectful
+  selector self-heal requires approval.
+- Sensitive fills become a human handoff. The provider receives only a filled
+  flag; secrets are excluded from model-visible context, snapshots, screenshots,
+  audit, traces, receipts, and checkpoint step values.
+- Flows are versioned local JSON with allowed origins, risk classes, assertions,
+  secret slots, and idempotency. Export/import removes secret values. A failed or
+  unverified Flow is never reported as successful; the runner exits with an error
+  receipt.
+- Local memory is profile-local and strictly project/identity scoped; search
+  results cite URL/title/timestamp; export and delete are explicit. Automated
+  tests verify that one project's memory cannot be returned by another project.
+- Parallel reads are read-only, limited to four HTTP(S) URLs and three background
+  workers, use the task tab's container/workspace, and deny site policies before
+  loading. They never write, approve, or execute Flows.
+- Inbound MCP tools expose read-only projects/resources/tabs/snapshots, parallel
+  reads, Flow listing, and memory search. Existing browser action tools still run
+  through the same harness policy and approval broker; write-Flow execution stays
+  panel/approval-driven.
+- Checkpoint files and receipts are sanitized local artifacts; the resume UI is a
+  review-first draft rather than an automatic duplicate retry.
+
 ## Test evidence
 
 Engine-independent checks that passed during development:
 
 ```text
-npm run test:devspace   23/23 passed
+npm run test:devspace   24/24 passed
 npm run typecheck       passed
 npm run tokens -- --check passed
 npm audit               1 low (build-time @babel/core)
@@ -208,7 +233,7 @@ npx prettier --check    passed for DEVSPACE new files after formatting
 ```
 
 A local Windows verification build and the `zen/tests/devspace` browser
-mochitest (136 passed, 0 failed, 3 todo) passed; see
+mochitest (136 passed, 0 failed, 2 todo) passed; see
 `DEVSPACE_BUILD_VERIFICATION.md`. Coordinate canvas input, the takeover overlay,
 site-policy controls, native-picker open/cancel, sensitive screenshot
 redaction, screenshot caching/redaction metadata, and Phase 1 benchmark/live
