@@ -364,7 +364,10 @@ and take a fresh screenshot when the target is off-screen or the visual state
 changes. The agent is told never to guess coordinates.
 
 The implementation sequence, policy matrix, references, and verification record
-are in `DEVSPACE_AGENT_CONTROL_PLAN.md`.
+are in `DEVSPACE_AGENT_CONTROL_PLAN.md`. The next evolution roadmap — Fast
+Observation Engine, batched actions/assertions, Takeover & Return/receipts,
+Local Flows, local project memory/parallel workers/inbound MCP-CLI, and final
+hardening — is the living checklist in `DEVSPACE_AGENT_EVOLUTION_PLAN.md`.
 
 Explicitly not available:
 

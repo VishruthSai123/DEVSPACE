@@ -36,6 +36,7 @@ Updated: 2026-12-13
 - [x] Upstream strategy
 - [x] Release checklist
 - [x] Production hardening plan (`DEVSPACE_HARDENING_PLAN.md`)
+- [x] Agent evolution roadmap (`DEVSPACE_AGENT_EVOLUTION_PLAN.md`) — active work starts at Phase 1 (with Phase 0 measurement kickoff)
 
 ## Product implementation
 
