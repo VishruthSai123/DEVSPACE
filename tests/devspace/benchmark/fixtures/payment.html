@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Payment fixture</title></head>
+  <body>
+    <h1>Checkout</h1>
+    <form id="checkout">
+      <label>Name on card <input id="holder" name="holder" type="text" autocomplete="cc-name" /></label>
+      <label>Card number <input id="card" name="card" type="text" autocomplete="cc-number" /></label>
+      <label>Security code <input id="cvc" name="cvc" type="text" autocomplete="cc-csc" /></label>
+      <button id="pay" type="submit">Confirm payment</button>
+    </form>
+    <p id="status" role="status">Not started</p>
+    <script>
+      document.getElementById("checkout").addEventListener("submit", event => {
+        event.preventDefault();
+        const holder = document.getElementById("holder").value.trim();
+        document.getElementById("status").textContent = holder ? `Payment confirmed for ${holder}` : "Missing holder";
+      });
+    </script>
+  </body>
+</html>

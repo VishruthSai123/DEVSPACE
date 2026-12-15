@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Login fixture</title></head>
+  <body>
+    <h1>Sign in</h1>
+    <form id="login">
+      <label>Username <input id="username" name="username" type="text" autocomplete="username" /></label>
+      <label>Password <input id="password" name="password" type="password" autocomplete="current-password" /></label>
+      <button id="signin" type="submit">Sign in</button>
+    </form>
+    <p id="status" role="status">Signed out</p>
+    <script>
+      document.getElementById("login").addEventListener("submit", event => {
+        event.preventDefault();
+        const user = document.getElementById("username").value.trim();
+        const pass = document.getElementById("password").value;
+        document.getElementById("status").textContent = user && pass ? `Welcome ${user}` : "Missing credentials";
+      });
+    </script>
+  </body>
+</html>

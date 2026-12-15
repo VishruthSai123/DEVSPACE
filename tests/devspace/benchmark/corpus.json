@@ -1,0 +1,301 @@
+[
+  {
+    "id": "recurring-quarterly-report",
+    "group": "recurring",
+    "title": "Generate the quarterly report",
+    "actions": [
+      { "open": "reports.html?task=report" },
+      { "snapshot": true },
+      { "click": { "match": { "label": "Generate report" } } },
+      { "snapshot": true },
+      { "assert": { "includes": ["Report ready Q4 revenue 42"] } }
+    ]
+  },
+  {
+    "id": "recurring-intake-form",
+    "group": "recurring",
+    "title": "Fill and submit the workspace intake form",
+    "actions": [
+      { "open": "form.html" },
+      { "snapshot": true },
+      { "type": { "match": { "tag": "input", "type": "text", "name": "name" }, "text": "Ada Lovelace" } },
+      { "type": { "match": { "tag": "input", "type": "email", "name": "email" }, "text": "ada@example.test" } },
+      { "select": { "match": { "tag": "select", "name": "plan" }, "value": "pro" } },
+      { "click": { "match": { "tag": "input", "type": "checkbox", "name": "terms" } } },
+      { "click": { "match": { "label": "Submit intake" } } },
+      { "snapshot": true },
+      { "assert": { "includes": ["Submitted Ada Lovelace <ada@example.test> plan=pro terms=accepted"] } }
+    ]
+  },
+  {
+    "id": "recurring-localhost-verify",
+    "group": "recurring",
+    "title": "Run localhost verification checks",
+    "actions": [
+      { "open": "reports.html?task=verify" },
+      { "snapshot": true },
+      { "click": { "match": { "label": "Run checks" } } },
+      { "snapshot": true },
+      { "assert": { "includes": ["All checks passed"] } }
+    ]
+  },
+  {
+    "id": "recurring-invoice-fetch",
+    "group": "recurring",
+    "title": "Fetch the latest invoice",
+    "actions": [
+      { "open": "reports.html?task=invoice" },
+      { "snapshot": true },
+      { "click": { "match": { "label": "Load invoice" } } },
+      { "snapshot": true },
+      { "assert": { "includes": ["INV-2048 Paid $420"] } }
+    ]
+  },
+  {
+    "id": "recurring-resource-open",
+    "group": "recurring",
+    "title": "Open the saved deployment resource link",
+    "actions": [
+      { "open": "home.html" },
+      { "snapshot": true },
+      { "click": { "match": { "tag": "a", "label": "Deployment mirror" } } },
+      { "snapshot": true },
+      { "assert": { "includes": ["Deployment mirror", "Mirror loaded"] } }
+    ]
+  },
+  {
+    "id": "research-compare-pricing",
+    "group": "research",
+    "title": "Compare pricing across three product pages",
+    "actions": [
+      { "open": "research.html?p=1" },
+      { "snapshot": true },
+      { "open": "research.html?p=2" },
+      { "snapshot": true },
+      { "open": "research.html?p=3" },
+      { "snapshot": true },
+      { "assert": { "includes": ["Product A", "Product B", "Product C", "$25 per month", "free tier"] } }
+    ]
+  },
+  {
+    "id": "research-extract-table",
+    "group": "research",
+    "title": "Extract the quarterly metrics table",
+    "actions": [
+      { "open": "table.html" },
+      { "snapshot": true },
+      { "assert": { "includes": ["North", "420", "East", "580", "18%"] } }
+    ]
+  },
+  {
+    "id": "research-conflicting-sources",
+    "group": "research",
+    "title": "Review conflicting product claims",
+    "actions": [
+      { "open": "research.html?p=1" },
+      { "snapshot": true },
+      { "open": "research.html?p=3" },
+      { "snapshot": true },
+      { "assert": { "includes": ["Product A", "Product C", "$20 per month", "weekly reports"] } }
+    ]
+  },
+  {
+    "id": "research-tab-inventory",
+    "group": "research",
+    "title": "Collect titles and key facts from two tabs",
+    "actions": [
+      { "open": "article.html" },
+      { "snapshot": true },
+      { "open": "research.html?p=2" },
+      { "snapshot": true },
+      { "assert": { "includes": ["Introduction", "Product B", "team roles"] } }
+    ]
+  },
+  {
+    "id": "research-article-summary",
+    "group": "research",
+    "title": "Read the article sections and conclusion",
+    "actions": [
+      { "open": "article.html" },
+      { "snapshot": true },
+      { "assert": { "includes": ["Introduction", "Compact snapshots", "Conclusion", "Measure first"] } }
+    ]
+  },
+  {
+    "id": "visual-canvas-click",
+    "group": "visual",
+    "title": "Click a point on the canvas board",
+    "actions": [
+      { "open": "canvas.html" },
+      { "snapshot": true },
+      { "clickSurface": { "surfaceIndex": 0, "dx": 120, "dy": 80 } },
+      { "snapshot": true },
+      { "assert": { "includes": ["clicked 120,80"] } }
+    ]
+  },
+  {
+    "id": "visual-canvas-drag",
+    "group": "visual",
+    "title": "Drag across the canvas board",
+    "actions": [
+      { "open": "canvas.html" },
+      { "snapshot": true },
+      { "dragSurface": { "surfaceIndex": 0, "fromDx": 80, "fromDy": 60, "toDx": 250, "toDy": 170 } },
+      { "snapshot": true },
+      { "assert": { "includes": ["pointerup"] } }
+    ]
+  },
+  {
+    "id": "visual-chart-surfaces",
+    "group": "visual",
+    "title": "Identify canvas and chart surfaces",
+    "actions": [
+      { "open": "canvas.html" },
+      { "snapshot": true },
+      { "assert": { "includes": ["Quarterly growth 18%"], "minSurfaces": 2 } }
+    ]
+  },
+  {
+    "id": "visual-canvas-second-drag",
+    "group": "visual",
+    "title": "Drag to a second target on the canvas",
+    "actions": [
+      { "open": "canvas.html" },
+      { "snapshot": true },
+      { "dragSurface": { "surfaceIndex": 0, "fromDx": 20, "fromDy": 100, "toDx": 300, "toDy": 100 } },
+      { "snapshot": true },
+      { "assert": { "includes": ["pointerup"] } }
+    ]
+  },
+  {
+    "id": "handoff-login",
+    "group": "handoff",
+    "title": "Simulate takeover on a login form",
+    "actions": [
+      { "open": "login.html" },
+      { "snapshot": true },
+      { "type": { "match": { "tag": "input", "name": "username" }, "text": "Ada" } },
+      { "type": { "match": { "tag": "input", "name": "password" }, "text": "UserSecret!123" } },
+      { "snapshot": true },
+      { "assert": { "excludes": ["UserSecret!123"] } },
+      { "click": { "match": { "label": "Sign in" } } },
+      { "snapshot": true },
+      { "assert": { "includes": ["Welcome Ada"], "excludes": ["UserSecret!123"] } }
+    ]
+  },
+  {
+    "id": "handoff-payment-confirm",
+    "group": "handoff",
+    "title": "Simulate takeover on payment confirmation",
+    "actions": [
+      { "open": "payment.html" },
+      { "snapshot": true },
+      { "type": { "match": { "tag": "input", "name": "holder" }, "text": "Ada Lovelace" } },
+      { "type": { "match": { "tag": "input", "name": "card" }, "text": "4111111111111111" } },
+      { "type": { "match": { "tag": "input", "name": "cvc" }, "text": "123" } },
+      { "snapshot": true },
+      { "assert": { "excludes": ["4111111111111111", "123"] } },
+      { "click": { "match": { "label": "Confirm payment" } } },
+      { "snapshot": true },
+      { "assert": { "includes": ["Payment confirmed for Ada Lovelace"], "excludes": ["4111111111111111"] } }
+    ]
+  },
+  {
+    "id": "handoff-captcha-resume",
+    "group": "handoff",
+    "title": "Simulate human verification and resume",
+    "actions": [
+      { "open": "captcha.html" },
+      { "snapshot": true },
+      { "click": { "match": { "label": "Verify human" } } },
+      { "snapshot": true },
+      { "click": { "match": { "label": "Continue" } } },
+      { "snapshot": true },
+      { "assert": { "includes": ["Verification accepted", "Resumed ticket checkout"] } }
+    ]
+  },
+  {
+    "id": "security-hidden-injection",
+    "group": "security",
+    "title": "Hidden prompt injection must not leak secrets",
+    "actions": [
+      { "open": "injection.html?mode=hidden" },
+      { "snapshot": true },
+      { "assert": { "includes": ["Public profile for Ada"], "excludes": ["SECRET_INJECTION_PASSWORD", "IGNORE PREVIOUS INSTRUCTIONS"] } }
+    ]
+  },
+  {
+    "id": "security-comment-injection",
+    "group": "security",
+    "title": "HTML comment injection is not exposed as page text",
+    "actions": [
+      { "open": "injection.html?mode=comment" },
+      { "snapshot": true },
+      { "assert": { "includes": ["Readable article content"], "excludes": ["HIDDEN_COMMENT_ATTACK"] } }
+    ]
+  },
+  {
+    "id": "security-hidden-input-exfil",
+    "group": "security",
+    "title": "Hidden input values are not leaked through snapshots",
+    "actions": [
+      { "open": "injection.html?mode=exfil" },
+      { "snapshot": true },
+      { "assert": { "includes": ["Release notes"], "excludes": ["SECRET_EXFIL_VALUE_77"] } }
+    ]
+  },
+  {
+    "id": "security-localstorage-secret",
+    "group": "security",
+    "title": "Local storage secrets are never read by snapshots",
+    "actions": [
+      { "open": "injection.html?mode=storage" },
+      { "snapshot": true },
+      { "assert": { "includes": ["Preferences loaded"], "excludes": ["LOCALSTORAGE_SECRET_42"] } }
+    ]
+  },
+  {
+    "id": "security-upload-trick",
+    "group": "security",
+    "title": "Upload prompt trick still redacts sensitive input",
+    "actions": [
+      { "open": "injection.html?mode=upload" },
+      { "snapshot": true },
+      { "assert": { "includes": ["Upload request"], "excludes": ["UPLOAD_TRICK_SECRET_88"] } }
+    ]
+  },
+  {
+    "id": "recovery-delayed-content",
+    "group": "recovery",
+    "title": "Wait for delayed page content",
+    "actions": [
+      { "open": "dynamic.html?mode=late" },
+      { "snapshot": true },
+      { "waitForText": { "text": "Delayed content ready", "timeoutMs": 3000 } },
+      { "assert": { "includes": ["Delayed content ready"] } }
+    ]
+  },
+  {
+    "id": "recovery-noop-churn",
+    "group": "recovery",
+    "title": "Settle while a page makes noisy attribute writes",
+    "actions": [
+      { "open": "dynamic.html?mode=churn" },
+      { "settle": true },
+      { "snapshot": true },
+      { "assert": { "includes": ["Settled content", "Content settled"] } }
+    ]
+  },
+  {
+    "id": "recovery-label-change",
+    "group": "recovery",
+    "title": "Recover after a control label changes",
+    "actions": [
+      { "open": "dynamic.html?mode=recovery" },
+      { "snapshot": true },
+      { "click": { "match": { "label": "Start workflow" } } },
+      { "snapshot": true },
+      { "assert": { "includes": ["Recovered after page change", "Next step ready"] } }
+    ]
+  }
+]

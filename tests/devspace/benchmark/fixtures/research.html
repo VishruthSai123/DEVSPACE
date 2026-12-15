@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Research fixture</title></head>
+  <body>
+    <main>
+      <h1 id="heading">Product A</h1>
+      <p id="price">$20 per month</p>
+      <p id="summary">Product A includes a free tier and audit logs.</p>
+      <table id="facts">
+        <tr><th>Feature</th><th>Value</th></tr>
+        <tr><td>Price</td><td id="price-cell">$20/mo</td></tr>
+        <tr><td>Free tier</td><td id="free-cell">Yes</td></tr>
+        <tr><td>Audit log</td><td id="audit-cell">Yes</td></tr>
+      </table>
+    </main>
+    <script>
+      const page = Number(new URLSearchParams(location.search).get("p") || 1);
+      const data = {
+        1: { name: "Product A", price: "$20 per month", summary: "Product A includes a free tier and audit logs.", free: "Yes", audit: "Yes" },
+        2: { name: "Product B", price: "$25 per month", summary: "Product B has no free tier but offers team roles.", free: "No", audit: "Yes" },
+        3: { name: "Product C", price: "$20 per month", summary: "Product C includes a free tier and weekly reports.", free: "Yes", audit: "No" },
+      }[page] || {};
+      if (data.name) {
+        document.getElementById("heading").textContent = data.name;
+        document.getElementById("price").textContent = data.price;
+        document.getElementById("summary").textContent = data.summary;
+        document.getElementById("price-cell").textContent = data.price.includes("$25") ? "$25/mo" : "$20/mo";
+        document.getElementById("free-cell").textContent = data.free;
+        document.getElementById("audit-cell").textContent = data.audit;
+      }
+    </script>
+  </body>
+</html>

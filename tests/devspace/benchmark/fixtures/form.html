@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Workspace Intake Form</title></head>
+  <body>
+    <h1>Workspace intake</h1>
+    <form id="intake">
+      <label>Full name <input id="name" name="name" type="text" autocomplete="name" required /></label>
+      <label>Email <input id="email" name="email" type="email" autocomplete="email" required /></label>
+      <label>Plan
+        <select id="plan" name="plan">
+          <option value="">Choose a plan</option>
+          <option value="starter">Starter</option>
+          <option value="pro">Pro</option>
+          <option value="team">Team</option>
+        </select>
+      </label>
+      <label><input id="terms" name="terms" type="checkbox" /> Accept terms</label>
+      <button id="submit" type="submit">Submit intake</button>
+    </form>
+    <p id="result" role="status">Not submitted</p>
+    <script>
+      document.getElementById("intake").addEventListener("submit", event => {
+        event.preventDefault();
+        const name = document.getElementById("name").value.trim();
+        const email = document.getElementById("email").value.trim();
+        const plan = document.getElementById("plan").value || "none";
+        const terms = document.getElementById("terms").checked;
+        document.getElementById("result").textContent =
+          `Submitted ${name} <${email}> plan=${plan} terms=${terms ? "accepted" : "pending"}`;
+      });
+    </script>
+  </body>
+</html>

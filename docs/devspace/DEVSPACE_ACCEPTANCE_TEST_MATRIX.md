@@ -42,13 +42,13 @@ not a design review.
 ## Static/unit checks already executed
 
 ```text
-npm run test:devspace                 22/22 passed
+npm run test:devspace                 23/23 passed
 npm run typecheck                     passed
 npm run tokens -- --check             passed
 mach configure                        passed (Windows SDK 10.0.26100)
 mach build -j4                        passed (local non-LTO verification build)
 mach mochitest --headless zen/tests/devspace
-                                      136/136 passed (140 checks)
+                                      136 passed, 0 failed, 3 todo
 mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace
                                       0 errors, 0 warnings
 ```

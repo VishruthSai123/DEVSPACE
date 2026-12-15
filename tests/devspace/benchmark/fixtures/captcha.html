@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Human verification fixture</title></head>
+  <body>
+    <h1>Ticketing portal</h1>
+    <p id="challenge">Please confirm you are human.</p>
+    <button id="verify" type="button">Verify human</button>
+    <button id="continue" type="button" disabled>Continue</button>
+    <p id="status" role="status">Waiting</p>
+    <script>
+      const verify = document.getElementById("verify");
+      const proceed = document.getElementById("continue");
+      verify.addEventListener("click", () => {
+        verify.disabled = true;
+        proceed.disabled = false;
+        document.getElementById("challenge").textContent = "Verification accepted";
+      });
+      proceed.addEventListener("click", () => {
+        document.getElementById("status").textContent = "Resumed ticket checkout";
+      });
+    </script>
+  </body>
+</html>

@@ -216,7 +216,7 @@ Updated: 2026-12-13
 | Check | Result |
 | --- | --- |
 | `npm ci` | Passed |
-| `npm run test:devspace` | 22/22 passed |
+| `npm run test:devspace` | 23/23 passed |
 | `npm run typecheck` | Passed |
 | `npm run tokens -- --check` | Passed |
 | Targeted `mach lint zen/devspace` | 0 code errors; only clang-format setup failure |
@@ -225,7 +225,7 @@ Updated: 2026-12-13
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 136/136 passed (140 checks, headless), including the reference layout, omnibox, quick-connect, dashboard resource-open dismissal, unlinked-project workspace repair, AI empty/active state, approval origin/sensitive UI, coordinate takeover controls, site-policy controls, AI docked split geometry, long-chat transcript scrolling, live Zen theme inheritance, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
+| Browser mochitests | Passed: `zen/tests/devspace` 136 passed, 0 failed, 3 todo (headless), including the reference layout, omnibox, quick-connect, dashboard resource-open dismissal, unlinked-project workspace repair, AI empty/active state, approval origin/sensitive UI, coordinate takeover controls, site-policy controls, AI docked split geometry, long-chat transcript scrolling, live Zen theme inheritance, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -295,8 +295,9 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   project created and linked its workspace and rendered its resource card.
   Hover evidence: `devspace-dashboard-hover.png` (dark readable Open ink on a
   light card-hover row with a distinct control border).
-- Final verification: lint 0, unit 22/22, typecheck passed, browser mochitest
-  136/136 passed (140 checks). Evidence: `devspace-dashboard.png`,
+- Final verification: lint 0, unit 23/23, typecheck passed, token check passed,
+  browser mochitest 136 passed with 0 failures (3 todo). Evidence:
+  `devspace-dashboard.png`,
   `devspace-dashboard-light.png`, `devspace-dashboard-tablet.png`,
   `devspace-dashboard-tablet-light.png`, `devspace-dashboard-mobile.png`,
   `devspace-dashboard-mobile-light.png`, `devspace-ai-empty.png`,
@@ -368,6 +369,21 @@ No external action is claimed as completed in this document.
 - [x] Audit viewer with export to NDJSON and clear; task history with resume.
 - [x] Unified 80-step and 15-minute task limits.
 - [x] Stdio MCP server for external MCP-capable agents.
+- [x] Phase 1 Fast Observation Engine + Step 1.0 tracing/benchmark lab:
+      bounded local `traces.ndjson` spans (provider startup, model usage, MCP
+      round trips, bridge/actor/settle, snapshots/screenshots, approvals,
+      recoveries, task summary) with no typed text/secrets; compact interactive
+      DOM index with stable refs, sectioned text, canvas/cross-origin limits,
+      occlusion checks; mutation-delta snapshots with periodic/forced full
+      refresh; event-driven settle with busy/spinner/resource detection and
+      adaptive per-origin quiet window, explicit `browser_wait_for`; DOM-first
+      smart vision with per-task viewport screenshot cache and redaction/cache
+      metadata; parent-only `pageMeta` policy lookup; explicit provider effort
+      settings. Matched 25-task benchmark: 25/25 verified, 2.54x median wall
+      time, observation tokens/step -53.1%, snapshot median 4.1 ms, settle -69%;
+      live 5-task Codex suite verified 5/5 with screenshots 3→0, turns 48→20,
+      snapshot bytes -85%; screenshot cache/redaction smoke passed. Details and
+      artifacts in `DEVSPACE_AI.md` and `DEVSPACE_AGENT_EVOLUTION_PLAN.md`.
 - [x] Settings and task data under `<profile>/devspace/ai/`.
 - [x] Native right-side AI sidebar that shrinks the browser content viewport,
       with a persisted draggable width, tablet reflow, and mobile full-screen

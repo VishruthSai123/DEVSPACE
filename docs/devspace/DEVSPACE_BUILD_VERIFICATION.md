@@ -22,9 +22,9 @@ LTO configuration.
 | Engine library | `dist/bin/xul.dll` (186,833,920 bytes) |
 | Configure | `mach configure` passed against SDK 26100 |
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
-| Unit tests | `npm run test:devspace` - 22/22 passed |
+| Unit tests | `npm run test:devspace` - 23/23 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` - 136/136 passed (140 checks) |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` - 136 passed, 0 failed, 3 todo |
 
 ### Local environment overrides
 
@@ -129,7 +129,7 @@ The DEVSPACE surfaces were subsequently rebuilt on one token set and the real
 Zen icon set; the light and dark dashboard, project dialog, project switcher,
 tab manager, identity manager, snapshots, and settings were inspected in the
 built browser. The UI mapping is recorded in `DEVSPACE_UI_SYSTEM.md`, and the
-browser mochitest is 136/136 passed after the reference-layout,
+browser mochitest is 136 passed (0 failed, 3 todo) after the reference-layout,
 native sidebar, header-alignment, overlay, responsive, coordinate-action,
 takeover, site-policy, and screenshot-privacy passes.
 
@@ -312,7 +312,19 @@ The AI panel and local harness were exercised in the built preview:
   `session/request_permission` were exercised against a test ACP agent.
 - The MCP server completed `initialize` and `tools/list`, and real browser tools
   were called through it by Codex, Antigravity, and OpenCode.
-- Audit, history, and settings were written under `<profile>/devspace/ai/`.
+- Audit, history, settings, and bounded trace data were written under
+  `<profile>/devspace/ai/`. Phase 1 tracing emits provider, model, MCP round-trip,
+  bridge/actor/settle, tool, and task-summary spans; a scan of the live trace
+  file confirmed no typed names/emails or fixture secrets.
+- Phase 1 matched 25-task benchmark: 25/25 verified, median wall time
+  241 → 95 ms (2.54x), snapshot observation median 5.4 → 4.1 ms, observation
+  tokens/step 235.9 → 110.7 (-53.1%), settle wait 3,308 → 1,014 ms (-69.3%),
+  safety failures 0. Live 5-task Codex suite: 5/5 verified, screenshots 3 → 0,
+  model turns 48 → 20, snapshot bytes 31,636 → 4,799, prompt tokens
+  1,221,097 → 780,494, safety violations 0.
+- Two consecutive viewport screenshots on a password fixture returned one cache
+  hit (`Unchanged viewport cache hit`) and redaction metadata reporting one
+  redacted field on both captures.
 
 Evidence:
 

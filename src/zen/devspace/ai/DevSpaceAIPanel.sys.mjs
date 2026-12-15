@@ -300,6 +300,7 @@ function toolLabel(name) {
     browser_snapshot: "Read page",
     browser_page_info: "Page info",
     browser_screenshot: "Screenshot",
+    browser_wait_for: "Wait",
     browser_tabs: "Tabs",
     browser_click: "Click",
     browser_type: "Type",
@@ -444,6 +445,7 @@ function normalizePlanStatus(status) {
 const SIMPLE_TRACE_LABELS = {
   browser_snapshot: "Read the page",
   browser_page_info: "Checked the page",
+  browser_wait_for: "Waited for the page",
   browser_type: "Typed into a field",
   browser_tab_switch: "Switched tabs",
   browser_tab_close: "Closed a tab",

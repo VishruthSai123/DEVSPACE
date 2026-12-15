@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Canvas benchmark</title></head>
+  <body>
+    <main>
+      <h1>Canvas board</h1>
+      <canvas id="board" width="480" height="220" tabindex="0" aria-label="Benchmark canvas board" style="border:1px solid #777;display:block"></canvas>
+      <p id="status" role="status">Canvas ready</p>
+      <svg width="320" height="140" role="img" aria-label="Quarterly chart"><rect width="320" height="140" fill="#eee"></rect><text x="20" y="40">Quarterly growth 18%</text></svg>
+      <button id="reset" type="button">Reset board</button>
+    </main>
+    <script>
+      const canvas = document.getElementById("board");
+      const ctx = canvas.getContext("2d");
+      const status = document.getElementById("status");
+      let dragging = false;
+      let moved = false;
+      let marker = null;
+      const draw = () => {
+        ctx.fillStyle = "#f4f0e8";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = "#bbb";
+        for (let x = 0; x < canvas.width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+        for (let y = 0; y < canvas.height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+        if (marker) { ctx.beginPath(); ctx.fillStyle = "#c53a64"; ctx.arc(marker.x, marker.y, 10, 0, Math.PI * 2); ctx.fill(); }
+      };
+      const point = event => {
+        const rect = canvas.getBoundingClientRect();
+        return { x: Math.round(event.clientX - rect.left), y: Math.round(event.clientY - rect.top) };
+      };
+      canvas.addEventListener("pointerdown", event => { dragging = true; moved = false; marker = point(event); draw(); status.textContent = `pointerdown ${marker.x},${marker.y}`; });
+      canvas.addEventListener("pointermove", event => { if (dragging) { moved = true; marker = point(event); draw(); status.textContent = `dragged ${marker.x},${marker.y}`; } });
+      canvas.addEventListener("pointerup", event => { dragging = false; marker = point(event); draw(); status.textContent = `pointerup ${marker.x},${marker.y}`; });
+      canvas.addEventListener("click", event => { if (moved) return; const p = point(event); status.textContent = `clicked ${p.x},${p.y}`; });
+      document.getElementById("reset").addEventListener("click", () => { marker = null; draw(); status.textContent = "Canvas reset"; });
+      draw();
+    </script>
+  </body>
+</html>

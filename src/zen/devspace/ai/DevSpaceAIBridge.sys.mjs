@@ -12,6 +12,15 @@ const ACTOR_CHILD_URI =
   "resource:///modules/zen/devspace/ai/DevSpaceAgentChild.sys.mjs";
 let actorRegistered = false;
 
+function hashToken(value) {
+  let hash = 5381;
+  const text = String(value);
+  for (let index = 0; index < text.length; index++) {
+    hash = ((hash << 5) + hash + text.charCodeAt(index)) >>> 0;
+  }
+  return hash.toString(16);
+}
+
 function systemPrincipal() {
   return Services.scriptSecurityManager.getSystemPrincipal();
 }
@@ -32,6 +41,10 @@ export class DevSpaceAIBridge {
   #host;
   #store = getDevSpaceStore();
   #taskTabId = null;
+  #actorMs = 0;
+  #settleMs = 0;
+  #screenshotCache = new Map();
+  #settleQuietByOrigin = new Map();
 
   static ensureActorRegistered() {
     if (actorRegistered) {
@@ -128,12 +141,20 @@ export class DevSpaceAIBridge {
     return actor;
   }
 
-  async #query(tab, name, data, attempts = 4) {
+  async #query(tab, name, data, attempts = 4, trackActor = true) {
     let lastError;
     for (let attempt = 0; attempt < attempts; attempt++) {
+      const started = Date.now();
       try {
-        return await this.#actor(tab).sendQuery(name, data);
+        const result = await this.#actor(tab).sendQuery(name, data);
+        if (trackActor) {
+          this.#actorMs += Date.now() - started;
+        }
+        return result;
       } catch (error) {
+        if (trackActor) {
+          this.#actorMs += Date.now() - started;
+        }
         lastError = error;
         if (!/destroyed|not available|no longer|not yet/i.test(String(error))) {
           throw error;
@@ -148,30 +169,109 @@ export class DevSpaceAIBridge {
   }
 
   async #waitForLoad(browser, timeout = 20000) {
-    if (!browser?.webProgress?.isLoadingDocument) {
-      return;
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      let loading = false;
+      try {
+        loading = !!browser?.webProgress?.isLoadingDocument;
+      } catch {
+        loading = false;
+      }
+      if (!loading) {
+        return;
+      }
+      await new Promise(resolve => this.#window.setTimeout(resolve, 25));
     }
-    await new Promise(resolve => {
-      let settled = false;
-      const finish = () => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        this.#window.clearTimeout(timer);
-        browser.removeEventListener("load", finish);
-        resolve();
-      };
-      const timer = this.#window.setTimeout(finish, timeout);
-      browser.addEventListener("load", finish, { once: true });
-    });
   }
 
-  async #settle(browser, delay = 220) {
-    await new Promise(resolve => this.#window.setTimeout(resolve, delay));
-    if (browser?.webProgress?.isLoadingDocument) {
-      await this.#waitForLoad(browser, 15000);
+  async #waitForNavigation(tab, expected = "") {
+    const browser = tab.linkedBrowser;
+    let before = "";
+    try {
+      before = browser?.currentURI?.spec || "";
+    } catch {
+      before = "";
     }
+    const deadline = Date.now() + 4000;
+    while (Date.now() < deadline) {
+      let loading = false;
+      let uri = "";
+      try {
+        loading = !!browser?.webProgress?.isLoadingDocument;
+        uri = browser?.currentURI?.spec || "";
+      } catch {
+        loading = false;
+        uri = "";
+      }
+      if (loading) {
+        break;
+      }
+      if (expected ? uri === expected : uri !== before) {
+        break;
+      }
+      await new Promise(resolve => this.#window.setTimeout(resolve, 20));
+    }
+    await this.#waitForLoad(browser, 20000);
+  }
+
+  async #settle(tab, { timeout = 1200, quiet = 60 } = {}) {
+    const started = Date.now();
+    const browser = tab.linkedBrowser;
+    let origin = "";
+    try {
+      origin = new URL(browser?.currentURI?.spec || "").origin;
+    } catch {
+      origin = "";
+    }
+    const offset = origin ? this.#settleQuietByOrigin.get(origin) || 0 : 0;
+    const effectiveQuiet = Math.min(500, quiet + offset);
+    const ask = async queryTimeout => {
+      let timer = 0;
+      try {
+        return await Promise.race([
+          this.#query(
+            tab,
+            "DevSpace:WaitSettled",
+            { timeout: queryTimeout, quiet: effectiveQuiet },
+            1
+          ),
+          new Promise((_, reject) => {
+            timer = this.#window.setTimeout(
+              () => reject(new Error("Settle query timed out.")),
+              queryTimeout + 2500
+            );
+          }),
+        ]);
+      } finally {
+        this.#window.clearTimeout(timer);
+      }
+    };
+    let result = null;
+    if (browser?.webProgress?.isLoadingDocument) {
+      await this.#waitForLoad(browser, Math.max(15000, timeout + 4000));
+    }
+    try {
+      result = await ask(timeout);
+    } catch (error) {
+      if (/Unknown DEVSPACE agent message/i.test(String(error))) {
+        await new Promise(resolve => this.#window.setTimeout(resolve, 40));
+      } else {
+        await this.#waitForLoad(browser, 8000);
+        try {
+          result = await ask(Math.min(timeout, 800));
+        } catch {
+          // The document may still be changing; the next snapshot will retry.
+        }
+      }
+    }
+    if (origin && result) {
+      if (result.settled === false) {
+        this.#settleQuietByOrigin.set(origin, Math.min(240, offset + 40));
+      } else if (offset > 0 && (Number(result.mutations) || 0) <= 2) {
+        this.#settleQuietByOrigin.set(origin, Math.max(0, offset - 10));
+      }
+    }
+    this.#settleMs += Date.now() - started;
   }
 
   #pageResult(tab, extra = {}) {
@@ -189,6 +289,8 @@ export class DevSpaceAIBridge {
     const tab = this.#targetTab();
     const result = await this.#query(tab, "DevSpace:Snapshot", {
       maxElements: params.maxElements,
+      maxText: params.maxText,
+      full: !!params.full,
     });
     this.#syncTaskTab(tab);
     return { ...result, tabId: this.#tabId(tab) };
@@ -201,32 +303,98 @@ export class DevSpaceAIBridge {
     return { ...result, tabId: this.#tabId(tab) };
   }
 
+  pageMeta() {
+    const tab = this.#targetTab();
+    return this.#pageResult(tab);
+  }
+
+  async waitFor(params = {}) {
+    const tab = this.#targetTab();
+    const result = await this.#query(tab, "DevSpace:WaitFor", {
+      text: params.text,
+      state: params.state,
+      selector: params.selector,
+      url: params.url,
+      ref: params.ref,
+      timeoutMs: params.timeoutMs,
+      quiet: params.quiet,
+    });
+    if (result?.matched) {
+      await this.#settle(tab, { timeout: 300, quiet: 50 });
+      this.#adoptTab(tab);
+    }
+    return this.#pageResult(tab, {
+      ok: !!result?.matched,
+      matched: !!result?.matched,
+      ...result,
+    });
+  }
+
+  async resetTask() {
+    this.#screenshotCache.clear();
+    try {
+      const tab = this.#targetTab();
+      await this.#query(tab, "DevSpace:Reset", undefined, 1);
+    } catch {
+      // No controllable page yet; the next task will start fresh.
+    }
+    return { ok: true };
+  }
+
   async describe({ ref }) {
     const tab = this.#targetTab();
     return this.#query(tab, "DevSpace:Describe", { ref });
   }
 
+  async #awaitPossibleNavigation(tab, beforeUrl = "") {
+    const browser = tab.linkedBrowser;
+    const deadline = Date.now() + 100;
+    while (Date.now() < deadline) {
+      let loading = false;
+      let url = beforeUrl;
+      try {
+        loading = !!browser?.webProgress?.isLoadingDocument;
+        url = browser?.currentURI?.spec || "";
+      } catch {
+        break;
+      }
+      if (loading || (beforeUrl && url !== beforeUrl)) {
+        break;
+      }
+      await new Promise(resolve => this.#window.setTimeout(resolve, 10));
+    }
+    await this.#waitForLoad(browser, 20000);
+  }
+
   async click({ ref = "", x, y } = {}) {
     const tab = this.#targetTab();
+    const beforeUrl = tab.linkedBrowser?.currentURI?.spec || "";
     const result = await this.#query(tab, "DevSpace:Click", {
       ref,
       x,
       y,
     });
-    await this.#settle(tab.linkedBrowser);
+    if (result?.mayNavigate) {
+      await this.#awaitPossibleNavigation(tab, beforeUrl);
+    }
+    await this.#settle(tab, { timeout: 1000, quiet: 60 });
     this.#adoptTab(tab);
     return this.#pageResult(tab, { action: result });
   }
 
   async type({ ref, text, submit = false }) {
     const tab = this.#targetTab();
+    const beforeUrl = tab.linkedBrowser?.currentURI?.spec || "";
     const result = await this.#query(tab, "DevSpace:Type", {
       ref,
       text,
       submit,
     });
     if (submit) {
-      await this.#settle(tab.linkedBrowser);
+      if (result?.mayNavigate) {
+        await this.#awaitPossibleNavigation(tab, beforeUrl);
+      }
+      await this.#settle(tab, { timeout: 1000, quiet: 60 });
       this.#adoptTab(tab);
     }
     return this.#pageResult(tab, { action: result });
@@ -257,7 +425,7 @@ export class DevSpaceAIBridge {
       x,
       y,
     });
-    await this.#settle(tab.linkedBrowser, 120);
+    await this.#settle(tab, { timeout: 500, quiet: 50 });
     return this.#pageResult(tab, { action: result });
   }
 
@@ -271,18 +439,22 @@ export class DevSpaceAIBridge {
       toX,
       toY,
     });
-    await this.#settle(tab.linkedBrowser, 180);
+    await this.#settle(tab, { timeout: 700, quiet: 60 });
     return this.#pageResult(tab, { action: result });
   }
 
   async key({ ref = "", key = "Enter", modifiers = {} } = {}) {
     const tab = this.#targetTab();
+    const beforeUrl = tab.linkedBrowser?.currentURI?.spec || "";
     const result = await this.#query(tab, "DevSpace:Key", {
       ref,
       key,
       modifiers,
     });
-    await this.#settle(tab.linkedBrowser, 180);
+    if (result?.mayNavigate) {
+      await this.#awaitPossibleNavigation(tab, beforeUrl);
+    }
+    await this.#settle(tab, { timeout: 800, quiet: 60 });
     this.#adoptTab(tab);
     return this.#pageResult(tab, { action: result });
   }
@@ -321,7 +493,8 @@ export class DevSpaceAIBridge {
     await tab.linkedBrowser.loadURI(Services.io.newURI(target), {
       triggeringPrincipal: systemPrincipal(),
     });
-    await this.#settle(tab.linkedBrowser, 400);
+    await this.#waitForNavigation(tab, target);
+    await this.#settle(tab, { timeout: 1500, quiet: 80 });
     this.#adoptTab(tab);
     return this.#pageResult(tab);
   }
@@ -329,21 +502,27 @@ export class DevSpaceAIBridge {
   async back() {
     const tab = this.#targetTab();
     tab.linkedBrowser.goBack();
-    await this.#settle(tab.linkedBrowser, 250);
+    await this.#waitForNavigation(tab);
+    await this.#settle(tab, { timeout: 1500, quiet: 80 });
+    this.#adoptTab(tab);
     return this.#pageResult(tab);
   }
 
   async forward() {
     const tab = this.#targetTab();
     tab.linkedBrowser.goForward();
-    await this.#settle(tab.linkedBrowser, 250);
+    await this.#waitForNavigation(tab);
+    await this.#settle(tab, { timeout: 1500, quiet: 80 });
+    this.#adoptTab(tab);
     return this.#pageResult(tab);
   }
 
   async reload() {
     const tab = this.#targetTab();
     tab.linkedBrowser.reload();
-    await this.#settle(tab.linkedBrowser, 250);
+    await this.#waitForNavigation(tab);
+    await this.#settle(tab, { timeout: 1500, quiet: 80 });
+    this.#adoptTab(tab);
     return this.#pageResult(tab);
   }
 
@@ -402,7 +581,8 @@ export class DevSpaceAIBridge {
     this.#window.gBrowser.selectedTab = tab;
     this.#setTaskTab(tab);
     this.#adoptTab(tab);
-    await this.#settle(tab.linkedBrowser, 400);
+    await this.#waitForNavigation(tab, target);
+    await this.#settle(tab, { timeout: 1500, quiet: 80 });
     return this.#pageResult(tab);
   }
 
@@ -512,6 +692,7 @@ export class DevSpaceAIBridge {
     return redacted;
   }
 
+  // eslint-disable-next-line complexity
   async screenshot({ fullPage = false, ref = "" } = {}) {
     const tab = this.#targetTab();
     const browser = tab.linkedBrowser;
@@ -522,6 +703,34 @@ export class DevSpaceAIBridge {
     await this.#query(tab, "DevSpace:ClearHighlight", undefined, 1).catch(
       () => {}
     );
+    const viewportRequest = !fullPage && !ref;
+    let visual = null;
+    let cacheKey = "";
+    if (viewportRequest) {
+      try {
+        visual = await this.#query(tab, "DevSpace:VisualState");
+      } catch {
+        visual = null;
+      }
+      if (visual?.cacheable) {
+        cacheKey = hashToken(
+          `${visual.url}|${visual.width}x${visual.height}|${visual.scrollX},${visual.scrollY}|${visual.mutationSerial}`
+        );
+        const cached = this.#screenshotCache.get(cacheKey);
+        if (cached) {
+          this.#screenshotCache.delete(cacheKey);
+          this.#screenshotCache.set(cacheKey, cached);
+          return {
+            ...cached.result,
+            cache: {
+              hit: true,
+              key: cacheKey,
+              ageMs: Date.now() - cached.cachedAt,
+            },
+          };
+        }
+      }
+    }
     const sensitiveInfo = await this.#query(tab, "DevSpace:SensitiveRects");
     const sensitiveRects = Array.isArray(sensitiveInfo?.rects)
       ? sensitiveInfo.rects
@@ -601,7 +810,7 @@ export class DevSpaceAIBridge {
       canvas.height
     );
     const dataUrl = canvas.toDataURL("image/png");
-    return {
+    const result = {
       mimeType: "image/png",
       data: dataUrl.slice(dataUrl.indexOf(",") + 1),
       width: canvas.width,
@@ -619,8 +828,23 @@ export class DevSpaceAIBridge {
         sensitiveFieldRedaction: true,
         detectedFields: sensitiveRects.length,
         redactedFields,
+        redacted: redactedFields > 0,
       },
     };
+    if (viewportRequest && visual?.cacheable && cacheKey) {
+      this.#screenshotCache.set(cacheKey, {
+        result,
+        cachedAt: Date.now(),
+      });
+      while (this.#screenshotCache.size > 8) {
+        this.#screenshotCache.delete(this.#screenshotCache.keys().next().value);
+      }
+      return {
+        ...result,
+        cache: { hit: false, key: cacheKey },
+      };
+    }
+    return result;
   }
 
   async clearHighlight() {
@@ -829,6 +1053,7 @@ export class DevSpaceAIBridge {
     await this.#waitForLoad(tab.linkedBrowser);
     this.#setTaskTab(tab);
     this.#adoptTab(tab);
+    await this.#settle(tab, { timeout: 1500, quiet: 80 });
     return this.#pageResult(tab, { opened: true });
   }
 
@@ -846,64 +1071,113 @@ export class DevSpaceAIBridge {
     };
   }
 
+  // eslint-disable-next-line complexity
   async handle(method, params = {}) {
+    const started = Date.now();
+    this.#actorMs = 0;
+    this.#settleMs = 0;
+    let result;
     switch (method) {
       case "snapshot":
-        return this.snapshot(params);
+        result = await this.snapshot(params);
+        break;
       case "pageInfo":
-        return this.pageInfo();
+        result = await this.pageInfo();
+        break;
+      case "pageMeta":
+        result = this.pageMeta();
+        break;
+      case "waitFor":
+        result = await this.waitFor(params);
+        break;
+      case "resetTask":
+        result = await this.resetTask();
+        break;
       case "describe":
-        return this.describe(params);
+        result = await this.describe(params);
+        break;
       case "screenshot":
-        return this.screenshot(params);
+        result = await this.screenshot(params);
+        break;
       case "clearHighlight":
-        return this.clearHighlight();
+        result = await this.clearHighlight();
+        break;
       case "tabs":
-        return this.tabs();
+        result = await this.tabs();
+        break;
       case "click":
-        return this.click(params);
+        result = await this.click(params);
+        break;
       case "type":
-        return this.type(params);
+        result = await this.type(params);
+        break;
       case "select":
-        return this.select(params);
+        result = await this.select(params);
+        break;
       case "scroll":
-        return this.scroll(params);
+        result = await this.scroll(params);
+        break;
       case "hover":
-        return this.hover(params);
+        result = await this.hover(params);
+        break;
       case "drag":
-        return this.drag(params);
+        result = await this.drag(params);
+        break;
       case "key":
-        return this.key(params);
+        result = await this.key(params);
+        break;
       case "upload":
-        return this.upload(params);
+        result = await this.upload(params);
+        break;
       case "download":
-        return this.download(params);
+        result = await this.download(params);
+        break;
       case "downloads":
-        return this.downloads(params);
+        result = await this.downloads(params);
+        break;
       case "navigate":
-        return this.navigate(params);
+        result = await this.navigate(params);
+        break;
       case "back":
-        return this.back();
+        result = await this.back();
+        break;
       case "forward":
-        return this.forward();
+        result = await this.forward();
+        break;
       case "reload":
-        return this.reload();
+        result = await this.reload();
+        break;
       case "tabOpen":
-        return this.tabOpen(params);
+        result = await this.tabOpen(params);
+        break;
       case "tabSwitch":
-        return this.tabSwitch(params);
+        result = await this.tabSwitch(params);
+        break;
       case "tabClose":
-        return this.tabClose(params);
+        result = await this.tabClose(params);
+        break;
       case "projects":
-        return this.projects();
+        result = await this.projects();
+        break;
       case "resources":
-        return this.resources(params);
+        result = await this.resources(params);
+        break;
       case "openResource":
-        return this.openResource(params);
+        result = await this.openResource(params);
+        break;
       case "saveSnapshot":
-        return this.saveSnapshot(params);
+        result = await this.saveSnapshot(params);
+        break;
       default:
         throw new Error(`Unknown browser bridge method: ${method}`);
     }
+    if (result && typeof result === "object" && !Array.isArray(result)) {
+      result.__devspaceTrace = {
+        totalMs: Date.now() - started,
+        actorMs: Math.round(this.#actorMs),
+        settleMs: Math.round(this.#settleMs),
+      };
+    }
+    return result;
   }
 }

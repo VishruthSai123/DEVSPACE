@@ -28,27 +28,64 @@ function tool(toolName, description, properties = {}, required = []) {
 const TOOLS = [
   tool(
     "browser_snapshot",
-    "Read the current DEVSPACE tab as a DOM snapshot with stable element refs, plus visible graphics surfaces (canvas, large SVG, embed, object). Always call this before clicking or typing, and again after the page changes.",
+    "Read the current DEVSPACE tab as a compact interactive DOM index with stable element refs, sectioned page text, dialogs, and visible graphics surfaces. The first snapshot in a task returns a full index; later calls return mutation deltas (added/changed/removed elements, text/dialog/surface/scroll/navigation changes) against your last snapshot. Pass full:true to force a complete refresh. Open shadow DOM and same-origin frames are included; canvas and cross-origin frame limits are reported explicitly.",
     {
-      maxElements: { type: "number", description: "Maximum elements (1-200)." },
+      full: {
+        type: "boolean",
+        description: "Force a complete snapshot instead of a mutation delta.",
+      },
+      maxElements: {
+        type: "number",
+        description: "Maximum interactive elements (1-200).",
+      },
+      maxText: {
+        type: "number",
+        description: "Maximum section text characters (400-12000).",
+      },
     }
   ),
   tool(
     "browser_page_info",
-    "Read the current tab URL, title, selected text, and viewport size."
+    "Read the current tab URL, title, selected text, and viewport size. Not needed on every step; browser_snapshot already includes URL and title."
   ),
   tool(
     "browser_screenshot",
-    "Capture a PNG screenshot of the current tab. Viewport screenshots use CSS pixels matching browser_click/browser_hover/browser_drag coordinates. Use fullPage for the whole document or ref for one element. Sensitive fields are redacted before capture.",
+    "Capture a PNG screenshot of the current tab only when a visual check is needed: explicit visual request, canvas/WebGL/image surface, or DOM hit-test mismatch. Do not use for ordinary text or forms the snapshot already answers. Unchanged viewport captures are served from cache; sensitive fields are redacted before capture.",
     {
       fullPage: { type: "boolean", description: "Capture the full page." },
       ref: { type: "string", description: "Capture one snapshot element." },
     }
   ),
+  tool(
+    "browser_wait_for",
+    "Wait until a condition appears or disappears on the current page without repeated snapshots. All provided conditions must match. Actions already settle automatically.",
+    {
+      text: {
+        type: "string",
+        description: "Text to wait for in the visible page.",
+      },
+      state: {
+        type: "string",
+        enum: ["present", "absent"],
+        description:
+          "Wait for the conditions to be present (default) or absent.",
+      },
+      selector: { type: "string", description: "CSS selector to wait for." },
+      url: {
+        type: "string",
+        description: "Substring of the page URL to wait for.",
+      },
+      ref: { type: "string", description: "Snapshot ref to wait for." },
+      timeoutMs: {
+        type: "number",
+        description: "Timeout in milliseconds (default 3000).",
+      },
+    }
+  ),
   tool("browser_tabs", "List open browser tabs and the agent's task tab."),
   tool(
     "browser_click",
-    "Click a DOM element by snapshot ref, or click viewport coordinates (x, y) on canvas/WebGL/game/chart surfaces with no ref. Coordinates are CSS pixels from the top-left of the page viewport as shown in a viewport screenshot. Requires user approval unless allowed.",
+    "Click a DOM element by snapshot ref, or click viewport coordinates (x, y) on canvas/WebGL/game/chart surfaces with no ref. Coordinates are CSS pixels from the top-left of the page viewport as shown in a viewport screenshot. If the result reports hitMismatch, the click point was covered; inspect the snapshot or take a viewport screenshot. Requires user approval unless allowed.",
     {
       ref: { type: "string", description: "Snapshot ref such as e12." },
       x: {
@@ -251,9 +288,13 @@ function formatResult(result) {
       mode === "viewport"
         ? "Coordinates from this viewport screenshot map 1:1 to browser_click/browser_hover/browser_drag x/y (CSS pixels from the viewport top-left)."
         : "Coordinate actions use viewport CSS pixels, so take a viewport screenshot (without fullPage/ref) before clicking or dragging by x/y.";
-    const privacy = result.privacy?.redactedFields
-      ? ` Sensitive fields redacted: ${result.privacy.redactedFields}.`
-      : "";
+    const cached = result.cache?.hit ? " Unchanged viewport cache hit." : "";
+    let privacy = "";
+    if (result.privacy?.redactedFields) {
+      privacy = ` Sensitive fields redacted: ${result.privacy.redactedFields}.`;
+    } else if (result.privacy?.redacted) {
+      privacy = " Sensitive fields redacted.";
+    }
     return {
       content: [
         {
@@ -263,7 +304,7 @@ function formatResult(result) {
         },
         {
           type: "text",
-          text: `Screenshot captured (${width}×${height} ${mode}).${viewportNote} ${coordinateHint}${privacy}`,
+          text: `Screenshot captured (${width}×${height} ${mode}).${viewportNote} ${coordinateHint}${cached}${privacy}`,
         },
       ],
     };

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Dynamic page fixture</title></head>
+  <body>
+    <main id="content">
+      <h1>Dynamic page</h1>
+      <p id="lead">Loading details.</p>
+      <div id="target"></div>
+      <button id="action" type="button">Start action</button>
+      <p id="status" role="status">Waiting</p>
+    </main>
+    <script>
+      const mode = new URLSearchParams(location.search).get("mode") || "late";
+      if (mode === "late") {
+        setTimeout(() => {
+          document.getElementById("lead").textContent = "Details loaded";
+          const result = document.createElement("p");
+          result.textContent = "Delayed content ready";
+          document.getElementById("target").append(result);
+        }, 450);
+      } else if (mode === "churn") {
+        const lead = document.getElementById("lead");
+        let flip = false;
+        setInterval(() => {
+          flip = !flip;
+          lead.className = flip ? "churn-a" : "churn-b";
+          lead.setAttribute("data-tick", flip ? "1" : "0");
+        }, 30);
+        lead.textContent = "Settled content";
+        document.getElementById("status").textContent = "Content settled";
+      } else if (mode === "recovery") {
+        const action = document.getElementById("action");
+        action.textContent = "Start workflow";
+        action.addEventListener("click", () => {
+          action.textContent = "Next step ready";
+          document.getElementById("status").textContent = "Recovered after page change";
+        });
+      }
+    </script>
+  </body>
+</html>

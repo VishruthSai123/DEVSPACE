@@ -14,6 +14,9 @@ import { fileURLToPath } from "node:url";
 const SERVER = fileURLToPath(
   new URL("../../src/zen/devspace/ai/harness/server.mjs", import.meta.url)
 );
+const MCP_SERVER = fileURLToPath(
+  new URL("../../src/zen/devspace/ai/harness/mcp-server.mjs", import.meta.url)
+);
 const TOKEN = "devspace-test-token";
 const DATA_DIR = mkdtempSync(join(tmpdir(), "devspace-harness-"));
 let child;
@@ -248,4 +251,81 @@ test("history merges start and finish records", async () => {
   assert.equal(data.tasks[1].id, "task-a");
   assert.equal(data.tasks[1].status, "done");
   assert.equal(data.tasks[1].prompt, "first");
+
+  writeFileSync(join(DATA_DIR, "traces.ndjson"), "{}\n");
+  writeFileSync(join(DATA_DIR, "traces.ndjson.1"), "{}\n");
+  const cleared = await request("/history", { method: "DELETE" });
+  assert.equal(cleared.status, 200);
+  assert.equal(existsSync(join(DATA_DIR, "traces.ndjson")), false);
+  assert.equal(existsSync(join(DATA_DIR, "traces.ndjson.1")), false);
+});
+
+test("mcp server exposes compact snapshot, wait, and smart vision schemas", async () => {
+  const mcp = spawn(process.execPath, [MCP_SERVER], {
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  try {
+    const send = message =>
+      mcp.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
+    let buffer = "";
+    const pending = new Map();
+    const messages = [];
+    mcp.stdout.setEncoding("utf8");
+    mcp.stdout.on("data", chunk => {
+      buffer += chunk;
+      let newline;
+      while ((newline = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (!line) {
+          continue;
+        }
+        const message = JSON.parse(line);
+        messages.push(message);
+        const waiter = pending.get(message.id);
+        if (waiter) {
+          pending.delete(message.id);
+          waiter(message);
+        }
+      }
+    });
+    const waitFor = id =>
+      new Promise((resolve, reject) => {
+        const existing = messages.find(message => message.id === id);
+        if (existing) {
+          resolve(existing);
+          return;
+        }
+        const timer = setTimeout(
+          () => reject(new Error("MCP response timed out")),
+          5000
+        );
+        pending.set(id, message => {
+          clearTimeout(timer);
+          resolve(message);
+        });
+      });
+    send({
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2024-11-05", capabilities: {} },
+    });
+    await waitFor(1);
+    send({ id: 2, method: "tools/list", params: {} });
+    const response = await waitFor(2);
+    const tools = response.result.tools;
+    const byName = new Map(tools.map(tool => [tool.name, tool]));
+    assert.ok(byName.has("browser_wait_for"));
+    const snapshot = byName.get("browser_snapshot");
+    assert.ok(snapshot.inputSchema.properties.full);
+    assert.ok(snapshot.inputSchema.properties.maxText);
+    assert.match(snapshot.description, /delta/i);
+    assert.match(byName.get("browser_screenshot").description, /cache/i);
+    const wait = byName.get("browser_wait_for");
+    assert.ok(wait.inputSchema.properties.text);
+    assert.ok(wait.inputSchema.properties.timeoutMs);
+  } finally {
+    mcp.kill();
+  }
 });

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>DEVSPACE Benchmark Home</title></head>
+  <body>
+    <header><h1>Benchmark workspace</h1></header>
+    <nav aria-label="Resources">
+      <a href="form.html">Workspace intake form</a>
+      <a href="reports.html?task=report">Quarterly report</a>
+      <a href="mirror.html">Deployment mirror</a>
+      <a href="canvas.html">Canvas board</a>
+    </nav>
+    <main>
+      <p>Offline fixture home for recurring browser workflows and research.</p>
+      <button id="refresh" type="button">Refresh status</button>
+      <p id="status">Idle</p>
+    </main>
+    <script>
+      document.getElementById("refresh").addEventListener("click", () => {
+        document.getElementById("status").textContent = "Status refreshed";
+      });
+    </script>
+  </body>
+</html>

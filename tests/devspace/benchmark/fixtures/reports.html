@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Recurring workflow fixture</title></head>
+  <body>
+    <h1 id="title">Workflow</h1>
+    <p id="detail">Choose an action to run this workflow.</p>
+    <button id="run" type="button">Run</button>
+    <p id="result" role="status">Waiting</p>
+    <script>
+      const task = new URLSearchParams(location.search).get("task") || "report";
+      const title = document.getElementById("title");
+      const detail = document.getElementById("detail");
+      const run = document.getElementById("run");
+      const result = document.getElementById("result");
+      if (task === "verify") {
+        title.textContent = "Localhost verification";
+        detail.textContent = "Run checks for the local preview build.";
+        run.textContent = "Run checks";
+        run.addEventListener("click", () => {
+          result.textContent = "All checks passed";
+        });
+      } else if (task === "invoice") {
+        title.textContent = "Invoice portal";
+        detail.textContent = "Fetch the latest invoice for workspace 2048.";
+        run.textContent = "Load invoice";
+        run.addEventListener("click", () => {
+          result.textContent = "INV-2048 Paid $420";
+        });
+      } else {
+        title.textContent = "Quarterly report";
+        detail.textContent = "Generate the latest quarterly summary.";
+        run.textContent = "Generate report";
+        run.addEventListener("click", () => {
+          result.textContent = "Report ready Q4 revenue 42";
+        });
+      }
+    </script>
+  </body>
+</html>

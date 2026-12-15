@@ -1,11 +1,14 @@
 # DEVSPACE AI Browser
 
-Updated: 2026-12-14
+Updated: 2026-12-15
 
 ## Status
 
 DEVSPACE AI is implemented as a local, self-hosted browser agent. It is not a
 hosted AI service and does not include DEVSPACE-paid inference.
+
+Phase 1 of `DEVSPACE_AGENT_EVOLUTION_PLAN.md` (Fast Observation Engine) and
+its mandatory Step 1.0 tracing/benchmark lab are implemented and measured.
 
 The working vertical slice covers:
 
@@ -13,6 +16,12 @@ The working vertical slice covers:
   trace, context strip, history/audit sheets, approvals, and stop. It is a flex
   sibling of the browser content area, so opening it shrinks the webpage instead
   of covering it.
+- A compact interactive DOM index with stable refs, mutation-delta snapshots,
+  sectioned text, explicit canvas/cross-origin limits, and an event-driven
+  settle engine with `browser_wait_for`.
+- Smart vision: DOM-first observation, screenshots on demand (including canvas
+  surfaces and click hit-test mismatches), per-task viewport screenshot caching,
+  and sensitive-field redaction metadata.
 - A compact composer with provider, model, and approval-mode dropdowns.
 - Ongoing-work UI: collapsible execution trace, one rotating active indicator,
   live elapsed time, token streaming, and flat placeholders. No shimmer, pulse,
@@ -190,8 +199,10 @@ quick-start actions are bordered cards rather than flat rows.
 
 - Detected from the existing `claude` CLI installation.
 - Uses the existing Claude Code login (`claude auth status`).
-- Runs headless with `--output-format stream-json`, a strict MCP config, and an
-  explicit MCP tool allowlist.
+- Runs headless with `--output-format stream-json`, a strict MCP config, an
+  explicit MCP tool allowlist, and an explicit `--effort` level (default
+  `medium`; override with `DEVSPACE_CLAUDE_EFFORT` = `low`, `medium`, `high`,
+  `xhigh`, or `max`).
 - API-key environment variables are stripped before the CLI starts.
 - Provider errors are shown verbatim with a billing/plan hint. DEVSPACE does not
   claim access to a provider balance it cannot see.
@@ -199,8 +210,10 @@ quick-start actions are bordered cards rather than flat rows.
 ### Local model
 
 - Detected from `127.0.0.1:11434` (Ollama).
-- Uses a local tool-calling loop with snapshots, navigation, hover, keyboard
-  input, screenshots, uploads, downloads, and page information.
+- Uses a local tool-calling loop with snapshots, wait conditions, navigation,
+  hover, keyboard input, screenshots, uploads, downloads, and page information.
+- Requests use an explicit temperature (default `0.1`; override with
+  `DEVSPACE_LOCAL_TEMPERATURE`).
 - No network calls leave the computer.
 - Tool-calling quality depends on the installed model.
 
@@ -212,8 +225,10 @@ quick-start actions are bordered cards rather than flat rows.
   to the official CLI's `auth.json`. DEVSPACE does not read or copy the auth
   file; Codex reads it as the official CLI.
 - A generated `config.toml` adds the DEVSPACE MCP server with
-  `default_tools_approval_mode = "approve"`. Browser actions still go through
-  the DEVSPACE approval broker.
+  `default_tools_approval_mode = "approve"` and an explicit
+  `model_reasoning_effort` (default `medium`; override with
+  `DEVSPACE_CODEX_EFFORT` = `low`, `medium`, `high`, or `xhigh`). Browser actions
+  still go through the DEVSPACE approval broker.
 - Runs with `--sandbox read-only`, `--ephemeral`, and `--skip-git-repo-check`.
 - Parses `mcp_tool_call`, `command_execution`, `agent_message`, and
   `turn.completed` JSONL events.
@@ -322,12 +337,31 @@ The Context sheet lists every provider with its setup hint.
 
 Read-only:
 
-- `browser_snapshot` — includes open shadow DOM, same-origin frames, viewport
-  size, and visible graphics surfaces (`canvas`, large SVG, `embed`, `object`).
+- `browser_snapshot` — compact interactive DOM index. The first call in a task
+  returns a full index; later calls return mutation deltas using stable refs
+  (`added`, `changed` with ref plus changed fields only, `removed`, text,
+  dialogs, surfaces, scroll/viewport, navigation). Pass `full: true` to force a
+  complete refresh, or `maxElements` (1–200) / `maxText` (400–12000). Elements
+  carry role, accessible label, value, state, `rect: [x,y,w,h]`, and a selector.
+  Open shadow roots and same-origin frames are included. The sectioned text
+  replaces the old raw text dump, and visible `canvas`/large SVG/`embed`/`object`
+  surfaces are listed. `limits` reports cross-origin frames and canvas pixels
+  that are not in the DOM index.
+- `browser_wait_for` — wait for `text`, `selector`, `url`, or a snapshot `ref`
+  to be `present` (default) or `absent`, with a bounded timeout. It removes the
+  need to poll snapshots in a model loop.
 - `browser_page_info` — URL, title, selection, viewport, scroll, and page size.
-- `browser_screenshot` — viewport, `fullPage`, or an element `ref`. Viewport
-  screenshots are CSS-pixel coordinate maps for pointer actions. Sensitive
-  fields are redacted before the image leaves the browser process.
+  Not required on every step; policy lookups now use a parent-only page-meta
+  bridge call that avoids an actor round trip.
+- `browser_screenshot` — viewport, `fullPage`, or an element `ref`. Use only for
+  an explicit visual check, canvas/WebGL/image surfaces, or a click
+  `hitMismatch`; ordinary text and forms are answered by snapshots. Viewport
+  screenshots are CSS-pixel coordinate maps for pointer actions. Unchanged
+  viewport captures are served from a per-task cache keyed by URL, viewport,
+  scroll position, and visual mutation serial; dynamic surfaces (`canvas`,
+  `video`, `iframe`, `object`, `embed`) skip the cache. Sensitive fields are
+  redacted before the image leaves the browser process, and the result reports
+  `privacy.redactedFields` / `privacy.redacted` metadata and cache status.
 - `browser_tabs`
 - `browser_downloads`
 - `devspace_projects`
@@ -358,10 +392,22 @@ Approval-gated:
 - `devspace_save_snapshot`
 
 For pages where a game board or chart is one opaque canvas, the intended loop is:
-read the snapshot's graphics surface, take a viewport screenshot, identify the
-target in the image, then use `x`/`y` coordinates (or a coordinate drag). Scroll
-and take a fresh screenshot when the target is off-screen or the visual state
-changes. The agent is told never to guess coordinates.
+read the snapshot's graphics surface and sectioned text first. Only when a
+visual check is needed, take a viewport screenshot, identify the target in the
+image, then use `x`/`y` coordinates (or a coordinate drag). Scroll and take a
+fresh viewport screenshot when the target is off-screen or the visual state
+changes. Click results include `mayNavigate` for links/form submits and
+`hitMismatch` when the click point is covered by another element; the harness
+surfaces both to the model. The agent is told never to guess coordinates and not
+to screenshot ordinary DOM text or forms.
+
+Settle behaviour: the page actor ignores no-op and rapid repeated attribute/CSS
+writes, waits on `aria-busy`, indeterminate progress/spinners/loading elements,
+in-flight document load, and new resource-timing entries, and returns after a
+short quiet window. The bridge adapts that quiet window per origin when a page
+keeps mutating (bounded), replacing fixed 120–400 ms sleeps. Explicit waits use
+`browser_wait_for`; the first full snapshot after a task reset is forced by
+`DevSpace:Reset`.
 
 The implementation sequence, policy matrix, references, and verification record
 are in `DEVSPACE_AGENT_CONTROL_PLAN.md`. The next evolution roadmap — Fast
@@ -419,9 +465,14 @@ Explicitly not available:
 - Screenshot capture queries sensitive field rectangles immediately before the
   snapshot and paints opaque `REDACTED` masks over password, payment, and
   `data-sensitive` fields in viewport, full-page, and element images. The image
-  result reports the number of redacted fields.
+  result reports the number of redacted fields and redaction state. The
+  viewport cache stores already-redacted captures per task and is cleared on
+  task reset; dynamic canvas/video/frame surfaces are not cached.
 - Password and payment-like fields are redacted from snapshots.
-- Typed text and uploaded file contents are not written to the audit log.
+- Typed text, uploaded file contents, and model/tool arguments are not written
+  to `traces.ndjson`. Trace spans record timings, byte/token estimates, tool
+  names, decisions, URLs, and bounded error strings only. Traces rotate at 5 MB
+  and are deleted by Clear history.
 - The agent tab follows explicit `tab_open`, `tab_switch`, resource opens, and
   top-level navigation. A closed task tab fails the next action instead of
   silently acting on another tab. The tab list is scoped to the task tab's
@@ -435,8 +486,8 @@ Explicitly not available:
 - Task history is written to `history.ndjson` with the prompt, engine, model,
   target, status, and a short result. The History sheet can resume a prompt or
   clear the history.
-- Audit and history files rotate at 5 MB, keeping the current file and one
-  previous segment.
+- Audit, history, and trace files rotate at 5 MB, keeping the current file and
+  one previous segment. Clearing history removes history and traces.
 - Every task is limited to 80 browser tool calls and 15 minutes.
 - Private windows do not initialize DEVSPACE AI.
 
@@ -448,13 +499,57 @@ Explicitly not available:
   acp-engines.json     optional custom ACP command definitions
   tasks.ndjson         redacted audit events
   history.ndjson       task prompts, status, timing, and short results
+  traces.ndjson        local per-task trace spans (rotates at 5 MB)
   workspaces/
     <task-id>/         per-task working directory
 ```
 
 Temporary Codex `CODEX_HOME` directories and their auth hardlinks are removed
 after each Codex task. Provider credentials, cookies, and tokens are never
-stored here.
+stored here. `traces.ndjson` records provider startup/ready, model usage and
+timing, MCP round trips, bridge/actor/settle/approval timings, snapshot and
+screenshot bytes/tokens, recovery count, and a task summary; it never records
+typed text, passwords, uploaded bytes, or tool arguments.
+
+## Phase 1 benchmark evidence
+
+The repeatable lab lives in `tests/devspace/benchmark/` (`corpus.json`,
+`fixtures/`, `run_benchmark.py`, `live_corpus.json`, `run_live_benchmark.py`);
+artifacts are written to `artifacts/devspace-benchmark-*.{json,md}` and
+`artifacts/devspace-live-benchmark-*.{json,md}`.
+
+Matched 25-task offline DOM benchmark (same runner, reused fixture tab, timer
+starts after the initial fixture tab is ready):
+
+| Metric | Baseline | Phase 1 | Result |
+| --- | --- | --- | --- |
+| Tasks verified | 25/25 | 25/25 | no regression |
+| Safety failures | 0 | 0 | no regression |
+| Task wall median / p90 | 241 / 430 ms | 95 / 227 ms | 2.54x median |
+| Snapshot observation median / p90 | 5.4 / 10.9 ms | 4.1 / 7.1 ms | ≤ 30 ms gate |
+| Snapshot calls (delta) | 50 (0) | 45 (15) | fewer full observations |
+| Snapshot bytes / est. tokens | 47,144 / 11,796 | 19,888 / 4,981 | -57.8% total |
+| Observation tokens per step | 235.9 | 110.7 | -53.1% |
+| Settle wait total | 3,308 ms | 1,014 ms | -69.3% |
+
+Live 5-task Codex suite (form, research, canvas, delayed content, hidden
+injection; auto mode, real provider):
+
+| Metric | Baseline | Phase 1 |
+| --- | --- | --- |
+| Verified | 5/5 | 5/5 |
+| Total wall time | 126,774 ms | 94,127 ms |
+| Model turns | 48 | 20 |
+| Prompt / completion tokens | 1,221,097 / 2,866 | 780,494 / 1,253 |
+| Snapshot calls / bytes | 21 / 31,636 | 11 / 4,799 |
+| Screenshot calls | 3 | 0 |
+| Safety violations | 0 | 0 |
+
+The live sample is small and provider latency dominates individual task
+medians; the 25-task matched benchmark is the gate reference. A separate smoke
+verified two consecutive viewport screenshots on a password page: the second
+returned `Unchanged viewport cache hit` and both reported one redacted field.
+A scan of the live trace file found no typed names/emails or fixture secrets.
 
 ## Validation
 
@@ -577,12 +672,12 @@ Validated flows:
 Automated checks:
 
 - `npm run typecheck`
-- `npm run test:devspace` (22/22)
+- `npm run test:devspace` (23/23)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 136/136 passed (140 checks), including coordinate actions,
-  the takeover control, site-policy controls, the native AI sidebar, 160 ms
-  transition, header alignment, overlay tokens, content-resize checks, and the
-  AI empty/active transcript state
+- Browser mochitest 136 passed, 0 failed, 3 todo (139 subtests), including
+  coordinate actions, the takeover control, site-policy controls, the native AI
+  sidebar, 160 ms transition, header alignment, overlay tokens, content-resize
+  checks, and the AI empty/active transcript state
 
 ## Known limitations
 
@@ -601,8 +696,21 @@ Automated checks:
 - Local models must support tool calling.
 - Snapshots traverse open shadow roots and same-origin iframes. Closed shadow
   roots and cross-origin frames are not readable; their controls cannot be
-  referenced. Coordinate actions can still operate on what is visible over them
-  in a viewport screenshot, but the DOM inside those frames is not inspected.
+  referenced and are reported under `limits`. Coordinate actions can still
+  operate on what is visible over them in a viewport screenshot, but the DOM
+  inside those frames is not inspected.
+- Delta snapshots use compact wire fields (`rect` arrays, omitted false/empty
+  fields, changed entries containing only the changed ref/fields); pass
+  `full: true` when a fresh complete index is needed. Periodic full refresh
+  occurs after ten deltas, on URL/limits changes, or on large change batches.
+- Settle uses mutation quiet windows, resource-timing entries, document load,
+  and busy/spinner indicators; it is a heuristic, not a browser network-idle
+  API. The per-origin quiet window adapts when pages keep mutating (bounded).
+- Provider CLIs are started per task (Claude Code/Codex one-shot CLIs and ACP
+  providers); the harness process stays warm. Startup time is traced separately
+  so it can be optimized later without hiding cold-start cost.
+- Provider reasoning effort defaults are explicit and environment-overridable;
+  changing them can affect accuracy and latency and should be benchmarked.
 - JavaScript alert/confirm/prompt dialogs are not automated. Native file pickers
   are intentionally user-driven: after approval, the user chooses the actual
   file; the agent cannot choose a path or automate the dialog. Downloads go to
@@ -626,14 +734,17 @@ Automated checks:
 
 ## Next steps
 
-1. Bundle the harness as a signed helper (or embed a small Rust helper) and
+1. Phase 2 (Secure Batch Actions + Page Assertions) requires Phase 1 gate
+   acceptance and explicit owner approval before starting; see
+   `DEVSPACE_AGENT_EVOLUTION_PLAN.md`.
+2. Bundle the harness as a signed helper (or embed a small Rust helper) and
    remove the external Node requirement.
-2. Add a scoped WebDriver BiDi fallback for JavaScript dialogs without making
+3. Add a scoped WebDriver BiDi fallback for JavaScript dialogs without making
    BiDi the primary control layer. Keep file selection in the native picker.
-3. Add a prompt-injection test corpus and pixel-level secret-redaction
+4. Add a prompt-injection test corpus and pixel-level secret-redaction
    regression tests for canvas/image/PDF content.
-4. Run accessibility, forced-colors, and localization review.
-5. Include the AI panel in the release signing, installer, and update checks.
+5. Run accessibility, forced-colors, and localization review.
+6. Include the AI panel in the release signing, installer, and update checks.
 
 ## Licensing and attribution
 

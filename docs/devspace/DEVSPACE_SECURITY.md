@@ -141,8 +141,24 @@ The AI sidebar adds a privileged action broker around a local provider process:
 - Screenshots query sensitive field rectangles immediately before capture and
   paint opaque masks into the returned bitmap for viewport, full-page, and
   element screenshots. The capture fails if the sensitive-field query fails.
-  This is field-level redaction: secrets painted into canvas/image/PDF/video or
-  embedded in cross-origin frames are not detected.
+  Redaction happens before any response is cached or returned. This is
+  field-level redaction: secrets painted into canvas/image/PDF/video or embedded
+  in cross-origin frames are not detected.
+- Viewport screenshot caching is per task (cleared on task reset), keyed by URL,
+  viewport, scroll position, and visual mutation serial, and refuses to cache
+  pages containing `canvas`, `video`, `iframe`, `object`, or `embed`. Cached
+  responses still carry redaction metadata.
+- `browser_wait_for` is a read-only, bounded (≤15s) poll over visible text,
+  validated CSS selectors, URL substrings, or snapshot refs with `present` /
+  `absent` state. It evaluates no page JavaScript and still passes site policy.
+- Per-task traces in `traces.ndjson` are local diagnostics with 5 MB rotation and
+  are cleared with task history. Spans contain timing, byte/token estimates,
+  tool names, decisions, URLs, and bounded error strings; they do not record tool
+  arguments, typed text, passwords, uploaded bytes, prompts, or model output.
+- Provider startup uses explicit reasoning-effort settings
+  (`DEVSPACE_CLAUDE_EFFORT`, `DEVSPACE_CODEX_EFFORT`, default `medium`) rather
+  than inheriting accidental high defaults; local Ollama requests use an explicit
+  temperature.
 - The task tab follows top-level navigation and explicit tab/resource opens.
   Tab discovery and switching are scoped by identity container and workspace.
   A closed task tab fails the next action.
@@ -184,17 +200,19 @@ privacy review, explicit user disclosure, and opt-in behavior where applicable.
 Engine-independent checks that passed during development:
 
 ```text
-npm run test:devspace   22/22 passed
+npm run test:devspace   23/23 passed
 npm run typecheck       passed
+npm run tokens -- --check passed
 npm audit               1 low (build-time @babel/core)
 npx prettier --check    passed for DEVSPACE new files after formatting
 ```
 
 A local Windows verification build and the `zen/tests/devspace` browser
-mochitest (136/136 passed, 140 checks) passed; see
+mochitest (136 passed, 0 failed, 3 todo) passed; see
 `DEVSPACE_BUILD_VERIFICATION.md`. Coordinate canvas input, the takeover overlay,
-site-policy controls, native-picker open/cancel, and sensitive screenshot
-redaction were also exercised in the running browser; evidence is recorded in
+site-policy controls, native-picker open/cancel, sensitive screenshot
+redaction, screenshot caching/redaction metadata, and Phase 1 benchmark/live
+traces were also exercised in the running browser; evidence is recorded in
 `DEVSPACE_AI.md`.
 The release LTO build, signed installer, update path, and full upstream test
 suite remain release gates.

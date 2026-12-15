@@ -3,9 +3,12 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 const MAX_ELEMENTS = 200;
-const MAX_TEXT = 6000;
+const MAX_TEXT = 2400;
+const MAX_TEXT_REQUEST = 12000;
+const MAX_SECTIONS = 12;
 const MAX_SURFACES = 24;
 const MAX_SENSITIVE_RECTS = 200;
+const MAX_DELTA_SINCE_FULL = 10;
 const SENSITIVE_SELECTOR =
   "input, textarea, [contenteditable='true'], [data-sensitive='true']";
 const SELECTOR = [
@@ -34,6 +37,12 @@ function collapse(value) {
 
 export class DevSpaceAgentChild extends JSWindowActorChild {
   #refs = new Map();
+  #refByElement = new WeakMap();
+  #nextRef = 1;
+  #snapshotState = null;
+  #mutationSerial = 0;
+  #mutationObserver = null;
+  #visualEventsDoc = null;
   #overlayHost = null;
   #overlayShadow = null;
   #overlayCursor = null;
@@ -70,6 +79,14 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
         return this.#describe(message.data);
       case "DevSpace:SensitiveRects":
         return this.#sensitiveRects();
+      case "DevSpace:WaitSettled":
+        return this.#waitSettled(message.data);
+      case "DevSpace:WaitFor":
+        return this.#waitFor(message.data);
+      case "DevSpace:VisualState":
+        return this.#visualState();
+      case "DevSpace:Reset":
+        return this.#reset();
       case "DevSpace:ClearHighlight":
         this.#clearOverlay();
         return { ok: true };
@@ -80,6 +97,8 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
 
   didDestroy() {
     this.#clearOverlayTimer();
+    this.#mutationObserver?.disconnect();
+    this.#mutationObserver = null;
   }
 
   #window() {
@@ -117,27 +136,20 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
     if (rect.width < 1 || rect.height < 1) {
       return false;
     }
-    const view = element.documentGlobal;
-    const style = view ? view.getComputedStyle(element) : null;
-    if (
-      style &&
-      (style.display === "none" ||
-        style.visibility === "hidden" ||
-        style.visibility === "collapse" ||
-        style.opacity === "0")
-    ) {
-      return false;
-    }
-    if (
-      element.checkVisibility &&
-      !element.checkVisibility({
+    if (typeof element.checkVisibility === "function") {
+      return element.checkVisibility({
         checkOpacity: true,
         checkVisibilityCSS: true,
-      })
-    ) {
-      return false;
+      });
     }
-    return true;
+    const style = element.documentGlobal?.getComputedStyle(element);
+    return (
+      !style ||
+      (style.display !== "none" &&
+        style.visibility !== "hidden" &&
+        style.visibility !== "collapse" &&
+        style.opacity !== "0")
+    );
   }
 
   #frameOffset(element) {
@@ -295,7 +307,7 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
     });
   }
 
-  #tagAtPoint(x, y) {
+  #hitAtPoint(x, y) {
     const win = this.#window();
     let element = null;
     try {
@@ -304,9 +316,10 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
       element = null;
     }
     if (!element) {
-      return { tag: "", text: "", href: "" };
+      return { element: null, tag: "", text: "", href: "" };
     }
     return {
+      element,
       tag: element.tagName.toLowerCase(),
       text: this.#textOf(element, false),
       href: element.tagName === "A" ? String(element.href || "") : "",
@@ -594,18 +607,23 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
     ).slice(0, 120);
     const surface = {
       tag,
-      role: element.getAttribute("role") || "",
-      label,
-      x,
-      y,
-      width,
-      height,
-      frame: String(context.frame || "").slice(0, 300),
-      shadow: !!context.shadow,
+      rect: [x, y, width, height],
     };
+    const role = element.getAttribute("role") || "";
+    if (role) {
+      surface.role = role;
+    }
+    if (label) {
+      surface.label = label;
+    }
+    if (context.frame) {
+      surface.frame = String(context.frame).slice(0, 300);
+    }
+    if (context.shadow) {
+      surface.shadow = true;
+    }
     if (tag === "canvas") {
-      surface.pixelWidth = element.width || 0;
-      surface.pixelHeight = element.height || 0;
+      surface.pixel = [element.width || 0, element.height || 0];
     }
     if (typeof element.tabIndex === "number" && element.tabIndex >= 0) {
       surface.focusable = true;
@@ -849,25 +867,583 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
     }
   }
 
+  #ensureMutationObserver() {
+    if (this.#mutationObserver) {
+      return;
+    }
+    try {
+      const win = this.#window();
+      const root = win.document.documentElement || win.document;
+      if (!root) {
+        return;
+      }
+      this.#mutationObserver = new win.MutationObserver(() => {
+        this.#mutationSerial += 1;
+      });
+      this.#mutationObserver.observe(root, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+      const doc = win.document;
+      if (this.#visualEventsDoc !== doc) {
+        const bump = () => {
+          this.#mutationSerial += 1;
+        };
+        doc.addEventListener("input", bump, true);
+        doc.addEventListener("change", bump, true);
+        this.#visualEventsDoc = doc;
+      }
+    } catch {
+      this.#mutationObserver = null;
+    }
+  }
+
+  #roleFor(element) {
+    const explicit = element.getAttribute("role");
+    if (explicit) {
+      return explicit;
+    }
+    const tag = element.tagName;
+    if (tag === "A") {
+      return "link";
+    }
+    if (tag === "BUTTON" || tag === "SUMMARY") {
+      return "button";
+    }
+    if (tag === "SELECT") {
+      return "combobox";
+    }
+    if (tag === "TEXTAREA") {
+      return "textbox";
+    }
+    if (tag === "INPUT") {
+      const type = (element.getAttribute("type") || "text").toLowerCase();
+      if (type === "checkbox" || type === "radio" || type === "range") {
+        return type;
+      }
+      if (
+        type === "button" ||
+        type === "submit" ||
+        type === "reset" ||
+        type === "file"
+      ) {
+        return "button";
+      }
+      return "textbox";
+    }
+    if (element.isContentEditable) {
+      return "textbox";
+    }
+    return "";
+  }
+
+  #accessibleName(element) {
+    const labelledBy = element.getAttribute("aria-labelledby");
+    if (labelledBy) {
+      const parts = labelledBy
+        .split(/\s+/)
+        .map(id => element.ownerDocument?.getElementById(id)?.innerText || "")
+        .filter(Boolean);
+      if (parts.length) {
+        return collapse(parts.join(" ")).slice(0, 120);
+      }
+    }
+    const fromLabel =
+      element.labels?.[0]?.innerText ||
+      element.getAttribute("aria-label") ||
+      element.getAttribute("alt") ||
+      element.getAttribute("title") ||
+      element.getAttribute("placeholder") ||
+      "";
+    if (fromLabel) {
+      return collapse(fromLabel).slice(0, 120);
+    }
+    if (
+      ["A", "BUTTON", "SUMMARY"].includes(element.tagName) ||
+      element.isContentEditable
+    ) {
+      return collapse(element.innerText || element.textContent || "").slice(
+        0,
+        120
+      );
+    }
+    return collapse(element.getAttribute("name") || "").slice(0, 120);
+  }
+
+  #selectorFor(element) {
+    const win = this.#window();
+    const root = element.getRootNode?.();
+    const doc = element.ownerDocument;
+    const unique = selector => {
+      try {
+        return (
+          (root?.querySelectorAll?.(selector) || doc.querySelectorAll(selector))
+            .length === 1
+        );
+      } catch {
+        return false;
+      }
+    };
+    const attrString = value =>
+      `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+    if (element.id) {
+      const selector = `#${win.CSS.escape(element.id)}`;
+      let byId = null;
+      try {
+        byId =
+          root?.getElementById?.(element.id) || doc.getElementById(element.id);
+      } catch {
+        byId = null;
+      }
+      if (byId === element) {
+        return selector;
+      }
+      if (unique(selector)) {
+        return selector;
+      }
+    }
+    for (const attr of [
+      "data-testid",
+      "data-test",
+      "name",
+      "aria-label",
+      "placeholder",
+    ]) {
+      const value = element.getAttribute(attr);
+      if (value) {
+        const selector = `${element.tagName.toLowerCase()}[${attr}=${attrString(value)}]`;
+        if (unique(selector)) {
+          return selector;
+        }
+      }
+    }
+    if (element.tagName === "A" && element.getAttribute("href")) {
+      const selector = `a[href=${attrString(element.getAttribute("href"))}]`;
+      if (unique(selector)) {
+        return selector;
+      }
+    }
+    const parts = [];
+    let node = element;
+    for (let depth = 0; node && depth < 5; depth++) {
+      let part = node.tagName.toLowerCase();
+      if (node.id && depth === 0) {
+        parts.unshift(`#${win.CSS.escape(node.id)}`);
+        break;
+      }
+      const parent = node.parentElement;
+      if (parent) {
+        const siblings = Array.from(parent.children).filter(
+          child => child.tagName === node.tagName
+        );
+        if (siblings.length > 1) {
+          part += `:nth-of-type(${siblings.indexOf(node) + 1})`;
+        }
+      }
+      parts.unshift(part);
+      if (!parent || parent === doc.documentElement || parent === doc.body) {
+        break;
+      }
+      node = parent;
+    }
+    return parts.join(" > ");
+  }
+
+  #isOccluded(element, rect) {
+    const view = element.documentGlobal;
+    const doc = element.ownerDocument;
+    if (!view || !doc) {
+      return false;
+    }
+    const cx = rect.x + rect.width / 2;
+    const cy = rect.y + rect.height / 2;
+    if (cx < 0 || cy < 0 || cx > view.innerWidth || cy > view.innerHeight) {
+      return false;
+    }
+    let hit = null;
+    try {
+      const root = element.getRootNode?.();
+      hit =
+        (root && typeof root.elementFromPoint === "function"
+          ? root.elementFromPoint(cx, cy)
+          : null) || doc.elementFromPoint(cx, cy);
+    } catch {
+      hit = null;
+    }
+    if (
+      !hit ||
+      hit === element ||
+      element.contains(hit) ||
+      hit.contains(element)
+    ) {
+      return false;
+    }
+    const label = hit.closest?.("label");
+    if (label && (label.control === element || label.contains(element))) {
+      return false;
+    }
+    const host = element.getRootNode?.()?.host;
+    if (host && (hit === host || host.contains(hit))) {
+      return false;
+    }
+    return true;
+  }
+
+  #serializeElement(element, ref, sensitive, context = {}) {
+    const win = this.#window();
+    const rect = this.#elementRect(element);
+    const tag = element.tagName.toLowerCase();
+    const role = this.#roleFor(element);
+    const label = this.#accessibleName(element);
+    const attrType = (element.getAttribute("type") || "").toLowerCase();
+    const type = tag === "input" ? attrType || "text" : "";
+    const placeholder = element.getAttribute("placeholder") || "";
+    const hasValue =
+      tag === "textarea" ||
+      tag === "select" ||
+      element.isContentEditable ||
+      (tag === "input" &&
+        !["checkbox", "radio", "file", "button", "submit", "reset"].includes(
+          type
+        ));
+    const isCheckable =
+      (tag === "input" && ["checkbox", "radio"].includes(type)) ||
+      ["checkbox", "radio", "switch"].includes(role) ||
+      element.hasAttribute("aria-checked");
+    const files =
+      tag === "input" && type === "file"
+        ? Array.from(element.files || [])
+            .map(file => file.name)
+            .slice(0, 10)
+        : null;
+    const text =
+      tag === "input" || tag === "textarea"
+        ? ""
+        : this.#textOf(element, sensitive);
+    let value = null;
+    if (hasValue) {
+      value = sensitive
+        ? "[redacted]"
+        : String(element.value ?? "").slice(0, 160);
+    }
+    return {
+      ref,
+      role,
+      tag,
+      label,
+      rect: [
+        Math.round(rect.x),
+        Math.round(rect.y),
+        Math.round(rect.width),
+        Math.round(rect.height),
+      ],
+      selector: this.#selectorFor(element),
+      type,
+      name: element.getAttribute("name") || "",
+      placeholder:
+        placeholder && placeholder !== label ? placeholder.slice(0, 120) : "",
+      href:
+        tag === "a" && element.href ? String(element.href).slice(0, 500) : "",
+      value,
+      files,
+      checked: isCheckable
+        ? !!(element.checked ?? element.getAttribute("aria-checked") === "true")
+        : null,
+      disabled:
+        !!element.disabled || element.getAttribute("aria-disabled") === "true",
+      readonly: !!element.readOnly,
+      required: !!element.required,
+      sensitive: !!sensitive,
+      shadow: !!context.shadow,
+      frame: String(context.frame || "").slice(0, 300),
+      occluded: this.#isOccluded(element, rect),
+      offscreen:
+        rect.x + rect.width <= 0 ||
+        rect.y + rect.height <= 0 ||
+        rect.x >= win.innerWidth ||
+        rect.y >= win.innerHeight,
+      text,
+    };
+  }
+
+  #presentElement(el) {
+    const out = { ref: el.ref, role: el.role, tag: el.tag };
+    if (el.label) {
+      out.label = el.label;
+    }
+    out.rect = el.rect;
+    out.selector = el.selector;
+    if (el.type) {
+      out.type = el.type;
+    }
+    if (el.name) {
+      out.name = el.name;
+    }
+    if (el.href) {
+      out.href = el.href;
+    }
+    if (el.placeholder) {
+      out.placeholder = el.placeholder;
+    }
+    if (el.value !== null && el.value !== "") {
+      out.value = el.value;
+    }
+    if (el.files?.length) {
+      out.files = el.files;
+    }
+    if (el.checked !== null) {
+      out.checked = el.checked;
+    }
+    for (const key of [
+      "disabled",
+      "readonly",
+      "required",
+      "sensitive",
+      "shadow",
+      "occluded",
+      "offscreen",
+    ]) {
+      if (el[key]) {
+        out[key] = true;
+      }
+    }
+    if (el.frame) {
+      out.frame = el.frame;
+    }
+    if (el.text && el.text !== el.label && el.text !== el.value) {
+      out.text = el.text;
+    }
+    return out;
+  }
+
+  #diffElement(before, after) {
+    const partial = { ref: after.ref };
+    let changed = false;
+    for (const key of Object.keys(after)) {
+      if (key === "ref") {
+        continue;
+      }
+      if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) {
+        partial[key] = after[key];
+        changed = true;
+      }
+    }
+    return changed ? partial : null;
+  }
+
+  #collectSections(maxText) {
+    const win = this.#window();
+    const sections = [];
+    let used = 0;
+    let truncated = false;
+    const seen = new Set();
+    const addHeading = text => {
+      if (sections.length >= MAX_SECTIONS) {
+        truncated = true;
+        return;
+      }
+      const heading = collapse(text).slice(0, 120);
+      if (!heading) {
+        return;
+      }
+      sections.push({ heading, text: "" });
+    };
+    const addBody = text => {
+      const body = collapse(text);
+      if (!body) {
+        return;
+      }
+      if (used >= maxText) {
+        truncated = true;
+        return;
+      }
+      const slice =
+        body.length > maxText - used ? body.slice(0, maxText - used) : body;
+      if (slice.length < body.length) {
+        truncated = true;
+      }
+      let current = sections[sections.length - 1];
+      if (!current) {
+        current = { heading: "", text: "" };
+        sections.push(current);
+      }
+      current.text = current.text ? `${current.text} ${slice}` : slice;
+      used += slice.length;
+    };
+    const collectRoot = (root, depth) => {
+      if (!root || depth > 4 || seen.has(root)) {
+        return;
+      }
+      seen.add(root);
+      const blocks = root.querySelectorAll(
+        "h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,td,th,dd,dt,figcaption,svg text"
+      );
+      for (const block of blocks) {
+        if (truncated && used >= maxText) {
+          break;
+        }
+        const tag = block.tagName.toLowerCase();
+        if (
+          tag !== "svg" &&
+          block.parentElement?.closest(
+            "p,li,pre,blockquote,td,th,dd,dt,figcaption"
+          )
+        ) {
+          continue;
+        }
+        if (block.getAttribute("aria-hidden") === "true") {
+          continue;
+        }
+        if (!this.#isVisible(block)) {
+          continue;
+        }
+        const text =
+          tag === "text"
+            ? block.textContent || ""
+            : block.innerText || block.textContent || "";
+        if (/^h[1-6]$/.test(tag)) {
+          addHeading(text);
+        } else {
+          addBody(text);
+        }
+      }
+      let visited = 0;
+      for (const element of root.querySelectorAll("*")) {
+        if (++visited > 4000) {
+          break;
+        }
+        if (element.shadowRoot) {
+          collectRoot(element.shadowRoot, depth + 1);
+        }
+        if (element.tagName === "IFRAME" || element.tagName === "FRAME") {
+          let childDoc = null;
+          try {
+            childDoc = element.contentDocument;
+          } catch {
+            childDoc = null;
+          }
+          if (childDoc) {
+            collectRoot(childDoc, depth + 1);
+          }
+        }
+      }
+    };
+    collectRoot(win.document, 0);
+    if (!sections.length) {
+      const fallback = collapse(this.#collectText(win.document));
+      if (fallback) {
+        addBody(fallback);
+        truncated = fallback.length > maxText;
+      }
+    }
+    return { sections, truncated };
+  }
+
+  #collectDialogs(doc) {
+    const dialogs = [];
+    for (const element of doc.querySelectorAll(
+      "dialog,[role='dialog'],[role='alertdialog'],[aria-modal='true']"
+    )) {
+      if (dialogs.length >= 8) {
+        break;
+      }
+      if (!this.#isVisible(element)) {
+        continue;
+      }
+      dialogs.push({
+        tag: element.tagName.toLowerCase(),
+        role: element.getAttribute("role") || "",
+        label: this.#accessibleName(element).slice(0, 100),
+        text: collapse(element.innerText || element.textContent || "").slice(
+          0,
+          200
+        ),
+      });
+    }
+    return dialogs;
+  }
+
+  #collectLimits(doc, surfaces) {
+    let crossOriginFrames = 0;
+    for (const frame of doc.querySelectorAll("iframe, frame")) {
+      try {
+        if (!frame.contentDocument) {
+          crossOriginFrames += 1;
+        }
+      } catch {
+        crossOriginFrames += 1;
+      }
+    }
+    const canvasSurfaces = surfaces.filter(
+      surface => surface.tag === "canvas"
+    ).length;
+    const limits = {};
+    if (crossOriginFrames) {
+      limits.crossOriginFrames = crossOriginFrames;
+    }
+    if (canvasSurfaces) {
+      limits.canvasSurfaces = canvasSurfaces;
+    }
+    if (limits.crossOriginFrames || limits.canvasSurfaces) {
+      limits.note =
+        "Cross-origin frames and canvas pixels are not in the DOM index; use surfaces or a screenshot.";
+    }
+    return limits;
+  }
+
+  #reset() {
+    this.#snapshotState = null;
+    this.#refs = new Map();
+    this.#refByElement = new WeakMap();
+    this.#nextRef = 1;
+    this.#clearOverlay();
+    return { ok: true };
+  }
+
+  // eslint-disable-next-line complexity
   #snapshot(options = {}) {
+    this.#ensureMutationObserver();
     const win = this.#window();
     const doc = win.document;
-    const maxElements = Math.min(
-      Number(options.maxElements) || MAX_ELEMENTS,
-      MAX_ELEMENTS
+    const maxElements = Math.max(
+      1,
+      Math.min(Number(options.maxElements) || MAX_ELEMENTS, MAX_ELEMENTS)
     );
-    this.#refs = new Map();
-    const seen = new Set();
-    const elements = [];
-    let index = 0;
-    let truncated = false;
+    const maxText = Math.max(
+      400,
+      Math.min(Number(options.maxText) || MAX_TEXT, MAX_TEXT_REQUEST)
+    );
+    const previous = this.#snapshotState;
+    const url = String(doc.location?.href || "");
+    const title = String(doc.title || "");
+    let fullReason = "";
+    if (options.full) {
+      fullReason = "requested";
+    } else if (!previous) {
+      fullReason = "initial";
+    } else if (previous.url !== url) {
+      fullReason = "navigation";
+    } else if (
+      previous.maxElements !== maxElements ||
+      previous.maxText !== maxText
+    ) {
+      fullReason = "limits_changed";
+    } else if (previous.deltaSinceFull >= MAX_DELTA_SINCE_FULL) {
+      fullReason = "refresh";
+    }
 
+    const currentElements = new Map();
+    const currentRefs = new Map();
+    const seen = new Set();
+    let elementsTruncated = false;
     this.#collectElements(
       doc,
       { frame: "", shadow: false },
       (element, context) => {
-        if (elements.length >= maxElements) {
-          truncated = true;
+        if (currentElements.size >= maxElements) {
+          elementsTruncated = true;
           return;
         }
         if (
@@ -881,10 +1457,16 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
           return;
         }
         const sensitive = this.#isSensitive(element);
-        const ref = `e${++index}`;
-        this.#refs.set(ref, element);
-        element.setAttribute("data-devspace-ref", ref);
-        elements.push(this.#serializeElement(element, ref, sensitive, context));
+        let ref = this.#refByElement.get(element);
+        if (!ref) {
+          ref = `e${this.#nextRef++}`;
+          this.#refByElement.set(element, ref);
+        }
+        currentRefs.set(ref, element);
+        currentElements.set(
+          ref,
+          this.#serializeElement(element, ref, sensitive, context)
+        );
       }
     );
 
@@ -895,77 +1477,222 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
       { frame: "", shadow: false },
       surfaces
     );
-
-    return {
-      url: String(doc.location?.href || ""),
-      title: String(doc.title || ""),
-      selection: String(win.getSelection() || "").slice(0, 500),
-      text: this.#collectText(doc)
-        .replace(/[ \t]+/g, " ")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim()
-        .slice(0, MAX_TEXT),
-      scroll: {
-        x: Math.round(win.scrollX),
-        y: Math.round(win.scrollY),
-        width: Math.round(doc.documentElement?.scrollWidth || 0),
-        height: Math.round(doc.documentElement?.scrollHeight || 0),
-        viewportWidth: Math.round(win.innerWidth),
-        viewportHeight: Math.round(win.innerHeight),
-      },
-      viewport: {
-        width: Math.round(win.innerWidth),
-        height: Math.round(win.innerHeight),
-        devicePixelRatio: win.devicePixelRatio || 1,
-        coordinateSpace: "viewport-css-px",
-      },
-      surfaces,
-      elements,
-      truncated,
+    const dialogs = this.#collectDialogs(doc);
+    const { sections, truncated: textTruncated } =
+      this.#collectSections(maxText);
+    const scroll = {
+      x: Math.round(win.scrollX),
+      y: Math.round(win.scrollY),
+      w: Math.round(doc.documentElement?.scrollWidth || 0),
+      h: Math.round(doc.documentElement?.scrollHeight || 0),
     };
-  }
-
-  #serializeElement(element, ref, sensitive, context = {}) {
-    const rect = this.#elementRect(element);
-    const label =
-      element.labels?.[0]?.innerText ||
-      element.getAttribute("aria-label") ||
-      "";
-    return {
-      ref,
-      tag: element.tagName.toLowerCase(),
-      role: element.getAttribute("role") || "",
-      type: element.getAttribute("type") || "",
-      name: element.getAttribute("name") || "",
-      label: collapse(label).slice(0, 120),
-      text: this.#textOf(element, sensitive),
-      placeholder: element.getAttribute("placeholder") || "",
-      href:
-        element.tagName === "A" && element.href
-          ? String(element.href).slice(0, 500)
-          : "",
-      value: sensitive ? "" : String(element.value ?? "").slice(0, 200),
-      files:
-        element.tagName === "INPUT" && element.type === "file"
-          ? Array.from(element.files || [])
-              .map(file => file.name)
-              .slice(0, 10)
-          : undefined,
-      checked:
-        element.checked ??
-        (element.getAttribute("aria-checked") === "true" || false),
-      disabled:
-        !!element.disabled || element.getAttribute("aria-disabled") === "true",
-      readonly: !!element.readOnly,
-      required: !!element.required,
-      sensitive,
-      shadow: !!context.shadow,
-      frame: String(context.frame || "").slice(0, 300),
-      x: Math.round(rect.x),
-      y: Math.round(rect.y),
-      width: Math.round(rect.width),
-      height: Math.round(rect.height),
+    const viewport = {
+      w: Math.round(win.innerWidth),
+      h: Math.round(win.innerHeight),
     };
+    const compactSections = sections
+      .map(section => {
+        const item = {};
+        if (section.heading) {
+          item.heading = section.heading;
+        }
+        if (section.text) {
+          item.text = section.text;
+        }
+        return item;
+      })
+      .filter(section => section.heading || section.text);
+    const selection = String(win.getSelection() || "").slice(0, 500);
+    const sectionsJson = JSON.stringify(compactSections);
+    const surfacesJson = JSON.stringify(surfaces);
+    const dialogsJson = JSON.stringify(dialogs);
+    const scrollJson = JSON.stringify(scroll);
+    const viewportJson = JSON.stringify(viewport);
+    const limits = this.#collectLimits(doc, surfaces);
+    const limitsJson = JSON.stringify(limits);
+    const sequence = (previous?.sequence || 0) + 1;
+
+    if (!fullReason && previous) {
+      const added = [];
+      const changed = [];
+      const removed = [];
+      for (const [ref, element] of currentElements) {
+        const before = previous.elements.get(ref);
+        if (!before) {
+          added.push(this.#presentElement(element));
+        } else {
+          const partial = this.#diffElement(before, element);
+          if (partial) {
+            changed.push(partial);
+          }
+        }
+      }
+      for (const ref of previous.elements.keys()) {
+        if (!currentElements.has(ref)) {
+          removed.push(ref);
+        }
+      }
+      if (added.length + changed.length + removed.length > maxElements * 0.6) {
+        fullReason = "large_change";
+      } else {
+        if (!elementsTruncated) {
+          for (const ref of removed) {
+            this.#refs.delete(ref);
+          }
+        }
+        for (const [ref, element] of currentRefs) {
+          this.#refs.set(ref, element);
+        }
+        const nextState = {
+          ...previous,
+          sequence,
+          url,
+          title,
+          elements: currentElements,
+          sectionsJson,
+          surfacesJson,
+          dialogsJson,
+          scrollJson,
+          viewportJson,
+          limitsJson,
+          titleJson: JSON.stringify(title),
+          deltaSinceFull: previous.deltaSinceFull + 1,
+        };
+        this.#snapshotState = nextState;
+        const delta = {};
+        if (previous.url !== url) {
+          delta.urlChanged = true;
+        }
+        if (previous.title !== title) {
+          delta.titleChanged = true;
+        }
+        if (previous.scrollJson !== scrollJson) {
+          delta.scrollChanged = true;
+        }
+        if (previous.viewportJson !== viewportJson) {
+          delta.viewportChanged = true;
+        }
+        if (previous.sectionsJson !== sectionsJson) {
+          delta.textChanged = true;
+        }
+        if (added.length || changed.length || removed.length) {
+          delta.elements = {};
+          if (added.length) {
+            delta.elements.added = added;
+          }
+          if (changed.length) {
+            delta.elements.changed = changed;
+          }
+          if (removed.length) {
+            delta.elements.removed = removed;
+          }
+        }
+        if (previous.dialogsJson !== dialogsJson) {
+          delta.dialogsChanged = true;
+        }
+        if (previous.surfacesJson !== surfacesJson) {
+          delta.surfacesChanged = true;
+        }
+        if (previous.limitsJson !== limitsJson) {
+          delta.limitsChanged = true;
+        }
+        const result = {
+          snapshot: {
+            mode: "delta",
+            sequence,
+            remaining: Math.max(
+              0,
+              MAX_DELTA_SINCE_FULL - nextState.deltaSinceFull
+            ),
+          },
+          delta,
+        };
+        if (delta.urlChanged) {
+          result.url = url;
+        }
+        if (delta.titleChanged) {
+          result.title = title;
+        }
+        if (selection) {
+          result.selection = selection;
+        }
+        if (delta.scrollChanged) {
+          result.scroll = scroll;
+        }
+        if (delta.viewportChanged) {
+          result.viewport = viewport;
+        }
+        if (delta.textChanged) {
+          result.sections = compactSections;
+        }
+        if (delta.surfacesChanged) {
+          result.surfaces = surfaces;
+        }
+        if (delta.dialogsChanged) {
+          result.dialogs = dialogs;
+        }
+        if (delta.limitsChanged) {
+          result.limits = limits;
+        }
+        if (elementsTruncated || textTruncated) {
+          result.truncated = true;
+        }
+        return result;
+      }
+    }
+
+    this.#refs = new Map(currentRefs);
+    const state = {
+      sequence,
+      url,
+      title,
+      maxElements,
+      maxText,
+      elements: currentElements,
+      sectionsJson,
+      surfacesJson,
+      dialogsJson,
+      scrollJson,
+      viewportJson,
+      limitsJson,
+      deltaSinceFull: 0,
+    };
+    this.#snapshotState = state;
+    const result = {
+      url,
+      title,
+      snapshot: {
+        mode: "full",
+        sequence,
+        reason: fullReason || "initial",
+      },
+      scroll,
+      viewport,
+    };
+    if (selection) {
+      result.selection = selection;
+    }
+    if (compactSections.length) {
+      result.sections = compactSections;
+    }
+    if (surfaces.length) {
+      result.surfaces = surfaces;
+    }
+    if (dialogs.length) {
+      result.dialogs = dialogs;
+    }
+    if (currentElements.size) {
+      result.elements = Array.from(currentElements.values(), element =>
+        this.#presentElement(element)
+      );
+    }
+    if (Object.keys(limits).length) {
+      result.limits = limits;
+    }
+    if (elementsTruncated || textTruncated) {
+      result.truncated = true;
+    }
+    return result;
   }
 
   #describe({ ref }) {
@@ -1030,7 +1757,22 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
       target.element.click();
       method = "dom_fallback";
     }
-    const hit = this.#tagAtPoint(target.x, target.y);
+    const hit = this.#hitAtPoint(target.x, target.y);
+    const mismatched =
+      !!target.element &&
+      !!hit.element &&
+      hit.element !== target.element &&
+      !target.element.contains(hit.element) &&
+      !hit.element.contains(target.element);
+    const interactive = target.element;
+    const mayNavigate = !!(
+      interactive?.closest?.("a[href], area[href]") ||
+      (interactive?.form &&
+        ((interactive.tagName === "INPUT" &&
+          ["submit", "image"].includes(interactive.type)) ||
+          (interactive.tagName === "BUTTON" &&
+            (interactive.type || "submit") === "submit")))
+    );
     return {
       ok: true,
       method,
@@ -1042,6 +1784,17 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
         target.element?.tagName === "A"
           ? String(target.element.href || "")
           : hit.href,
+      ...(mayNavigate ? { mayNavigate: true } : {}),
+      ...(mismatched
+        ? {
+            hitMismatch: {
+              expectedRef: params.ref || "",
+              hitTag: hit.tag,
+              hitText: hit.text.slice(0, 80),
+              hitHref: hit.href.slice(0, 200),
+            },
+          }
+        : {}),
     };
   }
 
@@ -1099,6 +1852,7 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
       ok: true,
       tag: element.tagName.toLowerCase(),
       submitted,
+      ...(submitted ? { mayNavigate: true } : {}),
     };
   }
 
@@ -1179,7 +1933,7 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
       }
       method = "dom_fallback";
     }
-    const hit = this.#tagAtPoint(target.x, target.y);
+    const hit = this.#hitAtPoint(target.x, target.y);
     return {
       ok: true,
       method,
@@ -1349,11 +2103,18 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
     ) {
       target.click();
     }
+    const mayNavigate =
+      (normalizedKey === "Enter" &&
+        (!!target.form || !!target.closest?.("a[href]"))) ||
+      (normalizedKey === " " &&
+        (target.tagName === "BUTTON" ||
+          target.getAttribute("role") === "button"));
     return {
       ok: true,
       key: normalizedKey,
       tag: target.tagName?.toLowerCase() || "",
       submitted,
+      ...(mayNavigate ? { mayNavigate: true } : {}),
     };
   }
 
@@ -1401,6 +2162,240 @@ export class DevSpaceAgentChild extends JSWindowActorChild {
     element.dispatchEvent(new win.Event("input", { bubbles: true }));
     element.dispatchEvent(new win.Event("change", { bubbles: true }));
     return { ok: true, name: file.name, size: file.size };
+  }
+
+  async #waitSettled({ timeout = 1200, quiet = 100 } = {}) {
+    const win = this.#window();
+    const doc = win.document;
+    const budget = Math.max(80, Math.min(Number(timeout) || 1200, 5000));
+    const quietWindow = Math.max(30, Math.min(Number(quiet) || 100, 500));
+    const started = win.performance.now();
+    let lastMeaningful = started;
+    let mutations = 0;
+    let observer = null;
+    let resources = 0;
+    try {
+      resources = win.performance.getEntriesByType("resource").length;
+    } catch {
+      resources = 0;
+    }
+    const lastVisualWriteAt = new WeakMap();
+    const isBusy = () => {
+      if (doc.readyState !== "complete") {
+        return true;
+      }
+      for (const node of doc.querySelectorAll(
+        '[aria-busy="true"], [role="progressbar"], progress:not([value]), [data-loading="true"], [class*="spinner" i], [class*="loader" i]'
+      )) {
+        if (this.#isVisible(node)) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const isMeaningful = record => {
+      if (record.type === "attributes") {
+        const attribute = record.attributeName;
+        if (!attribute) {
+          return false;
+        }
+        let current = null;
+        try {
+          current = record.target.getAttribute(attribute);
+        } catch {
+          return true;
+        }
+        if (record.oldValue === current) {
+          return false;
+        }
+        const now = win.performance.now();
+        let writes = lastVisualWriteAt.get(record.target);
+        if (!writes) {
+          writes = new Map();
+          lastVisualWriteAt.set(record.target, writes);
+        }
+        const previous = writes.get(attribute) || 0;
+        writes.set(attribute, now);
+        if (previous && now - previous < 200) {
+          return false;
+        }
+      }
+      return true;
+    };
+    try {
+      observer = new win.MutationObserver(records => {
+        let count = 0;
+        for (const record of records) {
+          if (isMeaningful(record)) {
+            count += 1;
+          }
+        }
+        if (count) {
+          mutations += count;
+          lastMeaningful = win.performance.now();
+        }
+      });
+      observer.observe(doc.documentElement || doc, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeOldValue: true,
+        characterData: true,
+      });
+      while (win.performance.now() - started < budget) {
+        if (this.contentWindow !== win || win.closed) {
+          return {
+            settled: false,
+            reason: "navigated",
+            waitedMs: Math.round(win.performance.now() - started),
+            mutations,
+          };
+        }
+        const now = win.performance.now();
+        let resourceCount = resources;
+        try {
+          resourceCount = win.performance.getEntriesByType("resource").length;
+        } catch {
+          resourceCount = resources;
+        }
+        if (resourceCount !== resources) {
+          resources = resourceCount;
+          lastMeaningful = now;
+        }
+        if (isBusy()) {
+          lastMeaningful = now;
+        } else if (now - lastMeaningful >= quietWindow) {
+          return {
+            settled: true,
+            reason: "quiet",
+            waitedMs: Math.round(now - started),
+            mutations,
+          };
+        }
+        await new Promise(resolve => win.setTimeout(resolve, 20));
+      }
+      return {
+        settled: false,
+        reason: "timeout",
+        waitedMs: Math.round(win.performance.now() - started),
+        mutations,
+      };
+    } finally {
+      observer?.disconnect();
+    }
+  }
+
+  // eslint-disable-next-line complexity
+  async #waitFor({
+    text = "",
+    state = "present",
+    selector = "",
+    url = "",
+    ref = "",
+    timeoutMs = 3000,
+    quiet = 50,
+  } = {}) {
+    const win = this.#window();
+    const doc = win.document;
+    const condition = String(text || "");
+    const selectorText = String(selector || "");
+    const urlPart = String(url || "");
+    const refId = String(ref || "");
+    if (!condition && !selectorText && !urlPart && !refId) {
+      throw new Error("Waiting needs text, selector, url, or ref.");
+    }
+    if (selectorText) {
+      try {
+        doc.querySelector(selectorText);
+      } catch {
+        throw new Error("That selector is not valid.");
+      }
+    }
+    const absent = state === "absent";
+    const budget = Math.max(100, Math.min(Number(timeoutMs) || 3000, 15000));
+    const started = win.performance.now();
+    let matched = false;
+    let navigated = false;
+    while (win.performance.now() - started < budget) {
+      if (this.contentWindow !== win || win.closed) {
+        navigated = true;
+        break;
+      }
+      let ok = true;
+      if (urlPart) {
+        const hasUrl = String(doc.location?.href || "").includes(urlPart);
+        ok = ok && (absent ? !hasUrl : hasUrl);
+      }
+      if (ok && selectorText) {
+        const element = doc.querySelector(selectorText);
+        const hasElement = !!element && this.#isVisible(element);
+        ok = ok && (absent ? !hasElement : hasElement);
+      }
+      if (ok && refId) {
+        const element = this.#refs.get(refId);
+        const hasRef =
+          !!element && element.isConnected && this.#isVisible(element);
+        ok = ok && (absent ? !hasRef : hasRef);
+      }
+      if (ok && condition) {
+        const bodyText = doc.body?.innerText || "";
+        const hasText = bodyText.includes(condition);
+        ok = ok && (absent ? !hasText : hasText);
+      }
+      if (ok) {
+        matched = true;
+        break;
+      }
+      await new Promise(resolve => win.setTimeout(resolve, 40));
+    }
+    const waitedMs = Math.round(win.performance.now() - started);
+    if (!matched) {
+      return {
+        matched: false,
+        waitedMs,
+        timeoutMs: budget,
+        state,
+        ...(navigated ? { reason: "navigated" } : {}),
+      };
+    }
+    const remaining = Math.max(0, budget - waitedMs);
+    const settled =
+      remaining > 0
+        ? await this.#waitSettled({
+            timeout: Math.min(250, Math.max(60, remaining)),
+            quiet: Math.min(Number(quiet) || 50, 50),
+          })
+        : null;
+    return {
+      matched: true,
+      waitedMs,
+      timeoutMs: budget,
+      state,
+      ...(settled
+        ? { settled: settled.settled, settleMs: settled.waitedMs }
+        : {}),
+    };
+  }
+
+  #visualState() {
+    this.#ensureMutationObserver();
+    const win = this.#window();
+    const doc = win.document;
+    let cacheable = true;
+    try {
+      cacheable = !doc.querySelector("canvas, video, iframe, object, embed");
+    } catch {
+      cacheable = false;
+    }
+    return {
+      url: String(doc.location?.href || ""),
+      width: Math.round(win.innerWidth),
+      height: Math.round(win.innerHeight),
+      scrollX: Math.round(win.scrollX),
+      scrollY: Math.round(win.scrollY),
+      mutationSerial: this.#mutationSerial,
+      cacheable,
+    };
   }
 
   #pageInfo() {
