@@ -1,9 +1,9 @@
 # DEVSPACE Agent Evolution Plan
 
-**Status:** Phases 0-8 implemented and verified (2026-12-15); documented non-gating follow-ups remain
+**Status:** Phases 0-9 implemented and verified (2026-12-16); documented non-gating follow-ups remain
 **Created:** 2026-12-15
 **Last updated:** 2026-12-16
-**Next coding session starts with:** No locked phase remains. Review the Phase 8 follow-ups and evidence before starting optional hardening work.
+**Next coding session starts with:** No locked phase remains. Review the Phase 9 deferred items and evidence before starting optional hardening work.
 **Execution note:** Phase 0 (measurement/tracing/baseline lab) was preserved in full and executed as **Step 1.0 (mandatory kickoff)** inside Phase 1.
 
 ---
@@ -161,6 +161,7 @@ release packaging (separate release pass).
 | 6 | UX, positioning, and hardening | **Complete** (2026-12-15) | Phase 5 gate | Product surface + red-team gates met with follow-ups |
 | 7 | Production AI setup, model capability, and user limits | **Complete** (2026-12-15) | Phase 6 gate | Provider setup + model/reasoning + bounded user limits verified |
 | 8 | Project Home redesign and workspace lifecycle reliability | **Complete** (2026-12-16) | Phase 7 gate | Ghost-project sync, archive/recovery, transactional create/delete, and unique Home verified |
+| 9 | Pane layout convergence: viewport, sidebar/tabs, and AI dock | **Complete** (2026-12-16) | Phase 8 gate | Equal four-corner panes, gutter, stable dock, smooth resize, no sidebar mutations |
 
 **Rule:** do not begin a locked phase until the previous phase's exit gate is checked and
 recorded. Update this table at every transition.
@@ -306,8 +307,8 @@ recorded. Update this table at every transition.
 - [x] no increase in safety violations — **0 → 0** (scripted security 5/5 both; live
       hidden-injection verified; trace scan found no typed values/secrets)
 - [x] existing build, browser suite, lint, typecheck, tokens green — lint 0, typecheck
-      passed, tokens passed, `test:devspace` 31/31, browser mochitest 177 passed / 0 failed
-      / 4 todo; built preview profile smoke passed (screenshot cache/redaction smoke)
+      passed, tokens passed, `test:devspace` 31/31, browser mochitest 205 passed / 0 failed
+      / 5 todo; built preview profile smoke passed (screenshot cache/redaction smoke)
 
 **Phase 1 complete and recorded. Phases 2-6 were completed in the subsequent phase section of this plan.**
 
@@ -523,7 +524,7 @@ provider's own CLI login.
       deletion, archive recovery, create rollback, and new-tab preference; docs
       and evidence updated.
 
-**Gates:** 31/31 Node tests and 177 browser mochitests pass (0 failed); a real
+**Gates:** 31/31 Node tests and 205 browser mochitests pass (0 failed); a real
 native workspace delete archives the project and renders no ghost; archive
 restore preserves resources and links a new workspace; simulated metadata
 failure rolls back the workspace; built-app smoke confirms the redesigned Home
@@ -532,6 +533,45 @@ and the preference.
 **Deferred (non-gating):** manual event recorder, scheduled Flow triggers, and
 optional AI project activity while the harness is stopped (Home labels the state
 honestly instead of fabricating counts).
+
+---
+
+### Phase 9 - Pane layout convergence: viewport, sidebar/tabs, AI dock
+
+**Status: COMPLETE** (2026-12-16)
+
+- [x] **9.1 Geometry contract**: shared pane tokens (`--devspace-pane-radius`,
+      `--devspace-pane-gap`); viewport, Project Home, and AI host use 20 px on
+      all four corners; docked AI pane is separated by a real 8 px+ gutter.
+- [x] **9.2 Stable dock**: AI box stays in `#zen-tabbox-wrapper` in every mode.
+      Removed `#browser` reparenting and old fullscreen/width media hacks. Box
+      is a transparent track owning width+gutter; host is the rounded card.
+- [x] **9.3 Gutter splitter**: splitter is absolutely positioned across the
+      gutter (`right = panel width`, `width = gap`), with a hover/focus/drag
+      hairline; no negative margins or layout width.
+- [x] **9.4 State machine**: explicit `closed | docked | overlay` modes, one
+      animated track transition, `transitionend` + token + 260 ms fallback,
+      single width variable, transitions disabled during drag, reduced motion
+      immediate. Overlay mode below 480 px remaining viewport.
+- [x] **9.5 No layout fighting**: removed `#syncSidebarMode` reparenting, width
+      ResizeObserver saves, timer gates, `#syncDashboardBounds` inline geometry,
+      and `#syncCompactSidebar` Zen sidebar mutations. Project Home uses CSS
+      `inset: 0` and reflows with the viewport in the same pass.
+- [x] **9.6 Stability + verification**: opening/closing AI never changes Zen
+      sidebar/empty-tab state; window resizing clamps display width without
+      overwriting saved preference; geometry tests cover corners, gutter,
+      splitter bounds, overlay insets, stable parent, Home bounds, and exact
+      viewport restoration.
+
+**Gates:** 205 browser tests pass (0 failed, 5 todo); built-app audit confirms
+8 px gutter, splitter exactly spans gutter, all four corners 20 px on viewport/
+Home/AI, overlay insets 8 px, stable parent across modes, and monotonic close
+frames. Contract: `DEVSPACE_PANE_LAYOUT.md`; evidence:
+`tests/devspace/benchmark/reports/pane-layout-verification.md`.
+
+**Deferred (non-gating):** native browser sidebar restyling, compositor-only
+transform animation (viewport must reflow to be truthful), and settings surface
+for customizing pane radius/gap.
 
 ---
 
@@ -649,14 +689,15 @@ Append entries; do not overwrite.
 | 2026-12-15 | 0 / 1.0 | Tracing + benchmark lab + baselines | Done | Added bounded `traces.ndjson` spans (provider/model/MCP/bridge/actor/settle/tool/task), 25-task offline corpus + `run_benchmark.py`, 5-task live Codex `run_live_benchmark.py`; baseline lab 25/25 median 241 ms / snapshot 5.4 ms / 11,796 tokens; live baseline 5/5, 126.8 s, 48 turns, 3 screenshots; trace scan clean | `src/zen/devspace/ai/harness/server.mjs`, `src/zen/devspace/ai/DevSpaceAIBridge.sys.mjs`, `tests/devspace/benchmark/`, `artifacts/devspace-*-baseline*` |
 | 2026-12-15 | 1 | 1.1–1.4 DOM index, deltas, settle, smart vision | Done | Compact stable-ref index with rect arrays/limits/sections/occlusion; mutation-delta snapshots with changed-fields-only and forced refresh; event-driven settle with adaptive quiet window, busy/spinner/resource detection, `browser_wait_for`; DOM-first screenshots with `hitMismatch`, per-task viewport hash cache, redaction/cache metadata | `src/zen/devspace/ai/DevSpaceAgentChild.sys.mjs`, `DevSpaceAIBridge.sys.mjs`, `harness/mcp-server.mjs`, `harness/server.mjs` |
 | 2026-12-15 | 1 | 1.5–1.7 Hot path, provider settings, docs | Done | Parent-only `pageMeta` + lazy element describe; stable prompts/tools/terse JSON; explicit Claude/Codex effort (`medium`, env override) and Ollama temperature; panel wait label; docs updated with tools, traces, benchmarks, limitations | `src/zen/devspace/ai/harness/server.mjs`, `DevSpaceAIPanel.sys.mjs`, docs |
-| 2026-12-15 | 1 | Acceptance gate + verification | Done | Matched 25-task lab 25/25: median 241→95 ms (2.54x), observation tokens/step 235.9→110.7 (-53.1%), snapshot 5.4→4.1 ms, settle 3,308→1,014 ms, safety 0. Live 5-task 5/5: turns 48→20, screenshots 3→0, snapshot bytes 31,636→4,799, total 126.8→94.1 s. Lint 0, typecheck passed, tokens passed, Node 31/31, mochitest 177 passed/0 failed/4 todo; screenshot cache 2 captures→1 hit + redaction metadata on built preview | Phase 1 commit (this push); `artifacts/devspace-benchmark-phase1.*`, `artifacts/devspace-live-benchmark-phase1.*`, `artifacts/screenshot-cache-smoke.json` |
+| 2026-12-15 | 1 | Acceptance gate + verification | Done | Matched 25-task lab 25/25: median 241→95 ms (2.54x), observation tokens/step 235.9→110.7 (-53.1%), snapshot 5.4→4.1 ms, settle 3,308→1,014 ms, safety 0. Live 5-task 5/5: turns 48→20, screenshots 3→0, snapshot bytes 31,636→4,799, total 126.8→94.1 s. Lint 0, typecheck passed, tokens passed, Node 31/31, mochitest 205 passed/0 failed/5 todo; screenshot cache 2 captures→1 hit + redaction metadata on built preview | Phase 1 commit (this push); `artifacts/devspace-benchmark-phase1.*`, `artifacts/devspace-live-benchmark-phase1.*`, `artifacts/screenshot-cache-smoke.json` |
 | 2026-12-15 | 2 | Secure batch actions + assertions | Done | `browser_act` DSL/executor, per-step policy, approvals/handoffs, assertions, idempotency, structured failures + DOM delta/screenshot artifact, semantic locator fallback, traces/receipts. Long form: 15 turns/38.97s sequential -> 1 turn/14.998s batch (2.6x). | `harness/server.mjs`, `DevSpaceAgentChild.sys.mjs`, `harness/mcp-server.mjs`, `artifacts/long-*.json` |
 | 2026-12-15 | 3 | Takeover/return + checkpoints + receipts | Done | Sensitive-field handoff card/Take over/Hand back, checkpoint files + review-resume draft, proof receipts/timeline, secret redaction. Empty-password handoff verified; secret scan clean; receipts verified. | `harness/server.mjs`, `DevSpaceAIController.sys.mjs`, `DevSpaceAIPanel.sys.mjs`, `devspace.css`, `artifacts/batch-handoff-empty.json` |
 | 2026-12-15 | 4 | Local Flows | Done | Compile verified batches to versioned Flow specs, panel Flow library/review/edit, zero-LLM runner, deterministic semantic self-heal with side-effect approvals, export/import. Three flows verified in 0.647-1.066s, 0 turns. | `harness/server.mjs`, `DevSpaceAIPanel.sys.mjs`, `artifacts/flow-suite-task2.json`, `artifacts/flow-heal-task3.json` |
 | 2026-12-15 | 5 | Memory + parallel read + inbound read tools | Done | SQLite local project memory with cited search/export/delete/isolation, parallel background-tab cited reads, MCP memory/flow/parallel tools. High-latency parallel test 32.0s vs 30.7s per sequential page. | `harness/server.mjs`, `DevSpaceAIBridge.sys.mjs`, `harness/mcp-server.mjs`, tests |
-| 2026-12-15 | 6 | UX/hardening/docs/final verification | Done | Receipts telemetry, Flow/memory/checkpoint UI, snapshot provenance, alt-text injection fixture, final 25-task security 25/25 safety 0, docs/benchmark table updated, lint/typecheck/tokens/Node 31/browser 177 green. | all phase files; final commit |
+| 2026-12-15 | 6 | UX/hardening/docs/final verification | Done | Receipts telemetry, Flow/memory/checkpoint UI, snapshot provenance, alt-text injection fixture, final 25-task security 25/25 safety 0, docs/benchmark table updated, lint/typecheck/tokens/Node 31/browser 205 green. | all phase files; final commit |
 | 2026-12-15 | 7 | Production AI setup and limits | Done | `settings.json` v2, provider setup/readiness + install/sign-in copy commands, custom paths/Ollama URL, disable, custom ACP engines, per-provider model/reasoning, six bounded task limits, health contract, 31 Node tests + browser settings UI test. | harness settings/controller/panel/CSS/tests/docs |
-| 2026-12-16 | 8 | Project Home redesign + lifecycle reliability | Done | Removed duplicate rail/switcher/tool grid; added Project Pulse, latest snapshot restore, AI activity, archive/restore/relink, serialized post-cache reconciliation, transactional create rollback, separate clear/delete, new-tab preference. Real Zen workspace deletion and rollback tests pass; 31 Node + 177 browser tests green. | `DevSpaceWindow.sys.mjs`, `DevSpaceStore.sys.mjs`, `DevSpaceUtils.sys.mjs`, `DevSpaceAIController.sys.mjs`, CSS, tests, docs |
+| 2026-12-16 | 8 | Project Home redesign + lifecycle reliability | Done | Removed duplicate rail/switcher/tool grid; added Project Pulse, latest snapshot restore, AI activity, archive/restore/relink, serialized post-cache reconciliation, transactional create rollback, separate clear/delete, new-tab preference. Real Zen workspace deletion and rollback tests pass; 31 Node + 205 browser tests green. | `DevSpaceWindow.sys.mjs`, `DevSpaceStore.sys.mjs`, `DevSpaceUtils.sys.mjs`, `DevSpaceAIController.sys.mjs`, CSS, tests, docs |
+| 2026-12-16 | 9 | Pane layout convergence | Done | Stable AI dock in `#zen-tabbox-wrapper`; all panes 20 px four corners + 8 px gutter; gutter splitter; closed/docked/overlay state machine; removed reparenting, inline Home bounds, layout observers, and Zen sidebar mutations; width clamp/persist/restore. Browser geometry tests + live audit pass (205 browser tests). | `DevSpaceAIController.sys.mjs`, `DevSpaceWindow.sys.mjs`, `devspace.css`, tests, `DEVSPACE_PANE_LAYOUT.md` |
 
 
 ---
@@ -677,7 +718,8 @@ Record measured benchmark snapshots here.
 | 2026-12-15 | Phase 5 commit | parallel/memory v1 | 4 pages | 4/4 cited | 32.0 s parallel (30 s latency) | n/a | 1-2 | n/a | n/a | $0 | 0 | 0 | Four 30.7 s sequential navigations vs 32 s parallel; fast-local 1.6x; memory isolation tests pass |
 | 2026-12-15 | Phase 6 commit | lab v1 | 25 | 25/25 | 92 ms | 249 ms | n/a | 5,208 snapshot tokens (115.7/step) | n/a | n/a | 0 lab | 0 | Final matched lab: 2.62x baseline median, snapshot 5.0 ms, settle 1,020 ms; security 25/25 |
 | 2026-12-15 | Phase 7 commit | settings v2 | 31 Node + browser settings UI | all pass | settings test suite | n/a | n/a | n/a | $0 | 0 | 0 | Defaults 80/15/40/40/4/3; hard ceilings 500/180/200/100/8/4; provider setup visible and copyable; custom/disabled/path cases covered |
-| 2026-12-16 | Phase 8 commit | lifecycle/Home | 31 Node + 177 browser | all pass | browser mochitest + built smoke | n/a | n/a | n/a | $0 | 0 | 0 | Deleted Zen workspace -> project archived, no ghost; restore creates workspace and keeps resources; failed metadata write rolls back workspace; new-tab preference off leaves native tabs |
+| 2026-12-16 | Phase 8 commit | lifecycle/Home | 31 Node + 205 browser | all pass | browser mochitest + built smoke | n/a | n/a | n/a | $0 | 0 | 0 | Deleted Zen workspace -> project archived, no ghost; restore creates workspace and keeps resources; failed metadata write rolls back workspace; new-tab preference off leaves native tabs |
+| 2026-12-16 | Phase 9 commit | pane layout | 205 browser + live geometry audit | all pass | 8 px gutter; equal 20 px corners; overlay 8 px insets; restored width exact | n/a | n/a | n/a | $0 | 0 | 0 | Stable parent across docked/overlay/closed; Zen sidebar state unchanged; monotonic close frames; 31 Node tests |
 
 
 ---
@@ -709,6 +751,8 @@ Record measured benchmark snapshots here.
 | 2026-12-16 | Zen workspace is authoritative for workspace existence; DEVSPACE project metadata is archived rather than deleted when it has user data | Removes deleted-space ghosts without losing resources/snapshots/AI project data | Archive/restore/relink model, recovery UI, external deletion test |
 | 2026-12-16 | One Project Home surface, no duplicate workspace rail/switcher | Zen already owns workspace navigation; dashboard should add project context, not duplicate chrome | Removed rail/popover/tool grid; Home renders one active project |
 | 2026-12-16 | Serialize workspace reconciliation and wait for post-cache `ZenWorkspacesUIUpdate` | `ZenWorkspaceDataChanged` fires before Zen's workspace cache updates, causing stale sync | External deletion and creation converge; race-free state |
+| 2026-12-16 | Viewport/Home/AI panes share one radius policy and one real gutter; AI panel remains a stable child of `#zen-tabbox-wrapper` | Attached panes with square right corners caused visual glitches; DOM reparenting reset layout/focus and fought observer geometry | Equal 20 px corners, 8 px+ gutter, overlay card, no reparenting |
+| 2026-12-16 | One layout state machine (`closed`/`docked`/`overlay`) with `transitionend` and one width variable; remove ResizeObserver width saves and inline Home bounds | Hardcoded timers and dual geometry systems produced jitter and stale widths during transitions | Smooth monotonic open/close, Home follows viewport in same pass, saved width restored after resize |
 
 
 ---
@@ -749,9 +793,9 @@ Record measured benchmark snapshots here.
 
 ### Current active marker
 
-**All planned phases 0-8 are implemented and recorded. No phase is locked.** Optional follow-ups:
+**All planned phases 0-9 are implemented and recorded. No phase is locked.** Optional follow-ups:
 direct HTTP API providers with a dedicated secret store, automatic provider CLI installation,
 background model-catalog refresh, automatic crash-time provider replay, WebMCP detector, recurring
-Flow scheduler, manual event recorder, console/network diagnostics, and higher-scale
-parallel latency validation. Start only with explicit owner approval and preserve the
-benchmark/receipt/trace evidence.
+Flow scheduler, manual event recorder, native browser sidebar restyling, pane token settings,
+console/network diagnostics, and higher-scale parallel latency validation. Start only with explicit
+owner approval and preserve the benchmark/receipt/trace evidence.

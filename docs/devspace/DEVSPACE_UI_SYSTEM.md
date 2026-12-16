@@ -70,7 +70,7 @@ neutral bordered cards.
 | Project Pulse | right column with Recently opened, Workspace card (tabs, identity, snapshots, latest restore), and AI activity |
 | Buttons | 10 px controls at 32–34 px height; general primary actions are neutral bordered cards, creation and AI send use Zen's accent button |
 | Icon buttons | 26–30 px controls, 8–10 px radius, contrast hover, 14–16 px icon |
-| AI sidebar | native flex sibling, 360 px default (320-560 px draggable), 300-340 px tablet, full-screen narrow; flush 1 px divider; outer right corners rounded to the page radius; fixed content height with an internal transcript scroller and a pinned composer; approval cards show the live origin and a sensitive-action badge; a `Take over` row appears while the agent is active; site policies use the same bordered card/row radius and caption type; 160 ms width/opacity transition |
+| AI sidebar | stable flex dock in `#zen-tabbox-wrapper`; 360 px default (320–560 px draggable), 20 px all four corners, 8 px+ gutter from the viewport, 54 px header in overlay / 86 px docked header; one stable parent; no reparenting; fixed content height with internal transcript scroller and pinned composer; 160 ms ease width/opacity transition; overlay card below 480 px remaining viewport |
 | Agent page overlay | closed-shadow fixed overlay above page content; magenta pointer arrow, target outline, and `DEVSPACE · action` pill; `pointer-events: none`; 1700 ms auto-clear; no page CSS inheritance |
 | Project switcher | removed; Zen's workspace sidebar and command palette own switching |
 | Dialogs | 18 px card surface; 520 px standard, 680 px wide; 10 px fields/buttons; soft header/footer hairline |
@@ -104,28 +104,29 @@ presentation.
   initials. The resource overflow button reuses the existing action dialog and
   preserves identity, ordering, edit, and delete behavior.
 - `DevSpaceWindow.#mountAISidebar()` creates `#devspace-ai-splitter` and
-  `#devspace-ai-box` at runtime and appends them to the top-level `#browser`
-  flex row. The panel is mounted in `#devspace-ai-host`, so it participates in
-  the native layout instead of floating over the page.
-- The AI box uses one width variable. Pointer resizing is coalesced into one
-  animation frame, transitions are disabled while dragging, and the width is
-  clamped to 320–560 px. Open and close animations only run on state changes.
-- When docked, the AI box is height-constrained by
-  `#zen-tabbox-wrapper.devspace-ai-open`; the transcript owns the scroll and the
-  composer stays pinned at the bottom, so a long task cannot grow the tab.
+  `#devspace-ai-box` at runtime as stable children of `#zen-tabbox-wrapper`. The
+  panel is mounted in `#devspace-ai-host`, which is the rounded AI card; the box
+  is a transparent track that owns panel width plus gutter padding.
+- The AI track uses one width variable (`--devspace-ai-width`) shared with the
+  absolutely positioned gutter splitter. Width and left padding animate together
+  over 160 ms; transitions are disabled while dragging; reduced motion is
+  instant. No DOM reparenting occurs in docked or overlay modes.
+- When docked, the AI host is height-constrained by `#zen-tabbox-wrapper`; the
+  transcript owns the scroll and the composer stays pinned at the bottom, so a
+  long task cannot grow the tab. `#devspace-ai-box.is-overlay` becomes an
+  absolute card inset 8 px from the right/top/bottom of the content area.
 - Dashboard and overlay markup are XHTML-safe and keep their expected ids for
   tests and toolbar integration.
 - Layout containers use `box-sizing: border-box`, so the 72 px rail, 86 px
   top bar, and 24 px content padding are exact rather than content-box sums.
-- The dashboard measures the browser content area at runtime. The AI sidebar is
-  a flex sibling of `#zen-appcontent-wrapper`; opening it reduces the content
-  area and the dashboard width, and closing it restores both. No dashboard
-  padding or overlay workaround is used.
-- Responsive rules use container queries on the dashboard's actual width, so the
-  project rail collapses and the page reflows when the browser sidebar, AI
-  sidebar, compact mode, or window size changes.
-- Resize and sidebar-state observers update the dashboard bounds and the AI
-  sidebar mode. This prevents clipping and horizontal scrolling.
+- Project Home is absolutely positioned with `inset: 0` inside the viewport
+  tabbox. It reflows in the same paint pass as the viewport when the AI pane
+  resizes; no inline JS bounds or ResizeObserver geometry writes are used.
+- Responsive rules use container queries on the dashboard's actual width, so
+  Project Home reflows when the browser sidebar, AI sidebar, compact mode, or
+  window size changes.
+- Pane geometry is defined in `DEVSPACE_PANE_LAYOUT.md`; layout observers and
+  JS dashboard bounds were removed to eliminate frame jitter.
 
 ## Verified
 
@@ -157,11 +158,13 @@ presentation.
   original compact-mode toggle slides the sidebar fully to the left instead of
   leaving it stuck.
 - The AI sidebar was inspected at desktop, tablet, and mobile widths. Desktop
-  docking shrinks the content viewport over 160 ms, the splitter resizes
-  320–560 px with the pointer and arrow keys and persists the width, tablet
-  keeps a 300–340 px docked pane, and narrow windows switch to a full-screen
-  surface. Closing restores the content width. The dashboard top bar and AI
-  header align at 86 px total; the docked pane is flush with a 1 px divider.
+  docking shrinks the content viewport over 160 ms with an 8 px gutter; the
+  splitter resizes 320–560 px with the pointer and arrow keys and persists the
+  width; all four corners of the viewport, Home, and AI host match at 20 px.
+  Narrow windows switch to a stable overlay card with 8 px outer insets and no
+  DOM reparenting. Closing restores the content width.
+- The former compact-sidebar mutation (`zen-has-empty-tab` / `toggleExpand`) was
+  removed from Home/AI layout; opening AI no longer changes Zen sidebar state.
 - The radius scale was inspected on the dashboard, resource/tool rows, project
   rows, buttons, fields, badges, project switcher, edit dialog, settings dialog,
   and confirmation surfaces. The former global 40 px / pill rounding pass is
@@ -171,7 +174,7 @@ presentation.
   with another identity, Move up, Move down, Edit, and Remove.
 - Project dialog, project switcher, tab manager, identity manager, resource
   cards, and tool cards were inspected after the revamp.
-- `zen/tests/devspace` is green: 177 passed, 0 failed, 4 todo, including
+- `zen/tests/devspace` is green: 205 passed, 0 failed, 5 todo, including
   resource Open hiding Project Home while the new tab is still loading, removal
   of the duplicate rail/switcher/tool grid, external workspace-delete archive,
   archive recovery, create rollback, and new-tab preference.
@@ -248,18 +251,18 @@ high-contrast/forced-colors pass, and keyboard-only acceptance of every dialog.
   column, recovery rows stack), 560 px (top bar wraps controls, the omnibox takes
   a full row, and primary resource action spans the row), and 380 px (top bar
   wraps without clipping).
-- The AI assistant is a native right-side browser sidebar, not a floating
-  overlay. It is a flex sibling of the browser content area, so opening it
-  shrinks the webpage and dashboard instead of covering them. Desktop width is
-  360 px by default (320–560 px, draggable); tablet uses a fixed 300–340 px
-  pane; narrow windows switch to a full-screen AI surface.
+- The AI assistant is a stable right-side browser dock, not a floating overlay.
+  It is a flex sibling of the viewport inside `#zen-tabbox-wrapper`; opening it
+  shrinks the viewport instead of covering it. Desktop width is 360 px by
+  default (320–560 px draggable), 20 px all four corners with an 8 px+ gutter;
+  below 480 px remaining viewport width it becomes a stable overlay card inset
+  8 px from the content edges.
 - The docked AI sidebar begins below the browser top bar. The window controls
-  and titlebar span above it, and the dashboard top bar and AI header share the
-  same 86 px total height and 22 px inset. The AI panel is a flush 360 px pane
-  with a 1 px divider, no internal gutter, and no rounded left edge. Opening and
-  closing animate width and opacity over 160 ms; the panel is an HTML flex shell
-  so the width actually interpolates, and a settling guard keeps the
-  ResizeObserver from persisting mid-transition widths.
+  and titlebar span above it, and the Project Home top bar and AI header share
+  the same 86 px total height and 22 px inset. The AI host is an independent
+  rounded pane with a real gutter; the splitter occupies exactly that gutter.
+  Opening/closing animates one track width (including gutter) plus opacity over
+  160 ms; dragging disables transitions; reduced motion is immediate.
 - The AI welcome block is vertically centered when the transcript is empty.
   Quick-start actions are bordered cards, and the composer keeps the real
   provider, model, and approval controls on one line without clipping.

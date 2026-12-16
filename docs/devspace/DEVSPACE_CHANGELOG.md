@@ -4,6 +4,10 @@
 
 ### Added
 
+- Stable docked/overlay AI pane layout with equal 20 px four-corner radii on
+  viewport, Project Home, and AI host; an 8 px+ gutter; a gutter-only splitter;
+  a stable parent in `#zen-tabbox-wrapper`; no DOM reparenting; display-width
+  clamping with saved-width restore; and reduced-motion support.
 - Project Home single surface for the active workspace with resources, recently
   opened, Workspace pulse (tabs, identity, snapshots), latest snapshot restore,
   and project-scoped AI activity.
@@ -17,6 +21,11 @@
 
 ### Fixed
 
+- The AI pane no longer appears attached to the viewport: a real gutter separates
+  independently rounded panes, and the splitter has no negative margins.
+- Opening/closing/resizing AI no longer reparents the panel, runs ResizeObserver
+  width saves during transitions, writes per-frame inline Home bounds, or
+  mutates Zen sidebar expand/empty-tab state.
 - Deleting a Zen workspace no longer leaves a ghost project on Project Home or
   in active project lists; empty projects are purged and data-bearing projects
   are archived.
@@ -60,7 +69,7 @@
   persistence.
 - Provider API keys remain outside DEVSPACE; built-in providers use their own
   CLI login. Custom commands are split into executable + args without a shell.
-- Browser mochitest count is 177 passed, 0 failed, 4 todo; unit tests are 31/31.
+- Browser mochitest count is 205 passed, 0 failed, 5 todo; unit tests are 31/31.
 
 ## Unreleased — 2026-12-14 — Agent control and privacy
 
@@ -94,7 +103,7 @@
 - Tab ownership and overlay cleanup now clear before task/tab ownership is
   released.
 - Saved-resource opens honor the target origin's deny policy.
-- Browser mochitest count is 177 passed, 0 failed, 4 todo; unit tests are 31/31.
+- Browser mochitest count is 205 passed, 0 failed, 5 todo; unit tests are 31/31.
 
 ## Unreleased — 2026-12-09 — DEVSPACE foundation
 

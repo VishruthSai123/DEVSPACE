@@ -43,6 +43,10 @@ not a design review.
 | 35 | Archive recovery | Open Archived projects; restore, relink, clear data, and delete workspace actions | Passed in browser mochitest (restore/relink/clear paths exercised) |
 | 36 | Transactional create | Simulate metadata write failure during project creation; verify workspace rollback and no orphan metadata | Passed in browser mochitest |
 | 37 | New-tab Home preference | Turn off `showHomeOnNewTab`; verify native new tab remains and explicit launcher still opens Home | Passed in browser mochitest |
+| 38 | Pane corners and gutter | Open AI docked; verify viewport, Home, and AI host all use 20 px on all four corners and an 8 px+ gutter | Passed in browser mochitest and built-app geometry audit |
+| 39 | Splitter geometry | Verify splitter spans exactly the gutter, hit width equals gap, full pane height; keyboard width restore | Passed in browser mochitest |
+| 40 | Overlay layout | Resize window below docked threshold; verify stable parent, overlay 8 px insets, hidden splitter, equal corners | Passed in browser mochitest and built-app audit |
+| 41 | Sidebar/tab isolation | Toggle and resize AI/Home; verify Zen sidebar expanded state and empty-tab guard are unchanged | Passed in browser mochitest |
 
 ## Static/unit checks already executed
 
@@ -53,7 +57,7 @@ npm run tokens -- --check             passed
 mach configure                        passed (Windows SDK 10.0.26100)
 mach build -j4                        passed (local non-LTO verification build)
 mach mochitest --headless zen/tests/devspace
-                                      177 passed, 0 failed, 4 todo
+                                      205 passed, 0 failed, 5 todo
 mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace
                                       0 errors, 0 warnings
 ```

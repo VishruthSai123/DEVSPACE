@@ -271,7 +271,7 @@ npx prettier --check    passed for DEVSPACE new files after formatting
 ```
 
 A local Windows verification build and the `zen/tests/devspace` browser
-mochitest (177 passed, 0 failed, 4 todo) passed; see
+mochitest (205 passed, 0 failed, 5 todo) passed; see
 `DEVSPACE_BUILD_VERIFICATION.md`. Coordinate canvas input, the takeover overlay,
 site-policy controls, native-picker open/cancel, sensitive screenshot
 redaction, screenshot caching/redaction metadata, and Phase 1 benchmark/live

@@ -9,6 +9,13 @@ import { DevSpaceAIPanel } from "resource:///modules/zen/devspace/ai/DevSpaceAIP
 const SETTINGS_FILE = "settings.json";
 const SETTINGS_VERSION = 2;
 
+const AI_PANEL_MIN_WIDTH = 320;
+const AI_PANEL_DEFAULT_WIDTH = 360;
+const AI_PANEL_MAX_WIDTH = 560;
+const AI_MIN_VIEWPORT_WIDTH = 480;
+const AI_PANEL_GAP_MIN = 8;
+const AI_TRANSITION_FALLBACK_MS = 260;
+
 const DEFAULT_LIMITS = Object.freeze({
   maxToolCalls: 80,
   taskTimeoutMinutes: 15,
@@ -214,11 +221,10 @@ export class DevSpaceAIController {
   #box = null;
   #splitter = null;
   #open = false;
-  #widthObserver = null;
-  #widthSaveTimer = 0;
-  #closeTimer = 0;
+  #mode = "closed";
   #transitionTimer = 0;
-  #layoutSettledAt = 0;
+  #transitionToken = 0;
+  #transitionEndHandler = null;
   #previousFocus = null;
   #resizeState = null;
   #resizeFrame = 0;
@@ -522,14 +528,10 @@ export class DevSpaceAIController {
     this.#panel.setSettings(this.settings);
     this.#panel.setHarness("stopped");
     this.#panel.setContext(this.#host.getAIContext?.() ?? null);
-    this.#applyWidth();
     this.#windowResizeHandler = () => this.#syncSidebarMode();
     this.#window.addEventListener("resize", this.#windowResizeHandler);
-    this.#widthObserver = new this.#window.ResizeObserver(() =>
-      this.#scheduleWidthSave()
-    );
-    this.#widthObserver.observe(box);
     this.#syncSidebarMode();
+    this.#applyWidth();
     this.#host?.onAIStateChange?.(this.#open);
   }
 
@@ -539,17 +541,16 @@ export class DevSpaceAIController {
       this.#window.removeEventListener("resize", this.#windowResizeHandler);
       this.#windowResizeHandler = null;
     }
-    if (this.#widthSaveTimer) {
-      this.#window.clearTimeout(this.#widthSaveTimer);
-      this.#widthSaveTimer = 0;
-    }
-    if (this.#closeTimer) {
-      this.#window.clearTimeout(this.#closeTimer);
-      this.#closeTimer = 0;
-    }
     if (this.#transitionTimer) {
       this.#window.clearTimeout(this.#transitionTimer);
       this.#transitionTimer = 0;
+    }
+    if (this.#transitionEndHandler) {
+      this.#box?.removeEventListener(
+        "transitionend",
+        this.#transitionEndHandler
+      );
+      this.#transitionEndHandler = null;
     }
     if (this.#focusTimer) {
       this.#window.clearTimeout(this.#focusTimer);
@@ -559,8 +560,6 @@ export class DevSpaceAIController {
       this.#window.cancelAnimationFrame(this.#resizeFrame);
       this.#resizeFrame = 0;
     }
-    this.#widthObserver?.disconnect();
-    this.#widthObserver = null;
     this.#splitterAbort?.abort();
     this.#splitterAbort = null;
     this.#harness?.stop().catch(() => {});
@@ -579,24 +578,18 @@ export class DevSpaceAIController {
     if (!this.#box || !this.#splitter || !this.#panel) {
       return;
     }
-    if (this.#closeTimer) {
-      this.#window.clearTimeout(this.#closeTimer);
-      this.#closeTimer = 0;
-    }
     this.#previousFocus = this.#window.document.activeElement;
     this.#open = true;
     this.#host?.onAIStateChange?.(true);
-    this.#layoutSettledAt = Date.now() + 250;
     this.#panel.open();
     this.#syncSidebarMode();
+    this.#applyWidth();
     this.#beginTransition();
-    if (this.#widthSaveTimer) {
-      this.#window.clearTimeout(this.#widthSaveTimer);
-      this.#widthSaveTimer = 0;
-    }
-    this.#box?.getBoundingClientRect();
+    this.#box.getBoundingClientRect();
     this.#window.requestAnimationFrame(() => {
-      this.#box?.classList.remove("is-collapsed");
+      if (this.#open) {
+        this.#box?.classList.remove("is-collapsed");
+      }
     });
     this.#scheduleComposerFocus();
     this.refreshContext();
@@ -608,37 +601,23 @@ export class DevSpaceAIController {
     }
     this.#open = false;
     this.#host?.onAIStateChange?.(false);
-    this.#layoutSettledAt = Date.now() + 250;
     if (this.#focusTimer) {
       this.#window.clearTimeout(this.#focusTimer);
       this.#focusTimer = 0;
     }
-    this.#beginTransition();
-    if (this.#widthSaveTimer) {
-      this.#window.clearTimeout(this.#widthSaveTimer);
-      this.#widthSaveTimer = 0;
-    }
-    if (this.#box) {
-      this.#box.getBoundingClientRect();
-      this.#box.classList.add("is-collapsed");
-    }
-    if (this.#splitter) {
-      this.#splitter.collapsed = true;
-    }
-    this.#window.document
-      .getElementById("zen-tabbox-wrapper")
-      ?.classList.remove("devspace-ai-open");
-    this.#window.document
-      .getElementById("tabbrowser-tabbox")
-      ?.removeAttribute("devspace-ai-open");
-    if (this.#closeTimer) {
-      this.#window.clearTimeout(this.#closeTimer);
-    }
-    this.#closeTimer = this.#window.setTimeout(() => {
-      this.#closeTimer = 0;
-      this.#panel?.close();
-    }, 180);
+    this.#beginTransition(() => this.#finishClose());
+    this.#box.getBoundingClientRect();
+    this.#box.classList.add("is-collapsed");
+    this.#splitter.collapsed = true;
     this.#returnFocus();
+  }
+
+  #finishClose() {
+    if (this.#open) {
+      return;
+    }
+    this.#panel?.close();
+    this.#applyMode("closed");
   }
 
   #handlePanelClosed() {
@@ -665,10 +644,6 @@ export class DevSpaceAIController {
     if (context) {
       this.setContext(context);
     }
-  }
-
-  syncLayout() {
-    this.#syncSidebarMode();
   }
 
   async #ensureHarness() {
@@ -817,7 +792,7 @@ export class DevSpaceAIController {
     });
     this.#window.gBrowser?.selectedBrowser?.focus();
     this.#window.focus?.();
-    if (this.#box?.classList.contains("is-fullscreen")) {
+    if (this.#box?.classList.contains("is-overlay")) {
       this.close();
     }
   }
@@ -948,15 +923,96 @@ export class DevSpaceAIController {
     const wrapper = this.#window.document.getElementById(
       "zen-appcontent-wrapper"
     );
-    return wrapper?.getBoundingClientRect().width || this.#window.innerWidth;
+    const rect = wrapper?.getBoundingClientRect();
+    return rect && rect.width > 0 ? rect.width : this.#window.innerWidth;
   }
 
-  #clampPanelWidth(width) {
-    const maxWidth = Math.max(
-      320,
-      Math.min(560, this.#availableContentWidth() - 320)
+  #paneGap() {
+    const root = this.#window.document.documentElement;
+    const raw = this.#window
+      .getComputedStyle(root)
+      .getPropertyValue("--zen-element-separation");
+    const parsed = parseFloat(raw);
+    return Math.max(AI_PANEL_GAP_MIN, Number.isFinite(parsed) ? parsed : 0);
+  }
+
+  #clampSavedWidth(width) {
+    return Math.max(
+      AI_PANEL_MIN_WIDTH,
+      Math.min(AI_PANEL_MAX_WIDTH, Number(width) || AI_PANEL_DEFAULT_WIDTH)
     );
-    return Math.max(320, Math.min(maxWidth, Number(width) || 360));
+  }
+
+  #maxDockedWidth(available = this.#availableContentWidth()) {
+    return Math.max(
+      AI_PANEL_MIN_WIDTH,
+      Math.min(
+        AI_PANEL_MAX_WIDTH,
+        Math.floor(available - this.#paneGap() - AI_MIN_VIEWPORT_WIDTH)
+      )
+    );
+  }
+
+  #canDock(available = this.#availableContentWidth()) {
+    return (
+      available - this.#paneGap() - AI_PANEL_MIN_WIDTH >= AI_MIN_VIEWPORT_WIDTH
+    );
+  }
+
+  #displayWidth(available = this.#availableContentWidth()) {
+    const requested = this.#clampSavedWidth(this.#settings.panelWidth);
+    if (this.#mode === "overlay") {
+      return requested;
+    }
+    return Math.max(
+      AI_PANEL_MIN_WIDTH,
+      Math.min(requested, this.#maxDockedWidth(available))
+    );
+  }
+
+  #setWidthVariable(width) {
+    const value = `${Math.max(0, Math.round(width))}px`;
+    this.#box?.style.setProperty("--devspace-ai-width", value);
+    this.#box?.parentElement?.style.setProperty("--devspace-ai-width", value);
+  }
+
+  #panelWidth() {
+    const host = this.#window.document.getElementById("devspace-ai-host");
+    const rect = host?.getBoundingClientRect();
+    if (rect && Number.isFinite(rect.width) && rect.width > 0) {
+      return rect.width;
+    }
+    return this.#displayWidth();
+  }
+
+  #applyMode(mode) {
+    const doc = this.#window.document;
+    const wrapper = doc.getElementById("zen-tabbox-wrapper");
+    const tabbox = doc.getElementById("tabbrowser-tabbox");
+    const docked = mode === "docked";
+    const overlay = mode === "overlay";
+    wrapper?.classList.toggle("devspace-ai-open", mode !== "closed");
+    wrapper?.classList.toggle("devspace-ai-docked", docked);
+    wrapper?.classList.toggle("devspace-ai-overlay", overlay);
+    this.#box?.classList.toggle("is-overlay", overlay);
+    if (docked) {
+      tabbox?.setAttribute("devspace-ai-open", "true");
+    } else {
+      tabbox?.removeAttribute("devspace-ai-open");
+    }
+    if (this.#splitter) {
+      this.#splitter.collapsed = !(this.#open && docked);
+    }
+    this.#mode = mode;
+  }
+
+  #applyWidth() {
+    if (!this.#box) {
+      return;
+    }
+    const display = this.#displayWidth();
+    this.#setWidthVariable(display);
+    this.#splitter?.setAttribute("aria-valuenow", String(Math.round(display)));
   }
 
   #bindSplitter() {
@@ -966,18 +1022,14 @@ export class DevSpaceAIController {
     this.#splitter.addEventListener(
       "pointerdown",
       event => {
-        if (
-          !this.#open ||
-          event.button !== 0 ||
-          this.#box?.classList.contains("is-fullscreen")
-        ) {
+        if (!this.#open || this.#mode !== "docked" || event.button !== 0) {
           return;
         }
         event.preventDefault();
         this.#resizeState = {
           pointerId: event.pointerId,
           startX: event.clientX,
-          startWidth: this.#box.getBoundingClientRect().width,
+          startWidth: this.#panelWidth(),
           lastX: event.clientX,
         };
         try {
@@ -1004,12 +1056,13 @@ export class DevSpaceAIController {
           if (!state || !this.#box) {
             return;
           }
-          const width = this.#clampPanelWidth(
+          const width = this.#clampDragWidth(
             state.startWidth + state.startX - state.lastX
           );
-          this.#box.style.setProperty(
-            "--devspace-ai-width",
-            `${Math.round(width)}px`
+          this.#setWidthVariable(width);
+          this.#splitter?.setAttribute(
+            "aria-valuenow",
+            String(Math.round(width))
           );
         });
       },
@@ -1024,10 +1077,8 @@ export class DevSpaceAIController {
         this.#window.cancelAnimationFrame(this.#resizeFrame);
         this.#resizeFrame = 0;
       }
-      const width = Math.round(
-        this.#clampPanelWidth(startWidth + startX - lastX)
-      );
-      this.#box.style.setProperty("--devspace-ai-width", `${width}px`);
+      const width = this.#clampDragWidth(startWidth + startX - lastX);
+      this.#setWidthVariable(width);
       this.#resizeState = null;
       this.#box?.classList.remove("is-resizing");
       this.#splitter.removeAttribute("devspace-ai-resizing");
@@ -1038,24 +1089,30 @@ export class DevSpaceAIController {
     };
     this.#window.addEventListener("pointerup", endResize, { signal });
     this.#window.addEventListener("pointercancel", endResize, { signal });
+    this.#window.addEventListener(
+      "blur",
+      () => {
+        if (this.#resizeState) {
+          endResize();
+        }
+      },
+      { signal }
+    );
     this.#splitter.addEventListener(
       "keydown",
       event => {
-        if (!this.#open || this.#box?.classList.contains("is-fullscreen")) {
+        if (!this.#open || this.#mode !== "docked") {
           return;
         }
-        const current = this.#settings.panelWidth;
-        const maxWidth = Math.max(
-          320,
-          Math.min(560, this.#availableContentWidth() - 320)
-        );
+        const current = Math.round(this.#displayWidth());
+        const maxWidth = this.#maxDockedWidth();
         let next = null;
         if (event.key === "ArrowLeft") {
           next = Math.min(maxWidth, current + 16);
         } else if (event.key === "ArrowRight") {
-          next = Math.max(320, current - 16);
+          next = Math.max(AI_PANEL_MIN_WIDTH, current - 16);
         } else if (event.key === "Home") {
-          next = 320;
+          next = AI_PANEL_MIN_WIDTH;
         } else if (event.key === "End") {
           next = maxWidth;
         }
@@ -1064,10 +1121,17 @@ export class DevSpaceAIController {
         }
         event.preventDefault();
         this.#beginTransition();
-        this.#box.style.setProperty("--devspace-ai-width", `${next}px`);
         this.#setWidth(next);
       },
       { signal }
+    );
+  }
+
+  #clampDragWidth(width) {
+    const maxWidth = Math.min(AI_PANEL_MAX_WIDTH, this.#maxDockedWidth());
+    return Math.max(
+      AI_PANEL_MIN_WIDTH,
+      Math.min(maxWidth, Math.round(Number(width) || AI_PANEL_DEFAULT_WIDTH))
     );
   }
 
@@ -1083,23 +1147,64 @@ export class DevSpaceAIController {
     }, 180);
   }
 
-  #beginTransition() {
+  #clearTransitionListener() {
+    if (this.#transitionTimer) {
+      this.#window.clearTimeout(this.#transitionTimer);
+      this.#transitionTimer = 0;
+    }
+    if (this.#transitionEndHandler) {
+      this.#box?.removeEventListener(
+        "transitionend",
+        this.#transitionEndHandler
+      );
+      this.#transitionEndHandler = null;
+    }
+  }
+
+  #beginTransition(callback = null) {
     if (!this.#box) {
       return;
     }
+    this.#clearTransitionListener();
+    const token = ++this.#transitionToken;
+    const wrapper = this.#box.parentElement;
     this.#box.classList.add("is-transitioning");
-    if (this.#transitionTimer) {
-      this.#window.clearTimeout(this.#transitionTimer);
+    wrapper?.classList.add("is-transitioning");
+    const finish = () => this.#finishTransition(token, callback);
+    this.#transitionEndHandler = event => {
+      if (event.target !== this.#box) {
+        return;
+      }
+      if (
+        !["width", "padding-inline-start", "opacity", "transform"].includes(
+          event.propertyName
+        )
+      ) {
+        return;
+      }
+      finish();
+    };
+    this.#box.addEventListener("transitionend", this.#transitionEndHandler);
+    this.#transitionTimer = this.#window.setTimeout(
+      finish,
+      AI_TRANSITION_FALLBACK_MS
+    );
+  }
+
+  #finishTransition(token, callback) {
+    if (token !== this.#transitionToken) {
+      return;
     }
-    this.#transitionTimer = this.#window.setTimeout(() => {
-      this.#transitionTimer = 0;
-      this.#box?.classList.remove("is-transitioning");
-    }, 220);
+    this.#clearTransitionListener();
+    this.#box?.classList.remove("is-transitioning");
+    this.#box?.parentElement?.classList.remove("is-transitioning");
+    callback?.();
   }
 
   #setWidth(width) {
-    const next = this.#clampPanelWidth(width);
+    const next = this.#clampSavedWidth(width);
     if (next === this.#settings.panelWidth) {
+      this.#applyWidth();
       return;
     }
     this.#settings.panelWidth = next;
@@ -1107,102 +1212,19 @@ export class DevSpaceAIController {
     this.#saveSettings();
   }
 
-  #applyWidth(fullscreen = false) {
-    if (!this.#box) {
-      return;
-    }
-    if (!fullscreen && this.#window.innerWidth > 1100) {
-      const width = this.#clampPanelWidth(this.#settings.panelWidth);
-      this.#box.style.setProperty("--devspace-ai-width", `${width}px`);
-    } else {
-      this.#box.style.removeProperty("--devspace-ai-width");
-    }
-    const width =
-      Math.round(this.#box.getBoundingClientRect().width) ||
-      this.#settings.panelWidth;
-    this.#splitter?.setAttribute("aria-valuenow", String(width));
-  }
-
-  #sidebarWidthForViewport() {
-    const viewport = this.#window.innerWidth;
-    if (viewport > 1100) {
-      return this.#settings.panelWidth;
-    }
-    if (viewport > 900) {
-      return Math.min(340, Math.max(300, Math.round(viewport * 0.36)));
-    }
-    return viewport;
-  }
-
   #syncSidebarMode() {
     if (!this.#box || !this.#splitter) {
       return;
     }
-    const doc = this.#window.document;
-    const viewport = this.#window.innerWidth;
     const available = this.#availableContentWidth();
-    const fullscreen =
-      viewport <= 900 || available - this.#sidebarWidthForViewport() < 320;
-    const wasFullscreen = this.#box.classList.contains("is-fullscreen");
-    const previousParent = this.#box.parentElement;
-    this.#box.classList.toggle("is-fullscreen", fullscreen);
-    this.#applyWidth(fullscreen);
-    const browser = doc.getElementById("browser");
-    const wrapper = doc.getElementById("zen-tabbox-wrapper");
-    wrapper?.classList.toggle("devspace-ai-open", this.#open && !fullscreen);
-    if (fullscreen) {
-      if (browser && this.#box.parentElement !== browser) {
-        browser.append(this.#box);
-      }
-    } else if (wrapper && this.#box.parentElement !== wrapper) {
-      wrapper.insertBefore(this.#box, doc.getElementById("ai-window-splitter"));
-    }
-    if (
-      wasFullscreen !== fullscreen ||
-      previousParent !== this.#box.parentElement
-    ) {
-      this.#layoutSettledAt = Date.now() + 250;
-      if (this.#widthSaveTimer) {
-        this.#window.clearTimeout(this.#widthSaveTimer);
-        this.#widthSaveTimer = 0;
-      }
-    }
-    this.#splitter.collapsed = !(this.#open && !fullscreen && viewport > 1100);
-    const tabbox = doc.getElementById("tabbrowser-tabbox");
-    if (this.#open && !fullscreen) {
-      tabbox?.setAttribute("devspace-ai-open", "true");
-    } else {
-      tabbox?.removeAttribute("devspace-ai-open");
-    }
-  }
-
-  #scheduleWidthSave() {
-    if (!this.#open || this.#window.innerWidth <= 1100 || !this.#box) {
+    if (!this.#open) {
+      this.#applyMode(this.#mode);
+      this.#applyWidth();
       return;
     }
-    if (this.#box.classList.contains("is-transitioning")) {
-      return;
-    }
-    if (Date.now() < this.#layoutSettledAt) {
-      return;
-    }
-    if (this.#box.classList.contains("is-fullscreen")) {
-      return;
-    }
-    const width = Math.round(this.#box.getBoundingClientRect().width);
-    if (width < 300 || width > 600) {
-      return;
-    }
-    if (Math.abs(width - this.#settings.panelWidth) < 2) {
-      return;
-    }
-    if (this.#widthSaveTimer) {
-      this.#window.clearTimeout(this.#widthSaveTimer);
-    }
-    this.#widthSaveTimer = this.#window.setTimeout(() => {
-      this.#widthSaveTimer = 0;
-      this.#setWidth(width);
-    }, 180);
+    const target = this.#canDock(available) ? "docked" : "overlay";
+    this.#applyMode(target);
+    this.#applyWidth();
   }
 
   #returnFocus() {

@@ -72,7 +72,7 @@ Updated: 2026-12-13
 - [x] One scale: 10.5/11.5/12.5/13/15/18/24 px type, 4/8/12/16/24/32 px
       spacing, 6/8/10/14/18/24 px radii, 14 px cards, 10 px controls, 8-10 px
       rows, 18 px dialogs, 20 px outer page corners, 2x2 tool cards, and a
-      flush 1 px AI divider.
+      separated AI pane with matched four-corner radius.
 - [x] Rebuilt the first-resource state as one solid card with real GitHub,
       Vercel, localhost, and Custom URL quick-connect actions; the header Add
       action appears only when resources exist.
@@ -87,13 +87,13 @@ Updated: 2026-12-13
 - [x] Fixed the sidebar close path: enabling Zen compact mode on the dashboard
       clears the empty-tab guard and collapses the expanded sidebar, so the
       existing compact-mode toggle slides it fully to the left.
-- [x] Native AI sidebar: an HTML flex sibling of the browser content area with a
-      360 px default, persisted draggable width, 160 ms width/opacity
-      open-close transition, ResizeObserver settling guard, content-viewport
-      resize/restore, tablet reflow, and mobile full-screen mode. The panel is
-      flush with a 1 px divider, has no internal gutter, and shares the 86 px
-      header inset with the dashboard. The welcome block is vertically centered
-      and quick starts are bordered cards.
+- [x] Stable AI dock (superseded legacy flush layout in Phase 9): a persistent
+      flex track in `#zen-tabbox-wrapper` with a real 8 px+ gutter, equal 20 px
+      four corners on viewport/Home/AI host, a gutter-only splitter, explicit
+      closed/docked/overlay state machine, persisted draggable width, display
+      clamp/restore on window resize, overlay card on narrow windows, and no
+      DOM reparenting or Zen sidebar mutation. The welcome block is vertically
+      centered and quick starts are bordered cards.
 - [x] Zen-derived live color system: canvas, toolbar, rail, cards, borders, and
       text map to `--zen-main-browser-background`,
       `--zen-main-browser-background-toolbar`, `--zen-colors-secondary`,
@@ -225,7 +225,7 @@ Updated: 2026-12-13
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 177 passed, 0 failed, 4 todo (headless), including the reference layout, omnibox, quick-connect, Project Home without duplicate workspace rail/switcher, external workspace deletion archive, archive recovery, transactional create rollback, new-tab preference, dashboard resource-open dismissal, AI settings, AI empty/active state, approval origin/sensitive UI, coordinate takeover controls, site-policy controls, AI docked split geometry, long-chat transcript scrolling, live Zen theme inheritance, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
+| Browser mochitests | Passed: `zen/tests/devspace` 205 passed, 0 failed, 5 todo (headless), including the reference layout, omnibox, quick-connect, Project Home without duplicate workspace rail/switcher, external workspace deletion archive, archive recovery, transactional create rollback, new-tab preference, dashboard resource-open dismissal, AI settings, AI empty/active state, approval origin/sensitive UI, coordinate takeover controls, site-policy controls, AI docked split geometry, long-chat transcript scrolling, live Zen theme inheritance, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -255,15 +255,14 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   edge, the Space rail stayed compact at 72 px, and the page remained fully
   visible. Collapsing the sidebar expanded the dashboard automatically; the
   before/after layout was verified through the live tabbox geometry.
-- The native AI sidebar was opened at desktop, tablet, and mobile widths.
-  Opening it reduced the browser content viewport over 160 ms, the splitter
-  resized and persisted the width, and closing it restored the viewport. Tablet
-  kept a docked pane and narrow windows switched to full-screen. The dashboard
-  top bar and AI header aligned at 86 px total, and the AI panel was a flush
-  360 px pane with a 1 px divider and right corners rounded to the page radius.
-- Enabling compact mode cleared the empty-tab guard and collapsed the expanded
-  sidebar; the navigator toolbox moved off-screen to the left instead of
-  staying pinned open.
+- The AI dock was audited in the built browser at desktop and narrow widths.
+  Opening it shrank the viewport over 160 ms with an 8 px gutter; viewport,
+  Project Home, and AI host all rendered 20 px on all four corners; the splitter
+  spanned exactly the gutter; closing restored the viewport width; and narrow
+  windows switched to an overlay card with 8 px insets and a stable
+  `#zen-tabbox-wrapper` parent. Opening/closing AI no longer toggled Zen sidebar
+  compact/empty-tab state. Details and geometry are in
+  `DEVSPACE_PANE_LAYOUT.md`.
 - The resource overflow dialog was opened and all five actions remained
   present. The single radius scale was inspected across dashboard cards, rows,
   buttons, fields, badges, the project switcher, the edit dialog, the settings
@@ -296,7 +295,7 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   Hover evidence: `devspace-dashboard-hover.png` (dark readable Open ink on a
   light card-hover row with a distinct control border).
 - Final verification: lint 0, unit 31/31, typecheck passed, token check passed,
-  browser mochitest 177 passed with 0 failures (4 todo). Evidence:
+  browser mochitest 205 passed with 0 failures (5 todo). Evidence:
   `devspace-dashboard.png`,
   `devspace-dashboard-light.png`, `devspace-dashboard-tablet.png`,
   `devspace-dashboard-tablet-light.png`, `devspace-dashboard-mobile.png`,
@@ -423,10 +422,19 @@ No external action is claimed as completed in this document.
       post-cache `ZenWorkspacesUIUpdate`, transactional create with rollback,
       transactional delete, separate Clear project data, and live active-
       workspace project derivation without stale ghost projects.
+- [x] Phase 9 pane layout convergence: stable AI dock inside
+      `#zen-tabbox-wrapper` (no reparenting), pane radius/gap tokens, all four
+      corners 20 px on viewport/Home/AI host, real 8 px+ gutter with splitter
+      occupying it, explicit closed/docked/overlay state machine with
+      `transitionend` and fallback only, single width variable, display-width
+      clamping with saved-width restore, reduced motion, and removal of inline
+      Home bounds/observers and Zen sidebar mutations. Geo tests and built
+      audit: 8 px gutter, equal corners, overlay 8 px insets, exact width
+      restore, 205 browser tests.
 - [x] Settings and task data under `<profile>/devspace/ai/`.
-- [x] Native right-side AI sidebar that shrinks the browser content viewport,
-      with a persisted draggable width, tablet reflow, and mobile full-screen
-      mode.
+- [x] Stable right-side AI dock that shrinks the browser content viewport with
+      a persisted draggable width, equal four-corner panes, and a stable overlay
+      card on narrow windows.
 - [x] Right-side AI chat surface with a clean chat surface, inline execution
       trace, context strip, history/audit sheets, approvals, and stop.
 - [x] Manual validation of real navigation, tool results, approval memory,

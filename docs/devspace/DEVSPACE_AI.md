@@ -16,7 +16,7 @@ provider setup, model/reasoning, and task-limit contract.
 
 The working vertical slice covers:
 
-- A native right-side AI sidebar with a clean chat surface, inline execution
+- A native right-side AI dock with a clean chat surface, inline execution
   trace, context strip, history/audit sheets, approvals, and stop. It is a flex
   sibling of the browser content area, so opening it shrinks the webpage instead
   of covering it.
@@ -116,13 +116,15 @@ source code from either project is vendored. See the licensing notes below.
 
 - Open with the `AI` button in the Project Home top bar, the sparkles button in the
   Zen sidebar, or `Ctrl+Shift+A`.
-- The assistant docks as a native right sidebar. Opening it shrinks the webpage
-  and dashboard instead of covering them; closing it restores the viewport.
+- The assistant docks as a stable right-hand pane in `#zen-tabbox-wrapper`.
+  Opening it shrinks the viewport with an 8 px+ gutter and closes with one
+  track transition; closing restores the viewport exactly.
 - The docked sidebar starts below the browser top bar, so the window controls
   remain above it. The Project Home top bar and AI header share the same 86 px
-  total height and 22 px inset. The AI panel is a flush 360 px pane with a
-  1 px divider and no internal gutter. Opening and closing animate width and
-  opacity over 160 ms.
+  total height and 22 px inset. The AI host has 20 px all four corners matching
+  the viewport, with its own border and gutter. Below 480 px remaining viewport
+  width it becomes a stable overlay card inset 8 px from the content edges.
+  Opening and closing animate width/gutter and opacity over 160 ms.
 - The AI panel has no separate color theme. It uses the same live Zen canvas,
   toolbar, card, border, and text variables as the dashboard, and its action
   buttons use the user's Zen accent, so light/dark mode and theme mods apply
@@ -130,12 +132,12 @@ source code from either project is vendored. See the licensing notes below.
 - The docked panel is height-constrained by the browser content area. The
   transcript owns the scroll, the composer stays pinned at the bottom, and a
   long agent run cannot grow the tab or push the composer off-screen.
-- On desktop, drag the splitter to resize the sidebar between 320 and 560 px.
-  Pointer movement is coalesced into one animation frame, transitions are
-  disabled while dragging, and the final width is applied from the pointer
-  position and persisted. The splitter is keyboard-resizable with Left/Right
-  and Home/End. Tablet widths use a fixed 300–340 px pane, and narrow windows
-  switch to a full-screen AI surface with safe-area handling.
+- On desktop, drag the splitter in the gutter to resize the sidebar between 320
+  and 560 px. Pointer movement is coalesced into one animation frame, transitions
+  are disabled while dragging, and the final width is persisted after drag end.
+  Window resizing clamps the display width without losing the saved preference.
+  The splitter is keyboard-resizable with Left/Right and Home/End; the 480 px
+  viewport floor defines docked versus overlay. See `DEVSPACE_PANE_LAYOUT.md`.
 - Project Home is one project-focused surface for the active Zen workspace. Zen's
   sidebar owns workspace switching; DEVSPACE does not show a second spaces rail
   or project switcher. Project pulses show tabs, identity, snapshots, latest
@@ -737,7 +739,7 @@ Automated checks:
 - `npm run typecheck`
 - `npm run test:devspace` (31/31)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 177 passed, 0 failed, 4 todo (181 subtests), including
+- Browser mochitest 205 passed, 0 failed, 5 todo (210 subtests), including
   coordinate actions, the takeover control, site-policy controls, the native AI
   sidebar, 160 ms transition, header alignment, overlay tokens, content-resize
   checks, and the AI empty/active transcript state

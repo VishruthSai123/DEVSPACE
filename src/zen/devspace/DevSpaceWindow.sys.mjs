@@ -423,9 +423,6 @@ export class DevSpaceWindow {
   #renderQueued = false;
   #autoSnapshotTimer = null;
   #onTabsProgress = null;
-  #layoutObserver = null;
-  #layoutAttributeObserver = null;
-  #dashboardBoundsFrame = 0;
   #bound = false;
   #ai = null;
   #reconcileTimer = null;
@@ -496,13 +493,6 @@ export class DevSpaceWindow {
     this.window.clearTimeout(this.#reconcileTimer);
     this.#reconcileTimer = null;
     this.window.clearInterval(this.#autoSnapshotTimer);
-    this.window.cancelAnimationFrame(this.#dashboardBoundsFrame);
-    this.#dashboardBoundsFrame = 0;
-    this.#layoutObserver?.disconnect();
-    this.#layoutObserver = null;
-    this.#layoutAttributeObserver?.disconnect();
-    this.#layoutAttributeObserver = null;
-    this.window.removeEventListener("resize", this.#onWindowResize);
     this.#ai?.destroy();
     this.#ai = null;
     this.#store.flush().catch(() => {});
@@ -670,71 +660,6 @@ export class DevSpaceWindow {
     }
   }
 
-  #queueDashboardBounds() {
-    if (this.#destroyed || this.#dashboardBoundsFrame) {
-      return;
-    }
-    this.#dashboardBoundsFrame = this.window.requestAnimationFrame(() => {
-      this.#dashboardBoundsFrame = 0;
-      this.#syncDashboardBounds();
-    });
-  }
-
-  #syncDashboardBounds() {
-    if (this.#destroyed) {
-      return;
-    }
-    const dashboard = this.#dashboard;
-    const tabbox = this.document.getElementById("tabbrowser-tabbox");
-    const toolbox = this.document.getElementById("navigator-toolbox");
-    if (!dashboard || !tabbox || !toolbox) {
-      return;
-    }
-    const tabRect = tabbox.getBoundingClientRect();
-    const toolboxRect = toolbox.getBoundingClientRect();
-    const sidebarOnRight =
-      this.document.documentElement.hasAttribute("zen-right-side");
-    let start = 0;
-    let end = 0;
-    if (toolboxRect.width > 0 && toolboxRect.height > 0) {
-      if (sidebarOnRight) {
-        end = Math.max(0, tabRect.right - toolboxRect.left);
-      } else {
-        start = Math.max(0, toolboxRect.right - tabRect.left);
-      }
-    }
-    start = start > 1 ? start : 0;
-    end = end > 1 ? end : 0;
-    const width = Math.max(0, tabRect.width - start - end);
-    dashboard.style.left = `${start}px`;
-    dashboard.style.right = "auto";
-    dashboard.style.width = `${width}px`;
-    this.#ai?.syncLayout();
-  }
-
-  #syncCompactSidebar() {
-    const dashboard = this.#dashboard;
-    const root = this.document.documentElement;
-    const toolbox = this.document.getElementById("navigator-toolbox");
-    if (!dashboard || dashboard.hidden || !toolbox) {
-      return;
-    }
-    if (root.getAttribute("zen-compact-mode") !== "true") {
-      return;
-    }
-    // An empty tab keeps the Zen sidebar forced open. DEVSPACE owns that tab
-    // while the dashboard is shown, so clear the marker and let compact mode
-    // slide the sidebar away.
-    if (toolbox.hasAttribute("zen-has-empty-tab")) {
-      toolbox.removeAttribute("zen-has-empty-tab");
-    }
-    if (root.hasAttribute("zen-sidebar-expanded")) {
-      this.window.gZenVerticalTabsManager?.toggleExpand();
-    }
-  }
-
-  #onWindowResize = () => this.#queueDashboardBounds();
-
   #bindEvents() {
     if (this.#bound) {
       return;
@@ -805,39 +730,6 @@ export class DevSpaceWindow {
     this.window.addEventListener("ZenWorkspacesUIUpdate", () =>
       this.#scheduleReconcile("workspace-ui-update")
     );
-    this.window.addEventListener("resize", this.#onWindowResize);
-    if (this.window.ResizeObserver) {
-      this.#layoutObserver = new this.window.ResizeObserver(() =>
-        this.#queueDashboardBounds()
-      );
-      for (const id of ["navigator-toolbox", "tabbrowser-tabbox"]) {
-        const element = this.document.getElementById(id);
-        if (element) {
-          this.#layoutObserver.observe(element);
-        }
-      }
-    }
-    if (this.window.MutationObserver) {
-      this.#layoutAttributeObserver = new this.window.MutationObserver(
-        records => {
-          if (
-            records.some(record => record.attributeName === "zen-compact-mode")
-          ) {
-            this.#syncCompactSidebar();
-          }
-          this.#queueDashboardBounds();
-        }
-      );
-      this.#layoutAttributeObserver.observe(this.document.documentElement, {
-        attributes: true,
-        attributeFilter: [
-          "zen-sidebar-expanded",
-          "zen-compact-mode",
-          "zen-right-side",
-        ],
-      });
-    }
-    this.#queueDashboardBounds();
     this.window.addEventListener("unload", () => this.destroy(), {
       once: true,
     });
@@ -1783,8 +1675,6 @@ export class DevSpaceWindow {
     const show = !this.#private && this.#isDashboardSurface(tab);
     dashboard.hidden = !show;
     if (show) {
-      this.#syncCompactSidebar();
-      this.#queueDashboardBounds();
       this.#renderDashboard();
     }
     this.#ai?.setContext(this.getAIContext());

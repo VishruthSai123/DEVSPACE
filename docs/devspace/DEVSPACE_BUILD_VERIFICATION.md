@@ -24,7 +24,7 @@ LTO configuration.
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
 | Unit tests | `npm run test:devspace` - 31/31 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` - 177 passed, 0 failed, 4 todo |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` - 205 passed, 0 failed, 5 todo |
 
 ### Local environment overrides
 
@@ -65,7 +65,7 @@ mach mochitest --headless zen/tests/devspace
 Passed: 177
 Failed: 0
 Todo: 3
-Ran 182 checks (181 subtests, 1 tests) - OK
+Ran 211 checks (210 subtests, 1 tests) - OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
@@ -130,16 +130,14 @@ The DEVSPACE surfaces were subsequently rebuilt on one token set and the real
 Zen icon set; the light and dark dashboard, project dialog, project switcher,
 tab manager, identity manager, snapshots, and settings were inspected in the
 built browser. The UI mapping is recorded in `DEVSPACE_UI_SYSTEM.md`, and the
-browser mochitest is 177 passed (0 failed, 4 todo) after the Project Home redesign, lifecycle reliability, reference-layout,
+browser mochitest is 205 passed (0 failed, 5 todo) after the Project Home redesign, lifecycle reliability, reference-layout,
 native sidebar, header-alignment, overlay, responsive, coordinate-action,
 takeover, site-policy, and screenshot-privacy passes.
 
-The reference revamp was measured in the built browser at 1440×900: 72 px Space
-rail, 960 px centered content, 450 px tool columns in a 2×2 grid, a 360 px AI
-pane with a 1 px divider, and an empty resource card exposing GitHub, Vercel,
-localhost, and Custom URL quick-connect actions. At 985 px the rail stays
-compact and the dashboard fills the window; at 500 px the rail hides and the top
-bar wraps. Light and dark captures were checked at 1440, 985, and 500 px.
+Historical reference-layout screenshots predate the Project Home and Phase 9 pane
+layout redesigns; current geometry is covered by the browser suite and recorded
+in `DEVSPACE_PANE_LAYOUT.md` and
+`tests/devspace/benchmark/reports/pane-layout-verification.md`.
 Evidence: `devspace-dashboard.png`, `devspace-dashboard-light.png`,
 `devspace-dashboard-tablet.png`, `devspace-dashboard-tablet-light.png`,
 `devspace-dashboard-mobile.png`, `devspace-dashboard-mobile-light.png`,
@@ -195,17 +193,15 @@ Light and dark captures matched at both sizes. Dashboard and content scroll
 widths matched their client widths, so there is no horizontal scrolling or
 clipping.
 
-The native AI sidebar was inspected at desktop, tablet, and mobile widths. It is
-a flex sibling of the browser content area: opening it shrinks the webpage and
-dashboard over 160 ms, the splitter resizes 320–560 px and persists the width,
-tablet keeps a 300–340 px docked pane, and narrow windows switch to a
-full-screen surface. The dashboard top bar and AI header share the same 86 px
-height and 22 px inset, and the AI panel is a flush 360 px pane with a 1 px
-divider and no internal gutter. A long chat was tested with 30 messages: the
-panel stayed at 754 px, the transcript viewport was 525 px with 3,210 px of
-content, and the composer remained pinned. The resource overflow dialog was
-opened to confirm Open with another identity, Move up, Move down, Edit, and
-Remove remained functional. Evidence:
+The current Phase 9 AI dock is a stable flex track inside `#zen-tabbox-wrapper`:
+opening it shrinks the viewport over 160 ms with an 8 px gutter, the splitter
+occupies exactly that gutter and resizes 320–560 px, and viewport, Project Home,
+and AI host all render 20 px on all four corners. Narrow windows switch to an
+overlay card with 8 px insets without reparenting; closing restores the viewport
+width. A long chat was tested with 30 messages: the transcript owns the scroll
+and the composer remains pinned. The resource overflow dialog was opened to
+confirm Open with another identity, Move up, Move down, Edit, and Remove
+remained functional. Historical screenshots include:
 `docs/devspace/assets/devspace-dashboard.png` (dark 1440),
 `devspace-dashboard-light.png` (light 1440),
 `devspace-dashboard-tablet.png` (985),
@@ -234,19 +230,17 @@ locale refresh is now part of `npm run import`.
 
 The AI panel and local harness were exercised in the built preview:
 
-- The AI sidebar mounted closed, opened from the dashboard top bar and Zen
+- The AI dock mounted closed, opened from the Project Home top bar and Zen
   sidebar, and `Ctrl+Shift+A` toggled it.
-- The sidebar is a native flex sibling of the browser content area. Opening it
-  reduced the browser content viewport and dashboard width; closing it restored
-  the original width. The default desktop width was 360 px, the splitter resized
-  between 320 and 560 px with the pointer and arrow keys, and the chosen width
-  persisted across close/reopen.
-- The docked sidebar starts below the browser top bar. The window controls span
-  above it, the AI header uses a 22 px top inset to clear them, and the webpage
-  view and dashboard use a 20 px outer radius.
-- Tablet widths kept the sidebar docked at 300–340 px and reflowed the dashboard
-  to its narrow layout. Narrow windows switched to a full-screen AI surface with
-  safe-area padding.
+- The dock is a stable flex track in `#zen-tabbox-wrapper`. Opening it reduced
+  the browser content viewport with an 8 px gutter, closing restored the original
+  width, the splitter resized between 320 and 560 px with pointer and arrow keys,
+  and the chosen width persisted across close/reopen. Window shrink clamps only
+  the display width and restores the saved width when space returns.
+- The docked host starts below the browser top bar; its four corners match the
+  viewport and Project Home at 20 px. Overlay mode keeps the same parent, hides
+  the splitter, and insets the card 8 px from right/top/bottom without changing
+  Zen sidebar expanded/empty-tab state.
 - The local harness started from the browser, reported `Local harness running`,
   and exposed Claude Code, OpenAI Codex, Google Antigravity, Google Gemini,
   GitHub Copilot, Cursor Agent, Qwen Code, OpenCode, custom ACP, and a local
@@ -328,6 +322,13 @@ The AI panel and local harness were exercised in the built preview:
   disabled providers, custom paths/engines, health policy, and MCP schema
   ceilings; the browser mochitest verified the settings surface and the
   default ? edited ? restored limit round trip.
+- Phase 9 pane layout verification: browser geometry tests cover equal 20 px
+  four-corner radii on viewport/Home/AI host, an 8 px+ gutter, splitter exactly
+  spanning the gutter, stable `#zen-tabbox-wrapper` parent across docked/overlay/
+  closed, overlay 8 px insets, unchanged Zen sidebar state, and exact viewport
+  width restoration. Built-app audit confirmed docked viewport right 1150,
+  splitter 1150–1158, host 1158–1478, top/bottom 39–885, overlay insets 8 px.
+  Evidence report: `tests/devspace/benchmark/reports/pane-layout-verification.md`.
 - Phase 8 Project Home: removed the duplicated workspace rail, project-switcher popover, filler tool grid, and command-center card. Project Home now renders the active workspace project with resources, recent opens, Workspace pulse (tabs/identity/snapshots/latest restore), and AI activity. Browser tests verify external Zen workspace deletion archives the project without ghost rendering, archive recovery restores resources/workspace, project creation rolls back the workspace when metadata fails, and `showHomeOnNewTab=false` leaves native new tabs alone while the explicit launcher still opens Home.
 - Audit, history, settings, and bounded trace data were written under
   `<profile>/devspace/ai/`. Phase 1 tracing emits provider, model, MCP round-trip,

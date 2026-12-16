@@ -310,11 +310,22 @@ add_task(async function test_ai_surface_is_mounted() {
     "Native AI sidebar starts collapsed"
   );
   ok(splitter.collapsed, "Native AI splitter starts collapsed");
-  if (!box.classList.contains("is-fullscreen")) {
+  const aiHost = document.getElementById("devspace-ai-host");
+  for (const corner of [
+    "borderTopLeftRadius",
+    "borderTopRightRadius",
+    "borderBottomRightRadius",
+    "borderBottomLeftRadius",
+  ]) {
     is(
-      getComputedStyle(box).borderTopRightRadius,
+      getComputedStyle(aiHost)[corner],
       "20px",
-      "The docked AI pane uses the page corner radius"
+      `The AI pane has an equal ${corner}`
+    );
+    is(
+      getComputedStyle(box)[corner],
+      "0px",
+      `The AI track itself has no ${corner}`
     );
   }
   const dashboard = document.getElementById("devspace-dashboard");
@@ -361,13 +372,11 @@ add_task(async function test_ai_surface_is_mounted() {
     "999px",
     "Only the semantic AI status pill stays pill-shaped"
   );
-  if (!box.classList.contains("is-fullscreen")) {
-    is(
-      box.parentElement?.id,
-      "zen-tabbox-wrapper",
-      "The docked AI sidebar sits below the browser top bar"
-    );
-  }
+  is(
+    box.parentElement?.id,
+    "zen-tabbox-wrapper",
+    "The AI sidebar keeps one stable dock parent"
+  );
 });
 
 add_task(async function test_ai_settings_surface_is_wired() {
@@ -791,8 +800,8 @@ add_task(async function test_ai_sidebar_resizes_browser_content() {
       "true",
       "The AI toggle reflects the open state"
     );
-    if (box.classList.contains("is-fullscreen")) {
-      ok(true, "A narrow window uses the full-screen AI surface");
+    if (box.classList.contains("is-overlay")) {
+      ok(true, "A narrow window uses the stable overlay AI surface");
     } else {
       const during = tabbox.getBoundingClientRect().width;
       ok(
@@ -870,6 +879,220 @@ add_task(async function test_ai_sidebar_resizes_browser_content() {
   }
 });
 
+add_task(async function test_panel_geometry_corners_gap_and_stability() {
+  await waitForDevSpace();
+  const box = document.getElementById("devspace-ai-box");
+  const host = document.getElementById("devspace-ai-host");
+  const wrapper = document.getElementById("zen-tabbox-wrapper");
+  const tabbox = document.getElementById("tabbrowser-tabbox");
+  const splitter = document.getElementById("devspace-ai-splitter");
+  const dashboard = document.getElementById("devspace-dashboard");
+  const root = document.documentElement;
+  const toolbox = document.getElementById("navigator-toolbox");
+  const panel = gDevSpace.ai.panel;
+  const originalOpen = panel.open;
+  panel.open = () => {};
+  const corners = element => {
+    const style = getComputedStyle(element);
+    return [
+      style.borderTopLeftRadius,
+      style.borderTopRightRadius,
+      style.borderBottomRightRadius,
+      style.borderBottomLeftRadius,
+    ];
+  };
+  const sidebarBefore = root.hasAttribute("zen-sidebar-expanded");
+  const emptyTabBefore = toolbox.hasAttribute("zen-has-empty-tab");
+  const originalInner = {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  };
+  const originalOuter = {
+    width: window.outerWidth,
+    height: window.outerHeight,
+    x: window.screenX,
+    y: window.screenY,
+  };
+  try {
+    gDevSpace.openDashboard();
+    await TestUtils.waitForCondition(
+      () => !dashboard.hidden,
+      "Project Home opens for the geometry test"
+    );
+    const beforeTabWidth = tabbox.getBoundingClientRect().width;
+    gDevSpace.ai.open();
+    await TestUtils.waitForCondition(
+      () => !box.classList.contains("is-collapsed"),
+      "The AI panel opens for the geometry test"
+    );
+    await TestUtils.waitForCondition(
+      () => !box.classList.contains("is-transitioning"),
+      "The AI panel transition settles",
+      50,
+      1200
+    );
+    await new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
+    );
+    is(
+      box.parentElement?.id,
+      "zen-tabbox-wrapper",
+      "The AI panel keeps one stable dock parent"
+    );
+
+    const hostRect = host.getBoundingClientRect();
+    const tabRect = tabbox.getBoundingClientRect();
+    const splitRect = splitter.getBoundingClientRect();
+    const dashboardRect = dashboard.getBoundingClientRect();
+    ok(
+      JSON.stringify(corners(host)) ===
+        JSON.stringify(["20px", "20px", "20px", "20px"]),
+      "The AI pane has four equal 20 px corners"
+    );
+    ok(
+      JSON.stringify(corners(dashboard)) === JSON.stringify(corners(host)),
+      "Project Home and the AI pane use the same four corner radii"
+    );
+    const viewport = document.querySelector(
+      "#tabbrowser-tabpanels .browserSidebarContainer"
+    );
+    if (viewport) {
+      ok(
+        JSON.stringify(corners(viewport)) === JSON.stringify(corners(host)),
+        "The webpage viewport and AI pane use the same four corner radii"
+      );
+    }
+
+    if (!box.classList.contains("is-overlay")) {
+      const gap = hostRect.left - tabRect.right;
+      ok(gap >= 8, "The docked AI pane has a real gutter from the viewport");
+      ok(
+        Math.abs(splitRect.left - tabRect.right) <= 1.5,
+        "The splitter starts at the viewport edge"
+      );
+      ok(
+        Math.abs(splitRect.right - hostRect.left) <= 1.5,
+        "The splitter fills the gutter to the AI pane"
+      );
+      ok(
+        Math.abs(splitRect.width - gap) <= 1.5,
+        "The splitter hit area equals the gutter width"
+      );
+      ok(
+        Math.abs(splitRect.height - hostRect.height) <= 1.5,
+        "The splitter spans the pane height"
+      );
+      ok(
+        Math.abs(hostRect.top - tabRect.top) <= 1.5 &&
+          Math.abs(hostRect.bottom - tabRect.bottom) <= 1.5,
+        "Docked AI pane and viewport share top and bottom alignment"
+      );
+      ok(
+        Math.abs(dashboardRect.left - tabRect.left) <= 1.5 &&
+          Math.abs(dashboardRect.right - tabRect.right) <= 1.5 &&
+          Math.abs(dashboardRect.width - tabRect.width) <= 1.5,
+        "Project Home follows the viewport pane while the AI pane is docked"
+      );
+    } else {
+      const paneGap = 8;
+      ok(
+        hostRect.right <= wrapper.getBoundingClientRect().right - paneGap + 1,
+        "The overlay AI pane keeps an outer right gutter"
+      );
+      ok(
+        hostRect.top >= wrapper.getBoundingClientRect().top + paneGap - 1 &&
+          hostRect.bottom <=
+            wrapper.getBoundingClientRect().bottom - paneGap + 1,
+        "The overlay AI pane keeps outer top and bottom gutters"
+      );
+    }
+    is(
+      root.hasAttribute("zen-sidebar-expanded"),
+      sidebarBefore,
+      "Opening the AI pane does not change Zen sidebar state"
+    );
+    is(
+      toolbox.hasAttribute("zen-has-empty-tab"),
+      emptyTabBefore,
+      "Opening the AI pane does not toggle the empty-tab sidebar guard"
+    );
+
+    // Narrow window switches to the stable overlay without reparenting.
+    try {
+      window.resizeTo(820, 700);
+    } catch {
+      // Window resizing can be restricted; assertions below are conditional.
+    }
+    await new Promise(resolve => setTimeout(resolve, 450));
+    if (window.innerWidth !== originalInner.width) {
+      if (box.classList.contains("is-overlay")) {
+        is(
+          box.parentElement?.id,
+          "zen-tabbox-wrapper",
+          "Overlay mode keeps the same dock parent"
+        );
+        ok(
+          JSON.stringify(corners(host)) === JSON.stringify(corners(dashboard)),
+          "Overlay mode keeps equal pane corners"
+        );
+        ok(
+          host.getBoundingClientRect().right <=
+            wrapper.getBoundingClientRect().right - 7,
+          "Overlay mode keeps a right gutter inside the content area"
+        );
+      }
+      try {
+        window.resizeTo(originalOuter.width, originalOuter.height);
+        window.moveTo(originalOuter.x, originalOuter.y);
+      } catch {
+        // Best-effort restore.
+      }
+      await new Promise(resolve => setTimeout(resolve, 450));
+      await TestUtils.waitForCondition(
+        () => !box.classList.contains("is-overlay") || window.innerWidth <= 900,
+        "Restoring the window returns to the docked layout"
+      );
+    }
+
+    gDevSpace.ai.close();
+    await TestUtils.waitForCondition(
+      () => box.classList.contains("is-collapsed"),
+      "The AI panel closes after the geometry test"
+    );
+    await new Promise(resolve => setTimeout(resolve, 320));
+    is(
+      box.parentElement?.id,
+      "zen-tabbox-wrapper",
+      "Closing keeps the stable dock parent"
+    );
+    ok(
+      JSON.stringify(corners(host)) ===
+        JSON.stringify(["20px", "20px", "20px", "20px"]),
+      "Closed AI pane retains its corner definition for the next open"
+    );
+    ok(
+      Math.abs(tabbox.getBoundingClientRect().width - beforeTabWidth) <= 1.5,
+      "Closing the AI pane restores the viewport width exactly"
+    );
+    is(
+      root.hasAttribute("zen-sidebar-expanded"),
+      sidebarBefore,
+      "Closing the AI pane does not change Zen sidebar state"
+    );
+    is(
+      toolbox.hasAttribute("zen-has-empty-tab"),
+      emptyTabBefore,
+      "Closing the AI pane does not toggle the empty-tab sidebar guard"
+    );
+  } finally {
+    panel.open = originalOpen;
+    if (!box.classList.contains("is-collapsed")) {
+      gDevSpace.ai.close();
+    }
+    await new Promise(resolve => setTimeout(resolve, 260));
+  }
+});
+
 add_task(async function test_ai_chat_scrolls_inside_the_panel() {
   await waitForDevSpace();
   const box = document.getElementById("devspace-ai-box");
@@ -903,7 +1126,7 @@ add_task(async function test_ai_chat_scrolls_inside_the_panel() {
       composer.getBoundingClientRect().bottom <= boxRect.bottom + 1,
       "The AI composer stays inside the panel instead of extending the tab"
     );
-    if (!box.classList.contains("is-fullscreen")) {
+    if (!box.classList.contains("is-overlay")) {
       const wrapperRect = wrapper.getBoundingClientRect();
       ok(
         boxRect.height <= wrapperRect.height + 1,

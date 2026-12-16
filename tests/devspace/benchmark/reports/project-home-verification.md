@@ -11,8 +11,8 @@ npm run test:devspace                     31/31 passed
 mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace
                                           0 errors, 0 warnings
 mach mochitest --headless zen/tests/devspace
-                                          177 passed, 0 failed, 4 todo
-                                          (181 subtests, 182 checks)
+                                          205 passed, 0 failed, 5 todo
+                                          (210 subtests, 211 checks)
 ```
 
 New browser coverage:
