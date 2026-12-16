@@ -5,8 +5,8 @@ surfaces, overlays, and the AI sidebar map directly to the same `--zen-*` theme
 variables as the browser, so light/dark mode, the user's accent, canvas,
 toolbar, and theme mods update DEVSPACE in place. Layout, typography, radii,
 spacing, and motion remain DEVSPACE-owned. The rest of the browser remains
-Zen/Firefox; this document covers the DEVSPACE dashboard, project switcher,
-dialogs, lists, AI sidebar, and action buttons.
+Zen/Firefox; this document covers DEVSPACE Project Home, dialogs, lists, AI
+sidebar, and action buttons.
 
 ## Sources audited
 
@@ -60,19 +60,19 @@ neutral bordered cards.
 
 | DEVSPACE surface | Zen pattern |
 | --- | --- |
-| Dashboard top bar | 86 px total: 22 px titlebar inset + 64 px row with `Space / Overview`, omnibox, AI action, primary action |
-| Project sidebar | 72 px compact rail: 44 px Space tiles with initials, active 1 px user-accent border, add tile, Local lock |
+| Dashboard top bar | 86 px total: 22 px titlebar inset + 64 px row with DEVSPACE mark, `Project home` context, resource/URL jump, AI action, New project |
+| Project Home | one project-focused surface for the active workspace; Zen's sidebar owns workspace switching; no duplicate rail or switcher |
 | Project header | 36 px project glyph beside a 26 px title; badges beneath; actions align right |
-| Content area | 24 px padding, 960 px max width, auto margins; flexible resources column + 280 px recent panel on wide screens |
+| Content area | 24 px padding, 1120 px max width, auto margins; flexible resources column + 304 px Project Pulse column on wide screens |
 | Resources empty | single solid 18 px card with globe tile, copy, and GitHub / Vercel / localhost / Custom URL actions |
 | Resource cards | flat 14 px row card, 28 px neutral category tile, URL and identity rows, bordered Open button; hover uses the shared subtle `--devspace-card-hover` surface and keeps explicit text ink, with the Open button switching to the card surface and a distinct `--devspace-border-hover`; clicking Open/Recent immediately hides the dashboard and selects the resource tab |
 | Resource menu | pin and overflow actions in the card header; overflow opens an action dialog |
-| Tool grid | 2×2 14 px bordered cards with a soft card shadow on wide screens, one column at 760 px |
+| Project Pulse | right column with Recently opened, Workspace card (tabs, identity, snapshots, latest restore), and AI activity |
 | Buttons | 10 px controls at 32–34 px height; general primary actions are neutral bordered cards, creation and AI send use Zen's accent button |
 | Icon buttons | 26–30 px controls, 8–10 px radius, contrast hover, 14–16 px icon |
 | AI sidebar | native flex sibling, 360 px default (320-560 px draggable), 300-340 px tablet, full-screen narrow; flush 1 px divider; outer right corners rounded to the page radius; fixed content height with an internal transcript scroller and a pinned composer; approval cards show the live origin and a sensitive-action badge; a `Take over` row appears while the agent is active; site policies use the same bordered card/row radius and caption type; 160 ms width/opacity transition |
 | Agent page overlay | closed-shadow fixed overlay above page content; magenta pointer arrow, target outline, and `DEVSPACE · action` pill; `pointer-events: none`; 1700 ms auto-clear; no page CSS inheritance |
-| Project switcher | 300 px anchored popup, 18 px panel radius, 10 px rows, native select |
+| Project switcher | removed; Zen's workspace sidebar and command palette own switching |
 | Dialogs | 18 px card surface; 520 px standard, 680 px wide; 10 px fields/buttons; soft header/footer hairline |
 | Lists | 1 px rows with hover tint |
 | Toasts | flat card with the shared popover shadow |
@@ -171,9 +171,10 @@ presentation.
   with another identity, Move up, Move down, Edit, and Remove.
 - Project dialog, project switcher, tab manager, identity manager, resource
   cards, and tool cards were inspected after the revamp.
-- `zen/tests/devspace` is green: 157 passed, 0 failed, 3 todo, including
-  resource Open hiding the dashboard while the new tab is still loading and
-  unlinked-project workspace repair.
+- `zen/tests/devspace` is green: 177 passed, 0 failed, 4 todo, including
+  resource Open hiding Project Home while the new tab is still loading, removal
+  of the duplicate rail/switcher/tool grid, external workspace-delete archive,
+  archive recovery, create rollback, and new-tab preference.
 - Dashboard hover states were normalized: one neutral 96/4 card-hover tint,
   explicit text colors on every row/tool/button, a readable Open button hover
   (dark ink on the card surface with a distinct border), smooth 120 ms color
@@ -242,11 +243,11 @@ high-contrast/forced-colors pass, and keyboard-only acceptance of every dialog.
   action dialog instead of crowding the URL row.
 - Dashboard copy is reduced to counts and short labels. Placeholder marketing
   copy and architecture explanations were removed from primary surfaces.
-- Breakpoints: 1280 px (content grid stacks), 1100 px (tools stay 2×2), 760 px
-  (top bar compacts, hero stacks, resource cards stack, tools become one
-  column), 560 px (rail hides, the omnibox takes a full row, the breadcrumb
-  opens the project switcher, and the primary resource action spans the row),
-  and 380 px (top bar wraps without clipping).
+- Breakpoints: 1100 px (main grid stacks; Project Pulse becomes two columns),
+  760 px (top bar compacts, hero stacks, resource cards stack, Pulse becomes one
+  column, recovery rows stack), 560 px (top bar wraps controls, the omnibox takes
+  a full row, and primary resource action spans the row), and 380 px (top bar
+  wraps without clipping).
 - The AI assistant is a native right-side browser sidebar, not a floating
   overlay. It is a flex sibling of the browser content area, so opening it
   shrinks the webpage and dashboard instead of covering them. Desktop width is
@@ -301,3 +302,28 @@ Zen strings were restored by refreshing the en-US locale pack through
   column below 520 px. Custom engine rows reuse the domain-row radius.
 - All panels inherit live Zen light/dark tokens and the existing 20px page-radius
   system; no separate agent palette or radius scale was introduced.
+
+## Project Home layout
+
+- The dashboard was replaced by one project-focused Project Home surface. The
+  72 px Space rail, project-switcher popover, filler tool grid, and command
+  center card were removed. Zen's sidebar is the only workspace switcher; the
+  DEVSPACE sidebar button is a single Home launcher.
+- Top bar: DEVSPACE mark + `Project home` context, resource/URL jump field,
+  AI toggle, and New project action.
+- Main grid: resource board on the left; Project Pulse column on the right.
+- Project Pulse contains Recently opened, a bordered Workspace card with rows
+  for Tabs, Identity, and Snapshots, a Latest snapshot restore strip, and an
+  AI activity card showing project-scoped receipts and saved Flow count.
+- Empty state distinguishes "No project for this workspace" from "No active
+  workspace" and offers New project plus Archived projects when recovery data
+  exists.
+- Archived projects open in a recovery dialog with Restore, Relink, and Delete
+  actions; destructive project actions distinguish Clear project data from
+  Delete workspace.
+- Responsive behavior: below 1100 px the main grid stacks and Pulse becomes a
+  two-column row at wider tablet sizes; below 760 px Pulse returns to a single
+  column and recovery rows stack.
+- Evidence screenshots predating this redesign remain historical; the browser
+  mochitest and built-app smoke check assert the removed rail/panel/tool grid
+  and the new Project Home controls.

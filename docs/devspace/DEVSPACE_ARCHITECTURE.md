@@ -60,26 +60,46 @@ Workspace.containerTabId -> identity.containerId -> ContextualIdentity userConte
 ```
 
 Rules:
-- One project may reference at most one workspace.
-- A workspace is adopted into a project automatically on first run.
+- One active project may reference at most one workspace; archived projects
+  keep their resources and snapshots with `workspaceId = null`.
+- A workspace is adopted into a project automatically by the serialized
+  reconciliation pass, using both `ZenWorkspaceDataChanged` and the post-cache
+  `ZenWorkspacesUIUpdate` event.
 - Workspace names/icons are synchronized into project metadata because both are
   presentation fields. Project descriptions/colors never enter the Zen session.
-- A project whose workspace disappears is retained with `workspaceId = null`.
-  Browser data is not deleted to make the model look tidy.
-- Project deletion asks for confirmation, can remove the linked workspace, and
-  never clears cookies, history, bookmarks, downloads, or identities.
+- When a workspace disappears:
+  - an empty project (no resources, snapshots, parked tabs, recent entries, or
+    description) is purged;
+  - a project with user data is archived immediately with `archivedAt` and
+    removed from active surfaces. It can be restored into a new workspace,
+    relinked to an unclaimed workspace, or deleted permanently from
+    Archived projects;
+  - browser data is never deleted to make the model look tidy.
+- Creation and deletion are serialized through one workspace mutation chain,
+  and every create verifies the workspace before committing project metadata.
+  Failed metadata writes roll back the workspace.
+- The active project is derived only from the live active workspace. There is no
+  fallback to a stale `activeProjectId` when the workspace was removed.
+- Project deletion asks for confirmation, can remove the linked workspace and
+  its tabs, and never clears cookies, history, bookmarks, downloads, or
+  identities. Clearing project data keeps the workspace and its tabs.
 
-## New-tab dashboard
+## Project Home
 
 Firefox and Zen still create real `about:newtab`/blank tabs. DEVSPACE listens for
 tab selection and location changes. When the selected tab is a blank/new-tab
-surface and the window is not private, it displays an absolutely positioned
+surface and `showHomeOnNewTab` is enabled (default), or when the tab is an
+explicitly opened DEVSPACE Home tab, it displays an absolutely positioned
 overlay in `#tabbrowser-tabbox`. The overlay:
 
 - covers only the content area, not the URL bar, navigation controls, or sidebar
 - is hidden immediately when the tab navigates to a web document
 - uses only local store data and native browser APIs
 - never replaces `gBrowser`, the URL bar, or the tab strip
+- does not duplicate Zen's workspace sidebar, workspace switcher, or workspace
+  creation UI; it is one project-focused page for the active workspace
+- shows the project header, resources, recent opens, workspace pulse (tabs,
+  identity, snapshots, latest-snapshot restore), and project AI activity
 
 New-tab pages still load normally underneath. DEVSPACE's data view works offline;
 no cloud account or external request is required for metadata rendering.
@@ -98,13 +118,13 @@ The palette's `onEngagement` path calls `gDevSpace.openResource(...)`, which
 switches to the correct project workspace and opens the tab in the selected
 container. There is no hardcoded resource list.
 
-## Sidebar project switcher
+## Sidebar launcher
 
 `DevSpaceWindow` inserts a compact DEVSPACE button into Zen's existing sidebar
-footer toolbar. Clicking it opens a locally rendered project panel. The panel
-lists actual projects and calls the same native workspace change method as the
-dashboard. Existing Zen workspace icons remain untouched, so users have both
-mechanisms and no duplicate workspace engine exists.
+footer. Clicking it opens Project Home; it is a launcher only. The duplicate
+project-list popover was removed so Zen's workspace sidebar remains the single
+workspace switcher. Existing Zen workspace icons and keyboard behavior remain
+untouched.
 
 ## Data persistence
 

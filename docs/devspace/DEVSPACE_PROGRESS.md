@@ -216,7 +216,7 @@ Updated: 2026-12-13
 | Check | Result |
 | --- | --- |
 | `npm ci` | Passed |
-| `npm run test:devspace` | 29/29 passed |
+| `npm run test:devspace` | 31/31 passed |
 | `npm run typecheck` | Passed |
 | `npm run tokens -- --check` | Passed |
 | Targeted `mach lint zen/devspace` | 0 code errors; only clang-format setup failure |
@@ -225,7 +225,7 @@ Updated: 2026-12-13
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 157 passed, 0 failed, 3 todo (headless), including the reference layout, omnibox, quick-connect, dashboard resource-open dismissal, unlinked-project workspace repair, AI empty/active state, approval origin/sensitive UI, coordinate takeover controls, site-policy controls, AI docked split geometry, long-chat transcript scrolling, live Zen theme inheritance, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
+| Browser mochitests | Passed: `zen/tests/devspace` 177 passed, 0 failed, 4 todo (headless), including the reference layout, omnibox, quick-connect, Project Home without duplicate workspace rail/switcher, external workspace deletion archive, archive recovery, transactional create rollback, new-tab preference, dashboard resource-open dismissal, AI settings, AI empty/active state, approval origin/sensitive UI, coordinate takeover controls, site-policy controls, AI docked split geometry, long-chat transcript scrolling, live Zen theme inheritance, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -295,8 +295,8 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   project created and linked its workspace and rendered its resource card.
   Hover evidence: `devspace-dashboard-hover.png` (dark readable Open ink on a
   light card-hover row with a distinct control border).
-- Final verification: lint 0, unit 29/29, typecheck passed, token check passed,
-  browser mochitest 157 passed with 0 failures (3 todo). Evidence:
+- Final verification: lint 0, unit 31/31, typecheck passed, token check passed,
+  browser mochitest 177 passed with 0 failures (4 todo). Evidence:
   `devspace-dashboard.png`,
   `devspace-dashboard-light.png`, `devspace-dashboard-tablet.png`,
   `devspace-dashboard-tablet-light.png`, `devspace-dashboard-mobile.png`,
@@ -413,6 +413,16 @@ No external action is claimed as completed in this document.
       commands avoid shell interpolation; foreign API keys stay stripped. Tests
       cover defaults, clamping, migration, provider paths, disabled providers,
       custom engines, health policy, MCP ceilings, and the UI limit round trip.
+- [x] Phase 8 Project Home redesign + workspace lifecycle reliability: removed
+      the duplicate Space rail, sidebar project-switcher popover, filler tool
+      grid, and command-center card; Zen owns workspace switching. Added
+      Project Pulse (tabs, identity, snapshots, latest-snapshot restore),
+      project-scoped AI activity, empty/archived states, and a new-tab Home
+      preference. Added archive/restore/relink/recovery for projects whose
+      workspace disappears, serialized workspace reconciliation driven by
+      post-cache `ZenWorkspacesUIUpdate`, transactional create with rollback,
+      transactional delete, separate Clear project data, and live active-
+      workspace project derivation without stale ghost projects.
 - [x] Settings and task data under `<profile>/devspace/ai/`.
 - [x] Native right-side AI sidebar that shrinks the browser content viewport,
       with a persisted draggable width, tablet reflow, and mobile full-screen

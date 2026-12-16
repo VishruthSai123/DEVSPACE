@@ -114,12 +114,12 @@ source code from either project is vendored. See the licensing notes below.
 
 ## Using the panel
 
-- Open with the `AI` button in the dashboard top bar, the sparkles button in the
+- Open with the `AI` button in the Project Home top bar, the sparkles button in the
   Zen sidebar, or `Ctrl+Shift+A`.
 - The assistant docks as a native right sidebar. Opening it shrinks the webpage
   and dashboard instead of covering them; closing it restores the viewport.
 - The docked sidebar starts below the browser top bar, so the window controls
-  remain above it. The dashboard top bar and AI header share the same 86 px
+  remain above it. The Project Home top bar and AI header share the same 86 px
   total height and 22 px inset. The AI panel is a flush 360 px pane with a
   1 px divider and no internal gutter. Opening and closing animate width and
   opacity over 160 ms.
@@ -136,6 +136,11 @@ source code from either project is vendored. See the licensing notes below.
   position and persisted. The splitter is keyboard-resizable with Left/Right
   and Home/End. Tablet widths use a fixed 300–340 px pane, and narrow windows
   switch to a full-screen AI surface with safe-area handling.
+- Project Home is one project-focused surface for the active Zen workspace. Zen's
+  sidebar owns workspace switching; DEVSPACE does not show a second spaces rail
+  or project switcher. Project pulses show tabs, identity, snapshots, latest
+  snapshot restore, and project-scoped AI receipts/Flows when the local harness
+  is running.
 - Choose an engine and optionally a model in the composer. The model field
   accepts aliases (`sonnet`, `haiku`), provider model IDs, or an ACP model ID;
   leave it on `Auto` to use the provider default. **AI settings** is the full
@@ -730,9 +735,9 @@ Validated flows:
 Automated checks:
 
 - `npm run typecheck`
-- `npm run test:devspace` (29/29)
+- `npm run test:devspace` (31/31)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 157 passed, 0 failed, 3 todo (160 subtests), including
+- Browser mochitest 177 passed, 0 failed, 4 todo (181 subtests), including
   coordinate actions, the takeover control, site-policy controls, the native AI
   sidebar, 160 ms transition, header alignment, overlay tokens, content-resize
   checks, and the AI empty/active transcript state

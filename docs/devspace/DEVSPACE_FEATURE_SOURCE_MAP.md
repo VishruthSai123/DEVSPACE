@@ -15,20 +15,20 @@ means DEVSPACE calls the upstream facility instead of duplicating it.
 | Installer identity | Surfer/mach packaging, `configs/windows` | DEVSPACE brand applied; Authenticode/NSIS signing not configured | Partial: owner action |
 | Support/docs links | about page, settings | Fork repository links; no invented DEVSPACE domain | Implemented |
 | Update endpoint | Surfer update host, `prefs/zen/updates.yaml` | Automatic updates disabled until a DEVSPACE host exists | Deferred/blocked |
-| New-tab dashboard | Firefox/Zen new-tab surface | `DevSpaceWindow` overlay on blank/new-tab content | Implemented |
+| New-tab Project Home | Firefox/Zen new-tab surface | `DevSpaceWindow` overlay on blank/new-tab content when `showHomeOnNewTab` is on; explicit launcher tab always works | Implemented |
 
 ## Module B — Projects / workspaces
 
 | Capability | Existing source/API | DEVSPACE work | Status |
 | --- | --- | --- | --- |
 | Project model | Zen workspaces | `projects` metadata with `workspaceId` mapping | Implemented |
-| Project list/switch | `gZenWorkspaces.getWorkspaces()`, `changeWorkspaceWithID` | Dashboard rail + sidebar switcher panel | Implemented |
-| Create project | `gZenWorkspaces.createAndSaveWorkspace()` | Project dialog calls native creation then records metadata | Implemented |
+| Project list/switch | `gZenWorkspaces.getWorkspaces()`, `changeWorkspaceWithID` | Zen sidebar owns workspace switching; DEVSPACE sidebar button is a Home launcher only | Implemented |
+| Create project | `gZenWorkspaces.createAndSaveWorkspace()` | Project dialog verifies workspace, commits metadata transactionally, rolls back on failure | Implemented |
 | Rename/icon | `gZenWorkspaces.saveWorkspace()` | Updates native workspace and metadata together | Implemented |
 | Description/color/last opened | New metadata | `DevSpaceStore` | Implemented |
 | Default identity | Workspace `containerTabId` + container service | Project dialog updates both | Implemented |
-| Delete project | `gZenWorkspaces.removeWorkspace()` | Explicit confirmation; native workspace tabs closed; cookies/history untouched | Implemented |
-| Workspace deletion elsewhere | `ZenWorkspaceDataChanged` | Project retained, marked unlinked by nulling `workspaceId`; relink dialog available | Implemented |
+| Delete project | `gZenWorkspaces.removeWorkspace()` | Separate Clear project data (keeps workspace) and Delete workspace/project; cookies/history untouched | Implemented |
+| Workspace deletion elsewhere | `ZenWorkspaceDataChanged` + `ZenWorkspacesUIUpdate` | Serialized reconciliation: empty project purged, data project archived and hidden from active surfaces; recovery dialog can restore/relink/delete | Implemented |
 | Project persistence | Profile JSON | Schema-validated `devspace/state.json` | Implemented |
 
 ## Module C — Identity manager
@@ -60,12 +60,12 @@ means DEVSPACE calls the upstream facility instead of duplicating it.
 | Capability | Existing source/API | DEVSPACE work | Status |
 | --- | --- | --- | --- |
 | Existing command palette | `ZenUBActionsProvider`, URL bar command mode | Reused | Implemented upstream |
-| DEVSPACE actions in palette | `ZenUBGlobalActions` | Dashboard, new project, tabs, identities, snapshots, preferences | Implemented |
+| DEVSPACE actions in palette | `ZenUBGlobalActions` | Project Home, new project, tabs, identities, snapshots, preferences | Implemented |
 | Resource search | Existing provider search | Dynamic project-resource actions with project/category/URL match labels | Implemented |
-| Recent resources | No equivalent | Dashboard "Recently opened", local timestamps | Implemented |
-| Keyboard shortcut | Zen keysets | `Ctrl+Shift+Space` opens dashboard search; URL bar command mode remains | Implemented |
+| Recent resources | No equivalent | Project Home "Recently opened", local timestamps | Implemented |
+| Keyboard shortcut | Zen keysets | `Ctrl+Shift+Space` opens Project Home search; URL bar command mode remains | Implemented |
 | Project-aware launch | Store + workspace switch | Opens in the resource's project and identity | Implemented |
-| New-tab search | New dashboard | Filters current project's resources | Implemented |
+| Project Home search | Project Home top bar | Filters current project's resources or opens a URL | Implemented |
 
 ## Module F — Session snapshots
 

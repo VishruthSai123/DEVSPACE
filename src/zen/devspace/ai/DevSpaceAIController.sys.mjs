@@ -194,6 +194,7 @@ export class DevSpaceAIController {
   #panel = null;
   #harness = null;
   #bridge = null;
+  #projectActivity = new Map();
   #settings = {
     version: SETTINGS_VERSION,
     engine: "claude-code",
@@ -288,9 +289,13 @@ export class DevSpaceAIController {
       }
     },
     receipt: () => {
+      this.#projectActivity.clear();
+      this.#host?.onAIActivityChanged?.();
       this.refreshReceipts();
     },
     flows: () => {
+      this.#projectActivity.clear();
+      this.#host?.onAIActivityChanged?.();
       this.refreshFlows();
     },
     plan: event => this.#panel?.setPlan(event.entries ?? []),
@@ -325,6 +330,8 @@ export class DevSpaceAIController {
       this.refreshReceipts();
       this.refreshCheckpoints();
       this.refreshFlows();
+      this.#projectActivity.clear();
+      this.#host?.onAIActivityChanged?.();
     },
   };
 
@@ -370,6 +377,61 @@ export class DevSpaceAIController {
 
   get limits() {
     return { ...this.#settings.limits };
+  }
+
+  get harnessRunning() {
+    return !!this.#harness?.running;
+  }
+
+  getProjectActivity(projectId) {
+    const entry = this.#projectActivity.get(String(projectId || ""));
+    return entry ? { ...entry } : null;
+  }
+
+  requestProjectActivity(projectId) {
+    const id = String(projectId || "");
+    if (!id || !this.#harness?.running) {
+      return;
+    }
+    const cached = this.#projectActivity.get(id);
+    if (cached && (cached.loading || Date.now() - cached.at < 15000)) {
+      return;
+    }
+    this.#projectActivity.set(id, {
+      at: cached?.at || 0,
+      loading: true,
+      receipts: cached?.receipts || [],
+      flowsCount: cached?.flowsCount || 0,
+    });
+    Promise.all([
+      this.#harness
+        .request(`/receipts?limit=8&projectId=${encodeURIComponent(id)}`)
+        .catch(() => ({ receipts: [] })),
+      this.#harness
+        .request(`/flows?projectId=${encodeURIComponent(id)}`)
+        .catch(() => ({ flows: [] })),
+    ])
+      .then(([receiptsData, flowsData]) => {
+        const receipts = Array.isArray(receiptsData.receipts)
+          ? receiptsData.receipts.slice(0, 3)
+          : [];
+        const flows = Array.isArray(flowsData.flows) ? flowsData.flows : [];
+        this.#projectActivity.set(id, {
+          at: Date.now(),
+          loading: false,
+          receipts,
+          flowsCount: flows.length,
+        });
+        this.#host?.onAIActivityChanged?.();
+      })
+      .catch(() => {
+        this.#projectActivity.set(id, {
+          at: Date.now(),
+          loading: false,
+          receipts: [],
+          flowsCount: 0,
+        });
+      });
   }
 
   #clearAgentHighlight() {
@@ -634,6 +696,7 @@ export class DevSpaceAIController {
         )
         .catch(error => console.error("DEVSPACE AI event stream:", error));
       await this.refreshHealth();
+      this.#host?.onAIActivityChanged?.();
       return this.#harness;
     } catch (error) {
       this.#panel?.setHarness("stopped");

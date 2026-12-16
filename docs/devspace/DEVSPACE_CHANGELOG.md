@@ -1,5 +1,39 @@
 # DEVSPACE Changelog
 
+## Unreleased — 2026-12-16 — Project Home and workspace lifecycle reliability
+
+### Added
+
+- Project Home single surface for the active workspace with resources, recently
+  opened, Workspace pulse (tabs, identity, snapshots), latest snapshot restore,
+  and project-scoped AI activity.
+- Archived project recovery: projects whose Zen workspace is deleted with user
+  data are archived and hidden from active surfaces; Archived projects supports
+  Restore into a new workspace, Relink to an unclaimed workspace, and permanent
+  Delete.
+- New-tab preference `showHomeOnNewTab` (default on) so users can keep native new
+  tabs while still opening Home from the DEVSPACE launcher.
+- Separate Clear project data and Delete workspace actions.
+
+### Fixed
+
+- Deleting a Zen workspace no longer leaves a ghost project on Project Home or
+  in active project lists; empty projects are purged and data-bearing projects
+  are archived.
+- Workspace reconciliation now serializes native workspace events and waits for
+  Zen's post-cache `ZenWorkspacesUIUpdate`, eliminating stale-cache sync races.
+- The active project is derived only from the live active workspace; a stale
+  `activeProjectId` can no longer resurrect a removed workspace project.
+- Project creation is transactional: workspace creation is verified before
+  metadata commit and rolled back if metadata fails.
+- Project deletion is serialized; a failed workspace removal does not delete
+  project metadata.
+
+### Removed
+
+- Duplicate 72 px Spaces rail, Zen sidebar project-switcher popover, filler
+  project-tools card grid, command-center card, and outdated relink copy.
+
 ## Unreleased — 2026-12-15 — Production agent workflows and AI settings
 
 ### Added
@@ -26,7 +60,7 @@
   persistence.
 - Provider API keys remain outside DEVSPACE; built-in providers use their own
   CLI login. Custom commands are split into executable + args without a shell.
-- Browser mochitest count is 157 passed, 0 failed, 3 todo; unit tests are 29/29.
+- Browser mochitest count is 177 passed, 0 failed, 4 todo; unit tests are 31/31.
 
 ## Unreleased — 2026-12-14 — Agent control and privacy
 
@@ -60,7 +94,7 @@
 - Tab ownership and overlay cleanup now clear before task/tab ownership is
   released.
 - Saved-resource opens honor the target origin's deny policy.
-- Browser mochitest count is 157 passed, 0 failed, 3 todo; unit tests are 29/29.
+- Browser mochitest count is 177 passed, 0 failed, 4 todo; unit tests are 31/31.
 
 ## Unreleased — 2026-12-09 — DEVSPACE foundation
 

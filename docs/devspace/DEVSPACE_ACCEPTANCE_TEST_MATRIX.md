@@ -39,17 +39,21 @@ not a design review.
 | 31 | External resource Open/Recent | Open Vercel and Supabase from dashboard; verify immediate dashboard dismissal and site load | Passed in built browser (`https://vercel.com/`, `https://supabase.com/`) |
 | 32 | Unlinked project recovery | Switch to a project with `workspaceId: null`; verify workspace creation and resource open | Passed in built browser and browser mochitest |
 | 33 | AI provider setup and limits | Open AI settings; verify provider readiness/setup commands, edit limits, restore defaults, add/remove custom ACP | Passed in browser mochitest and Node harness tests |
+| 34 | External workspace deletion | Delete a Zen workspace natively; verify project disappears from active Home and is archived with data | Passed in browser mochitest with real workspace APIs |
+| 35 | Archive recovery | Open Archived projects; restore, relink, clear data, and delete workspace actions | Passed in browser mochitest (restore/relink/clear paths exercised) |
+| 36 | Transactional create | Simulate metadata write failure during project creation; verify workspace rollback and no orphan metadata | Passed in browser mochitest |
+| 37 | New-tab Home preference | Turn off `showHomeOnNewTab`; verify native new tab remains and explicit launcher still opens Home | Passed in browser mochitest |
 
 ## Static/unit checks already executed
 
 ```text
-npm run test:devspace                 29/29 passed
+npm run test:devspace                 31/31 passed
 npm run typecheck                     passed
 npm run tokens -- --check             passed
 mach configure                        passed (Windows SDK 10.0.26100)
 mach build -j4                        passed (local non-LTO verification build)
 mach mochitest --headless zen/tests/devspace
-                                      157 passed, 0 failed, 3 todo
+                                      177 passed, 0 failed, 4 todo
 mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace
                                       0 errors, 0 warnings
 ```

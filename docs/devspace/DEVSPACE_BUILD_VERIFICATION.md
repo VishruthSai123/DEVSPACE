@@ -22,9 +22,9 @@ LTO configuration.
 | Engine library | `dist/bin/xul.dll` (186,833,920 bytes) |
 | Configure | `mach configure` passed against SDK 26100 |
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
-| Unit tests | `npm run test:devspace` - 29/29 passed |
+| Unit tests | `npm run test:devspace` - 31/31 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` - 157 passed, 0 failed, 3 todo |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` - 177 passed, 0 failed, 4 todo |
 
 ### Local environment overrides
 
@@ -62,10 +62,10 @@ libffi preprocess path and freeing disk space before running `mach build`.
 
 ```text
 mach mochitest --headless zen/tests/devspace
-Passed: 157
+Passed: 177
 Failed: 0
 Todo: 3
-Ran 161 checks (160 subtests, 1 tests) — OK
+Ran 182 checks (181 subtests, 1 tests) - OK
 ```
 
 The test covers browser-chrome dashboard mounting, project/workspace mapping,
@@ -130,7 +130,7 @@ The DEVSPACE surfaces were subsequently rebuilt on one token set and the real
 Zen icon set; the light and dark dashboard, project dialog, project switcher,
 tab manager, identity manager, snapshots, and settings were inspected in the
 built browser. The UI mapping is recorded in `DEVSPACE_UI_SYSTEM.md`, and the
-browser mochitest is 157 passed (0 failed, 3 todo) after the reference-layout,
+browser mochitest is 177 passed (0 failed, 4 todo) after the Project Home redesign, lifecycle reliability, reference-layout,
 native sidebar, header-alignment, overlay, responsive, coordinate-action,
 takeover, site-policy, and screenshot-privacy passes.
 
@@ -328,6 +328,7 @@ The AI panel and local harness were exercised in the built preview:
   disabled providers, custom paths/engines, health policy, and MCP schema
   ceilings; the browser mochitest verified the settings surface and the
   default ? edited ? restored limit round trip.
+- Phase 8 Project Home: removed the duplicated workspace rail, project-switcher popover, filler tool grid, and command-center card. Project Home now renders the active workspace project with resources, recent opens, Workspace pulse (tabs/identity/snapshots/latest restore), and AI activity. Browser tests verify external Zen workspace deletion archives the project without ghost rendering, archive recovery restores resources/workspace, project creation rolls back the workspace when metadata fails, and `showHomeOnNewTab=false` leaves native new tabs alone while the explicit launcher still opens Home.
 - Audit, history, settings, and bounded trace data were written under
   `<profile>/devspace/ai/`. Phase 1 tracing emits provider, model, MCP round-trip,
   bridge/actor/settle, tool, and task-summary spans; a scan of the live trace

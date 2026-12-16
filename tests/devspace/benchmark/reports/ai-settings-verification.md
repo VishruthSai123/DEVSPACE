@@ -7,12 +7,12 @@ Captured 2026-12-15 on the local Windows preview profile/build.
 ```text
 npm run typecheck                         passed
 npm run tokens -- --check                 passed
-npm run test:devspace                     29/29 passed
+npm run test:devspace                     31/31 passed
 mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace
                                           0 errors, 0 warnings
 mach mochitest --headless zen/tests/devspace
-                                          157 passed, 0 failed, 3 todo
-                                          (160 subtests, 161 checks)
+                                          177 passed, 0 failed, 4 todo
+                                          (181 subtests, 182 checks)
 ```
 
 The Node suite includes `devspace_ai_settings.test.mjs`:

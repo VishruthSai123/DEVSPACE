@@ -242,13 +242,28 @@ privacy review, explicit user disclosure, and opt-in behavior where applicable.
   180 minutes, 200 model turns, 100 batch steps, 8 parallel URLs, or 4 workers.
 - Disabling a provider removes it from task selection without deleting account
   data or its saved preferences.
+- Project Home performs no network requests and uses only local store/state APIs.
+  Project AI activity read-only reads local harness receipts/Flows; it never
+  starts the harness or sends page content anywhere.
+- Workspace reconciliation treats Zen as authoritative for workspace existence:
+  external deletion purges empty metadata or archives data-bearing metadata,
+  hides it from active UI, and preserves resources/snapshots until explicit
+  Restore, Relink, or permanent Delete. No browser cookies, history, bookmarks,
+  or containers are deleted by archive/restore.
+- Create/delete operations are serialized; failed project metadata creation
+  rolls back the newly created workspace, and failed workspace deletion leaves
+  project metadata intact.
+- Clearing project data and deleting a workspace are separate confirmations, so
+  a metadata cleanup cannot accidentally close the user's workspace tabs.
+- `showHomeOnNewTab` is a local preference; disabling it restores native new-tab
+  behavior without changing stored project data.
 
 ## Test evidence
 
 Engine-independent checks that passed during development:
 
 ```text
-npm run test:devspace   29/29 passed
+npm run test:devspace   31/31 passed
 npm run typecheck       passed
 npm run tokens -- --check passed
 npm audit               1 low (build-time @babel/core)
@@ -256,7 +271,7 @@ npx prettier --check    passed for DEVSPACE new files after formatting
 ```
 
 A local Windows verification build and the `zen/tests/devspace` browser
-mochitest (157 passed, 0 failed, 3 todo) passed; see
+mochitest (177 passed, 0 failed, 4 todo) passed; see
 `DEVSPACE_BUILD_VERIFICATION.md`. Coordinate canvas input, the takeover overlay,
 site-policy controls, native-picker open/cancel, sensitive screenshot
 redaction, screenshot caching/redaction metadata, and Phase 1 benchmark/live

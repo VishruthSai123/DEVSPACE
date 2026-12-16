@@ -34,7 +34,15 @@ add_task(async function test_dashboard_chrome_is_connected() {
   );
   ok(
     document.getElementById("devspace-sidebar-button"),
-    "Project switcher button exists in the Zen sidebar"
+    "Open Home button exists in the Zen sidebar"
+  );
+  ok(
+    !document.getElementById("devspace-project-panel"),
+    "No duplicate project switcher panel is mounted"
+  );
+  ok(
+    !document.querySelector("#devspace-dashboard .devspace-sidebar"),
+    "Project Home does not duplicate Zen's workspace sidebar"
   );
 
   await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
@@ -429,7 +437,7 @@ add_task(async function test_overlay_dialogs_use_shared_tokens() {
   const primary = modal.querySelector(
     ".devspace-modal-footer .devspace-button-primary"
   );
-  const card = document.querySelector(".devspace-tool-card");
+  const card = document.querySelector(".devspace-workspace-section");
   is(
     getComputedStyle(modal).borderRadius,
     "18px",
@@ -680,29 +688,36 @@ add_task(async function test_dashboard_reference_layout_and_quick_connect() {
   const dashboard = document.getElementById("devspace-dashboard");
   const project = store.getActiveProject();
   ok(project, "An active project is available");
-  is(
-    getComputedStyle(document.querySelector(".devspace-sidebar")).width,
-    "72px",
-    "The Space rail is compact at every width"
+  ok(
+    !dashboard.querySelector(".devspace-sidebar"),
+    "The duplicate Space rail is removed"
+  );
+  ok(
+    !dashboard.querySelector(".devspace-tool-grid"),
+    "The filler project tools grid is removed"
   );
   is(
-    document.querySelector(".devspace-breadcrumb-current").textContent,
-    "Overview",
-    "The breadcrumb names the current overview"
+    dashboard.querySelector(".devspace-breadcrumb-current").textContent,
+    "Project home",
+    "The top bar names DEVSPACE Project home"
   );
   is(
-    document.querySelector("#devspace-resource-filter").placeholder,
+    dashboard.querySelector("#devspace-resource-filter").placeholder,
     "Search or enter URL…",
     "The top bar search is an omnibox"
   );
-  const grid = document.querySelector(".devspace-tool-grid");
-  if (dashboard.getBoundingClientRect().width > 760) {
-    is(
-      getComputedStyle(grid).gridTemplateColumns.split(" ").length,
-      2,
-      "Project tools use a two-column card grid"
-    );
-  }
+  ok(
+    document.getElementById("devspace-workspace-section"),
+    "Project Home renders the workspace pulse"
+  );
+  ok(
+    document.getElementById("devspace-latest-snapshot"),
+    "Project Home renders the latest snapshot control"
+  );
+  ok(
+    document.getElementById("devspace-empty-recovery"),
+    "Project Home exposes archive recovery"
+  );
   if (store.getResources(project.id).length) {
     info(
       "Skipping the first-resource empty state; the active Space has resources"
@@ -1005,7 +1020,7 @@ add_task(async function test_dashboard_resource_open_hides_dashboard() {
   }
 });
 
-add_task(async function test_unlinked_project_repairs_workspace_and_opens() {
+add_task(async function test_archived_project_recovers_and_opens() {
   const store = await waitForDevSpace();
   const originalWorkspace = gZenWorkspaces.getActiveWorkspace();
   const originalProject = store.getProjectByWorkspaceId(originalWorkspace.uuid);
@@ -1021,23 +1036,50 @@ add_task(async function test_unlinked_project_repairs_workspace_and_opens() {
     url: "http://127.0.0.1:9/devspace-recovered",
     category: "other",
   });
+  store.archiveProject(project.id, "workspace-missing");
+  await store.flush();
   try {
-    const switched = await gDevSpace.switchProject(project.id);
-    ok(switched, "Switching to an unlinked project succeeds");
+    ok(store.getProject(project.id)?.archivedAt, "Unlinked data is archived");
+    ok(
+      !store.getActiveProjects().some(item => item.id === project.id),
+      "Archived projects stay out of the active project list"
+    );
+    gDevSpace.openRecoveryManager();
+    const modalLayer = document.getElementById("devspace-modal-layer");
+    await TestUtils.waitForCondition(
+      () =>
+        !modalLayer.hidden &&
+        modalLayer.querySelector(".devspace-recovery-row"),
+      "The archived project appears in the recovery manager"
+    );
+    const recoveryRow = modalLayer.querySelector(".devspace-recovery-row");
+    ok(
+      recoveryRow.textContent.includes("Recovered project"),
+      "The recovery row names the archived project"
+    );
+    modalLayer.querySelector(".devspace-modal-close").click();
+    await TestUtils.waitForCondition(
+      () => modalLayer.hidden,
+      "The recovery manager closes"
+    );
+
+    const restored = await gDevSpace.restoreArchivedProject(project.id);
+    ok(restored, "Restoring an archived project creates a new workspace");
     const linked = store.getProject(project.id);
     ok(
       linked.workspaceId,
-      "Switching to an unlinked project creates and links a workspace"
+      "The restored project is linked to its new workspace"
     );
+    ok(!linked.archivedAt, "The restored project is active again");
     is(
       gZenWorkspaces.getActiveWorkspace().uuid,
       linked.workspaceId,
-      "The repaired workspace becomes active"
+      "The restored workspace becomes active"
     );
     is(
-      store.getActiveProject().id,
-      project.id,
-      "The repaired project becomes the active project"
+      store.getResources(project.id).length,
+      1,
+      "Archived resources survive restore"
     );
     gDevSpace.openDashboard();
     const dashboard = document.getElementById("devspace-dashboard");
@@ -1047,7 +1089,7 @@ add_task(async function test_unlinked_project_repairs_workspace_and_opens() {
         dashboard.querySelector(
           `.devspace-resource-card[data-resource-id="${resource.id}"]`
         ),
-      "The repaired project renders its dashboard"
+      "The restored project renders its Home resource"
     );
     const button = dashboard.querySelector(
       `.devspace-resource-card[data-resource-id="${resource.id}"] [data-action="open-resource"]`
@@ -1057,19 +1099,25 @@ add_task(async function test_unlinked_project_repairs_workspace_and_opens() {
     is(
       gBrowser.tabs.length,
       beforeTabs + 1,
-      "The repaired project opens its resource in a new tab"
+      "The restored project opens its resource in a new tab"
     );
-    ok(
-      dashboard.hidden,
-      "The repaired dashboard hides when its resource tab opens"
-    );
+    ok(dashboard.hidden, "The restored Home hides when its resource tab opens");
     is(
       gBrowser.selectedTab.getAttribute("zen-workspace-id"),
       linked.workspaceId,
-      "The opened resource tab is scoped to the repaired workspace"
+      "The opened resource tab is scoped to the restored workspace"
     );
     gBrowser.removeTab(gBrowser.selectedTab, { animate: false });
   } finally {
+    const current = store.getProject(project.id);
+    if (current?.workspaceId) {
+      const workspace = gZenWorkspaces
+        .getWorkspaces()
+        .find(item => item.uuid === current.workspaceId);
+      if (workspace) {
+        await gZenWorkspaces.removeWorkspace(workspace.uuid).catch(() => {});
+      }
+    }
     if (originalWorkspace) {
       await gZenWorkspaces.changeWorkspaceWithID(originalWorkspace.uuid);
     }
@@ -1077,6 +1125,196 @@ add_task(async function test_unlinked_project_repairs_workspace_and_opens() {
       store.setActiveProject(originalProject.id);
     }
     store.deleteProject(project.id);
+    await store.flush();
+  }
+});
+
+add_task(async function test_home_new_tab_preference() {
+  const store = await waitForDevSpace();
+  const settings = store.getSettings();
+  const originalTab = gBrowser.selectedTab;
+  let nativeTab = null;
+  let homeTab = null;
+  try {
+    store.updateSettings({ showHomeOnNewTab: false });
+    await store.flush();
+    nativeTab = await BrowserTestUtils.openNewForegroundTab(
+      gBrowser,
+      "about:blank"
+    );
+    await new Promise(resolve => setTimeout(resolve, 120));
+    ok(
+      document.getElementById("devspace-dashboard").hidden,
+      "Native new tabs are not replaced when the preference is off"
+    );
+    gDevSpace.openDashboard();
+    await TestUtils.waitForCondition(
+      () => !document.getElementById("devspace-dashboard").hidden,
+      "The explicit Home launcher still opens when the preference is off"
+    );
+    homeTab = gBrowser.selectedTab;
+    ok(
+      homeTab.hasAttribute("devspace-home-tab"),
+      "The explicit Home tab is marked so it keeps showing the page"
+    );
+  } finally {
+    store.updateSettings({ showHomeOnNewTab: settings.showHomeOnNewTab });
+    await store.flush();
+    if (homeTab?.isConnected) {
+      gBrowser.removeTab(homeTab, { animate: false });
+    }
+    if (nativeTab?.isConnected) {
+      gBrowser.removeTab(nativeTab, { animate: false });
+    }
+    if (originalTab?.isConnected) {
+      gBrowser.selectedTab = originalTab;
+    }
+  }
+});
+
+add_task(async function test_external_workspace_delete_archives_project() {
+  const store = await waitForDevSpace();
+  const originalWorkspace = gZenWorkspaces.getActiveWorkspace();
+  const originalProject = store.getProjectByWorkspaceId(originalWorkspace.uuid);
+  let workspace = null;
+  let project = null;
+  let openedHomeTab = null;
+  try {
+    workspace = await gZenWorkspaces.createAndSaveWorkspace(
+      "DEVSPACE External Delete",
+      "◆",
+      false,
+      0
+    );
+    ok(workspace?.uuid, "A temporary native workspace is created");
+    await gZenWorkspaces.changeWorkspaceWithID(workspace.uuid);
+    await TestUtils.waitForCondition(
+      () => store.getProjectByWorkspaceId(workspace.uuid),
+      "The new workspace is adopted as a project"
+    );
+    project = store.getProjectByWorkspaceId(workspace.uuid);
+    store.addResource(project.id, {
+      name: "Preserved resource",
+      url: "https://example.com/preserved",
+      category: "other",
+    });
+    await store.flush();
+
+    await gZenWorkspaces.removeWorkspace(workspace.uuid);
+    workspace = null;
+    await TestUtils.waitForCondition(() => {
+      const current = store.getProject(project.id);
+      return current && current.archivedAt && current.workspaceId === null;
+    }, "Deleting the native workspace archives the project");
+    const archived = store.getProject(project.id);
+    ok(archived.archivedAt, "The archived project keeps a timestamp");
+    is(archived.workspaceId, null, "The archived project is unlinked");
+    is(
+      store.getResources(project.id).length,
+      1,
+      "Archived project resources are preserved"
+    );
+    ok(
+      !store.getActiveProjects().some(item => item.id === project.id),
+      "The archived project is removed from active projects"
+    );
+
+    if (originalWorkspace) {
+      await gZenWorkspaces.changeWorkspaceWithID(originalWorkspace.uuid);
+    }
+    const selectedBefore = gBrowser.selectedTab;
+    gDevSpace.openDashboard();
+    await TestUtils.waitForCondition(
+      () => !document.getElementById("devspace-dashboard").hidden,
+      "Project Home opens after the external deletion"
+    );
+    if (gBrowser.selectedTab !== selectedBefore) {
+      openedHomeTab = gBrowser.selectedTab;
+    }
+    ok(
+      document.getElementById("devspace-project-name").textContent !==
+        archived.name,
+      "The deleted workspace project never renders as the active ghost"
+    );
+  } finally {
+    if (openedHomeTab?.isConnected) {
+      gBrowser.removeTab(openedHomeTab, { animate: false });
+    }
+    if (workspace?.uuid) {
+      const existing = gZenWorkspaces
+        .getWorkspaces()
+        .find(item => item.uuid === workspace.uuid);
+      if (existing) {
+        await gZenWorkspaces.removeWorkspace(workspace.uuid).catch(() => {});
+      }
+    }
+    if (originalWorkspace) {
+      await gZenWorkspaces.changeWorkspaceWithID(originalWorkspace.uuid);
+    }
+    if (originalProject) {
+      store.setActiveProject(originalProject.id);
+    }
+    if (project) {
+      store.deleteProject(project.id);
+    }
+    await store.flush();
+  }
+});
+
+add_task(async function test_project_create_rolls_back_failed_metadata() {
+  const store = await waitForDevSpace();
+  const beforeCount = gZenWorkspaces.getWorkspaces().length;
+  const originalCreateProject = store.createProject;
+  const name = "DEVSPACE Rollback Test";
+  const modalLayer = document.getElementById("devspace-modal-layer");
+  store.createProject = () => {
+    throw new Error("Simulated metadata failure");
+  };
+  try {
+    gDevSpace.openNewProject();
+    await TestUtils.waitForCondition(
+      () => !modalLayer.hidden,
+      "The new project dialog opens"
+    );
+    modalLayer.querySelector(".devspace-input").value = name;
+    modalLayer
+      .querySelector(".devspace-modal-footer .devspace-button-primary")
+      .click();
+    await TestUtils.waitForCondition(
+      () => modalLayer.querySelector(".devspace-form-error"),
+      "The metadata failure is reported in the dialog"
+    );
+    ok(
+      modalLayer
+        .querySelector(".devspace-form-error")
+        .textContent.includes("Simulated metadata failure"),
+      "The real failure message is shown"
+    );
+    await TestUtils.waitForCondition(
+      () => gZenWorkspaces.getWorkspaces().length === beforeCount,
+      "The partially created workspace is rolled back"
+    );
+    ok(
+      !gZenWorkspaces
+        .getWorkspaces()
+        .some(workspace => workspace.name === name),
+      "No orphan workspace remains after rollback"
+    );
+    ok(
+      !store.getActiveProjects().some(project => project.name === name),
+      "No project metadata was committed"
+    );
+  } finally {
+    store.createProject = originalCreateProject;
+    if (!modalLayer.hidden) {
+      modalLayer.querySelector(".devspace-modal-close")?.click();
+    }
+    const lingering = gZenWorkspaces
+      .getWorkspaces()
+      .find(workspace => workspace.name === name);
+    if (lingering) {
+      await gZenWorkspaces.removeWorkspace(lingering.uuid).catch(() => {});
+    }
     await store.flush();
   }
 });

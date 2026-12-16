@@ -421,6 +421,7 @@ export function normalizeProject(raw, ignoredKeys = []) {
     ),
     workspaceId: trimText(raw.workspaceId, 100) || null,
     defaultIdentityId: trimText(raw.defaultIdentityId, 100) || null,
+    archivedAt: normalizedTimestamp(raw.archivedAt, null),
     createdAt,
     updatedAt: normalizedTimestamp(raw.updatedAt, createdAt),
     lastOpenedAt: normalizedTimestamp(raw.lastOpenedAt, createdAt),
@@ -583,6 +584,10 @@ export function normalizeSettings(raw) {
         : true,
     autoRecovery:
       typeof settings.autoRecovery === "boolean" ? settings.autoRecovery : true,
+    showHomeOnNewTab:
+      typeof settings.showHomeOnNewTab === "boolean"
+        ? settings.showHomeOnNewTab
+        : true,
   };
 }
 
@@ -643,8 +648,10 @@ export function normalizeState(raw) {
     }
     if (project.workspaceId) {
       if (workspaceIds.has(project.workspaceId)) {
-        // A workspace can only back one project. Keep the first mapping.
+        // A workspace can only back one active project. Keep the first mapping
+        // and archive the duplicate so it cannot reappear as an active ghost.
         project.workspaceId = null;
+        project.archivedAt = project.archivedAt || nowISOString();
       } else {
         workspaceIds.add(project.workspaceId);
       }
@@ -762,9 +769,11 @@ export function normalizeState(raw) {
   state.settings = normalizeSettings(raw.settings);
   state.recovery = normalizeRecovery(raw.recovery);
   const activeProjectId = trimText(raw.activeProjectId, 100);
-  state.activeProjectId = projectIds.has(activeProjectId)
+  state.activeProjectId = state.projects.some(
+    project => project.id === activeProjectId && !project.archivedAt
+  )
     ? activeProjectId
-    : (state.projects[0]?.id ?? null);
+    : (state.projects.find(project => !project.archivedAt)?.id ?? null);
   state.updatedAt = normalizedTimestamp(raw.updatedAt, nowISOString());
 
   // Migrations are intentionally bounded by the normalizers above: every

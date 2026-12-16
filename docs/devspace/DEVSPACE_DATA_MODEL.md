@@ -55,6 +55,7 @@ snapshot, 250 parked tabs, 30 recent-resource entries. URL length is capped at
   "color": "teal",
   "workspaceId": "zen-workspace-uuid-or-null",
   "defaultIdentityId": "identity-uuid-or-null",
+  "archivedAt": "ISO-8601-or-null",
   "createdAt": "ISO-8601",
   "updatedAt": "ISO-8601",
   "lastOpenedAt": "ISO-8601"
@@ -62,12 +63,19 @@ snapshot, 250 parked tabs, 30 recent-resource entries. URL length is capped at
 ```
 
 - `id` is DEVSPACE-owned and never changes.
-- `workspaceId` is the only bridge to Zen. It is set to `null` if the workspace
-  disappears; the metadata is not deleted.
+- `workspaceId` is the only bridge to Zen. It is `null` for archived projects.
+- `archivedAt` marks a project whose workspace was deleted while the project
+  still held resources, snapshots, parked tabs, recent entries, or a
+  description. Archived projects never appear as the active project. They can
+  be restored (new workspace), relinked to an unclaimed workspace, or deleted
+  permanently.
+- An unlinked project without user data is purged during reconciliation.
 - `defaultIdentityId` references the DEVSPACE identity record, whose
   `containerId` is the Firefox user-context ID.
 - `icon` is a short emoji/character string; `color` is an ID from the fixed
   palette.
+- `activeProjectId` is only a last-opened hint; the UI derives the active
+  project from the live active Zen workspace and ignores archived/stale IDs.
 
 ## Identity
 
@@ -260,10 +268,19 @@ contract.
 | Delete | Effects |
 | --- | --- |
 | Resource | Removes DEVSPACE URL metadata only; cookies/site data untouched |
-| Project | Removes project/resources/snapshots/parked entries; optionally removes linked Zen workspace and its tabs; browser history/bookmarks/cookies untouched |
+| Clear project data | Removes DEVSPACE resources, snapshots, parked tabs, recent entries, and description; keeps the linked Zen workspace and its tabs |
+| Delete workspace and project | Removes the project/resources/snapshots/parked entries and the linked Zen workspace with its tabs; browser history/bookmarks/cookies untouched |
+| External Zen workspace delete | Empty project is purged; project with user data is archived and removed from active surfaces, recoverable from Archived projects |
+| Archived project | Kept locally until Restore, Relink, or permanent Delete; never shown as active |
 | Identity | Deletes the container through Firefox; closes its tabs after confirmation; deletes container site data; other identities remain |
 | Parked tab | Forgets the restore entry only; no browser data exists for it because the tab was closed |
 | Snapshot | Removes snapshot metadata only; current tabs remain |
+
+## Settings additions
+
+- `showHomeOnNewTab` (default `true`) controls whether ordinary new/blank tabs
+  show Project Home. Explicit DEVSPACE launcher tabs always show it.
+- Clearing preference data never deletes workspace or browser data.
 
 ## No secrets invariant
 

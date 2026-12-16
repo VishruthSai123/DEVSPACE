@@ -226,4 +226,52 @@ test("auto recovery defaults on and can be disabled", () => {
   assert.equal(normalizeSettings({}).autoRecovery, true);
   assert.equal(normalizeSettings({ autoRecovery: false }).autoRecovery, false);
   assert.equal(normalizeSettings({ autoRecovery: "yes" }).autoRecovery, true);
+  assert.equal(normalizeSettings({}).showHomeOnNewTab, true);
+  assert.equal(
+    normalizeSettings({ showHomeOnNewTab: false }).showHomeOnNewTab,
+    false
+  );
+});
+
+test("archived projects keep metadata and never become the active project", () => {
+  const result = normalizeState({
+    projects: [
+      {
+        id: "archived-project",
+        name: "Archived",
+        workspaceId: null,
+        archivedAt: "2026-12-15T12:00:00.000Z",
+      },
+      {
+        id: "active-project",
+        name: "Active",
+        workspaceId: "workspace-a",
+      },
+    ],
+    activeProjectId: "archived-project",
+  });
+  const archived = result.state.projects.find(
+    project => project.id === "archived-project"
+  );
+  assert.equal(archived.archivedAt, "2026-12-15T12:00:00.000Z");
+  assert.equal(result.state.activeProjectId, "active-project");
+});
+
+test("duplicate workspace mappings archive the duplicate instead of leaving a ghost", () => {
+  const result = normalizeState({
+    projects: [
+      { id: "first", name: "First", workspaceId: "workspace-a" },
+      { id: "duplicate", name: "Duplicate", workspaceId: "workspace-a" },
+    ],
+  });
+  const duplicate = result.state.projects.find(
+    project => project.id === "duplicate"
+  );
+  assert.equal(duplicate.workspaceId, null);
+  assert.ok(duplicate.archivedAt);
+  assert.equal(
+    result.state.activeProjectId,
+    "first",
+    "The active project stays on the live workspace mapping"
+  );
 });

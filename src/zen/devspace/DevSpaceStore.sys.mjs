@@ -285,6 +285,14 @@ export class DevSpaceStore {
     return clone(this.#state.projects);
   }
 
+  getActiveProjects() {
+    return clone(this.#state.projects.filter(project => !project.archivedAt));
+  }
+
+  getArchivedProjects() {
+    return clone(this.#state.projects.filter(project => !!project.archivedAt));
+  }
+
   getProject(projectId) {
     const project = this.#state.projects.find(item => item.id === projectId);
     return project ? clone(project) : null;
@@ -292,18 +300,30 @@ export class DevSpaceStore {
 
   getProjectByWorkspaceId(workspaceId) {
     const project = this.#state.projects.find(
-      item => item.workspaceId === workspaceId
+      item => !item.archivedAt && item.workspaceId === workspaceId
     );
     return project ? clone(project) : null;
   }
 
   getActiveProject() {
-    return this.getProject(this.#state.activeProjectId);
+    const project = this.getProject(this.#state.activeProjectId);
+    return project && !project.archivedAt ? project : null;
   }
 
   setActiveProject(projectId) {
+    if (projectId === null) {
+      if (this.#state.activeProjectId !== null) {
+        this.#state.activeProjectId = null;
+        this.#queueSave("active-project");
+      }
+      return;
+    }
     const project = this.#state.projects.find(item => item.id === projectId);
-    if (!project || this.#state.activeProjectId === projectId) {
+    if (
+      !project ||
+      project.archivedAt ||
+      this.#state.activeProjectId === projectId
+    ) {
       return;
     }
     this.#state.activeProjectId = projectId;
@@ -411,10 +431,70 @@ export class DevSpaceStore {
     return colors[index % colors.length];
   }
 
+  hasUserData(projectId) {
+    const project = this.#state.projects.find(item => item.id === projectId);
+    if (!project) {
+      return false;
+    }
+    return !!(
+      project.description ||
+      this.#state.resources.some(item => item.projectId === projectId) ||
+      this.#state.snapshots.some(item => item.projectId === projectId) ||
+      this.#state.parkedTabs.some(item => item.projectId === projectId) ||
+      this.#state.recentResources.some(item => item.projectId === projectId)
+    );
+  }
+
+  archiveProject(projectId, reason = "workspace-missing") {
+    const project = this.#state.projects.find(item => item.id === projectId);
+    if (!project || project.archivedAt) {
+      return null;
+    }
+    project.archivedAt = nowISOString();
+    project.workspaceId = null;
+    project.updatedAt = nowISOString();
+    if (this.#state.activeProjectId === projectId) {
+      this.#state.activeProjectId =
+        this.#state.projects.find(
+          item => !item.archivedAt && item.id !== projectId
+        )?.id ?? null;
+    }
+    this.#queueSave(reason, true);
+    return clone(project);
+  }
+
+  restoreProject(projectId, { workspaceId = null, defaultIdentityId } = {}) {
+    const project = this.#state.projects.find(item => item.id === projectId);
+    if (!project || !project.archivedAt) {
+      return null;
+    }
+    if (
+      workspaceId &&
+      this.#state.projects.some(
+        item =>
+          item.id !== projectId &&
+          !item.archivedAt &&
+          item.workspaceId === workspaceId
+      )
+    ) {
+      throw new Error("That workspace is already assigned to a project.");
+    }
+    project.archivedAt = null;
+    project.workspaceId = workspaceId;
+    if (defaultIdentityId !== undefined) {
+      project.defaultIdentityId = defaultIdentityId;
+    }
+    project.updatedAt = nowISOString();
+    project.lastOpenedAt = nowISOString();
+    this.#state.activeProjectId = project.id;
+    this.#queueSave("project-restored", true);
+    return clone(project);
+  }
+
   /**
-   * Ensure every Zen workspace has a corresponding DEVSPACE project. This is
-   * the only bridge between the two systems: project.workspaceId is the stable
-   * mapping and no project data is written into Zen's session format.
+   * Reconcile linked projects against the live Zen workspace list. New native
+   * workspaces are adopted; projects whose workspace disappeared are purged if
+   * empty or archived if they hold user data.
    *
    * @param {Array<{uuid: string, name: string, icon?: string, containerTabId?: number}>} workspaces
    * @param {Map<number, {id: string}>} [identitiesByContainer]
@@ -422,6 +502,9 @@ export class DevSpaceStore {
   reconcileWorkspaces(workspaces, identitiesByContainer = new Map()) {
     let changed = false;
     const workspaceIds = new Set();
+    const adopted = [];
+    const archived = [];
+    const purged = [];
     let index = 0;
     for (const workspace of workspaces) {
       if (!workspace?.uuid) {
@@ -429,7 +512,7 @@ export class DevSpaceStore {
       }
       workspaceIds.add(workspace.uuid);
       let project = this.#state.projects.find(
-        item => item.workspaceId === workspace.uuid
+        item => !item.archivedAt && item.workspaceId === workspace.uuid
       );
       const workspaceName = trimText(workspace.name) || `Project ${index + 1}`;
       const workspaceIcon = normalizeProjectIcon(workspace.icon);
@@ -450,6 +533,7 @@ export class DevSpaceStore {
           lastOpenedAt: nowISOString(),
         });
         this.#state.projects.push(project);
+        adopted.push({ id: project.id, name: project.name });
         changed = true;
       } else {
         if (project.name !== workspaceName) {
@@ -468,35 +552,55 @@ export class DevSpaceStore {
           project.updatedAt = nowISOString();
           changed = true;
         }
-        if (!project.workspaceId) {
-          project.workspaceId = workspace.uuid;
-          project.updatedAt = nowISOString();
-          changed = true;
-        }
       }
       index++;
     }
 
-    // A project whose workspace disappeared is retained, with workspaceId set
-    // to null. The user can relink it explicitly; silently deleting projects
-    // because a workspace was removed elsewhere would be surprising.
-    for (const project of this.#state.projects) {
+    for (const project of [...this.#state.projects]) {
+      if (project.archivedAt) {
+        if (project.workspaceId) {
+          project.workspaceId = null;
+          project.updatedAt = nowISOString();
+          changed = true;
+        }
+        continue;
+      }
       if (project.workspaceId && !workspaceIds.has(project.workspaceId)) {
-        project.workspaceId = null;
-        project.updatedAt = nowISOString();
+        const id = project.id;
+        const name = project.name;
+        if (this.hasUserData(id)) {
+          project.archivedAt = nowISOString();
+          project.workspaceId = null;
+          project.updatedAt = nowISOString();
+          archived.push({ id, name });
+        } else {
+          this.#purgeProjectData(id);
+          purged.push({ id, name });
+        }
         changed = true;
       }
     }
 
-    if (!this.#state.projects.some(p => p.id === this.#state.activeProjectId)) {
-      this.#state.activeProjectId = this.#state.projects[0]?.id ?? null;
+    if (
+      !this.#state.projects.some(
+        project =>
+          project.id === this.#state.activeProjectId && !project.archivedAt
+      )
+    ) {
+      this.#state.activeProjectId =
+        this.#state.projects.find(project => !project.archivedAt)?.id ?? null;
       changed = true;
     }
 
     if (changed) {
       this.#queueSave("workspaces");
     }
-    return this.getProjects();
+    return {
+      projects: this.getProjects(),
+      adopted,
+      archived,
+      purged,
+    };
   }
 
   createProject({
@@ -524,7 +628,9 @@ export class DevSpaceStore {
     }
     if (
       workspaceId &&
-      this.#state.projects.some(item => item.workspaceId === workspaceId)
+      this.#state.projects.some(
+        item => !item.archivedAt && item.workspaceId === workspaceId
+      )
     ) {
       throw new Error("That workspace is already assigned to a project.");
     }
@@ -543,7 +649,10 @@ export class DevSpaceStore {
       Object.hasOwn(patch, "workspaceId") &&
       patch.workspaceId &&
       this.#state.projects.some(
-        item => item.id !== projectId && item.workspaceId === patch.workspaceId
+        item =>
+          item.id !== projectId &&
+          !item.archivedAt &&
+          item.workspaceId === patch.workspaceId
       )
     ) {
       throw new Error("That workspace is already assigned to a project.");
@@ -563,11 +672,7 @@ export class DevSpaceStore {
     return clone(project);
   }
 
-  deleteProject(projectId) {
-    const project = this.#state.projects.find(item => item.id === projectId);
-    if (!project) {
-      return false;
-    }
+  #purgeProjectData(projectId) {
     this.#state.projects = this.#state.projects.filter(
       item => item.id !== projectId
     );
@@ -584,9 +689,41 @@ export class DevSpaceStore {
       item => item.projectId !== projectId
     );
     if (this.#state.activeProjectId === projectId) {
-      this.#state.activeProjectId = this.#state.projects[0]?.id ?? null;
+      this.#state.activeProjectId =
+        this.#state.projects.find(item => !item.archivedAt)?.id ?? null;
     }
+  }
+
+  deleteProject(projectId) {
+    const project = this.#state.projects.find(item => item.id === projectId);
+    if (!project) {
+      return false;
+    }
+    this.#purgeProjectData(projectId);
     this.#queueSave("project-deleted", true);
+    return true;
+  }
+
+  clearProjectData(projectId) {
+    const project = this.#state.projects.find(item => item.id === projectId);
+    if (!project) {
+      return false;
+    }
+    this.#state.resources = this.#state.resources.filter(
+      item => item.projectId !== projectId
+    );
+    this.#state.snapshots = this.#state.snapshots.filter(
+      item => item.projectId !== projectId
+    );
+    this.#state.parkedTabs = this.#state.parkedTabs.filter(
+      item => item.projectId !== projectId
+    );
+    this.#state.recentResources = this.#state.recentResources.filter(
+      item => item.projectId !== projectId
+    );
+    project.description = "";
+    project.updatedAt = nowISOString();
+    this.#queueSave("project-data-cleared", true);
     return true;
   }
 
