@@ -1,11 +1,18 @@
 # DEVSPACE AI Browser
 
-Updated: 2026-12-15
+Updated: 2026-12-17
 
 ## Status
 
 DEVSPACE AI is implemented as a local, self-hosted browser agent. It is not a
 hosted AI service and does not include DEVSPACE-paid inference.
+
+The browser-only voice workflow is implemented and documented in
+`DEVSPACE_VOICE.md`: an `Agent | Voice` mode switch, local Whisper transcription
+through a validated loopback endpoint, push-to-talk/hands-free VAD, a
+wrapper-level floating HUD, final-only turn dispatch, barge-in/stop, and
+policy-checked fast scroll commands. Cloud realtime speech remains gated and
+unavailable; no provider API keys are requested or stored.
 
 Phases 1-7 of `DEVSPACE_AGENT_EVOLUTION_PLAN.md` are implemented and measured:
 Fast Observation Engine, secure batch actions/assertions, Take over/Hand back with checkpoints
@@ -357,6 +364,52 @@ credentials. Custom engines appear as `acp:<id>` in the provider picker.
 
 The provider picker shows installed/not-installed and signed-in/sign-in states.
 The Context sheet lists every provider with its setup hint.
+
+## Voice browser mode
+
+The AI panel has two explicit modes: **Agent** (the existing promptable agent)
+and **Voice** (browser-only voice control). Both use the same harness, task
+records, `browser_*` tools, site policy, approvals, handoff, limits, audit, and
+receipts.
+
+- Configure **AI settings → Voice browser agent** with a loopback Whisper
+  endpoint such as `http://127.0.0.1:8178` (or an OpenAI-compatible
+  `/v1/audio/transcriptions` URL), input mode, language, and explicit
+  microphone consent. Non-loopback endpoints are rejected; speech never falls
+  back to a cloud service. `DEVSPACE_WHISPER_ENDPOINT` is an optional loopback
+  environment override.
+- Press **Listen**, the floating orb in `#zen-tabbox-wrapper`, or
+  `Ctrl+Shift+Space`. Push-to-talk holds the shortcut and flushes on release;
+  hands-free toggles listening. Captured audio is 16 kHz mono PCM16 in 20 ms
+  blocks (AudioWorklet with a ScriptProcessor fallback), processed by an
+  adaptive energy VAD with early/partial local transcription. Only the final
+  transcript starts a task; partials are display-only.
+- In hands-free mode the microphone stays available during a task; speech onset
+  sends `/stop` (barge-in), aborts stale callbacks with a generation counter,
+  and begins a new utterance. `stop`/`cancel` are local session commands and
+  never dispatch a model task.
+- Final transcripts matching exact scroll phrases (`scroll down`, `scroll up`,
+  `page down`, `page up`) call `browser_scroll` through the normal policy,
+  audit, and receipt path with no model turn or screenshot. Denied sites still
+  block; all other requests dispatch to the selected provider unchanged through
+  `POST /voice/turn`.
+- The HUD renders as a 44 px orb when idle, expands into a compact status
+  capsule while listening/working/error, and a `Needs you` capsule for approval
+  or handoff. It is a stable child of `#zen-tabbox-wrapper`, can be dragged and
+  its normalized position persists (`voice.hudPosition`), uses existing pane
+  tokens (20 px radius, live light/dark aliases), and never mutates Zen sidebar
+  or tab state. Approvals and sensitive-field handoffs open the AI panel and
+  pause/release the microphone; ordinary voice input cannot approve actions.
+- Stop, Take over, window blur/hide, mode switch, handoff, and window unload
+  release capture. `DevSpaceVoiceRegistry` allows one active microphone window
+  at a time. Settings schema is version 3; audio is never written to disk and
+  transcripts follow normal task history/receipt handling.
+- Cloud realtime transports are not enabled. `/health` reports the local speech
+  status and realtime availability; the validated realtime fields are reserved
+  for an explicitly gated future opt-in.
+
+Full setup, security boundaries, verification evidence, and deferred items are
+in `DEVSPACE_VOICE.md` and `DEVSPACE_VOICE_AGENT_PLAN.md`.
 
 ## Browser tools
 
@@ -737,12 +790,12 @@ Validated flows:
 Automated checks:
 
 - `npm run typecheck`
-- `npm run test:devspace` (31/31)
+- `npm run test:devspace` (38/38; includes voice VAD, WAV, router, local speech service, fast-turn policy, and settings tests)
 - Targeted eslint/stylelint: 0 errors, 0 warnings
-- Browser mochitest 205 passed, 0 failed, 5 todo (210 subtests), including
-  coordinate actions, the takeover control, site-policy controls, the native AI
-  sidebar, 160 ms transition, header alignment, overlay tokens, content-resize
-  checks, and the AI empty/active transcript state
+- Browser mochitest 274 passed, 0 failed, 6 todo, including
+  coordinate actions, takeover, site policies, the AI dock, AI settings,
+  voice mode/HUD/settings, final-only voice turn and barge-in, and microphone
+  capture start/release (fake microphone)
 
 ## Known limitations
 

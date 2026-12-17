@@ -32,6 +32,8 @@ import {
   normalizeLimits,
   readAiSettings,
 } from "./ai-settings.mjs";
+import { VoiceSpeechService } from "./voice-service.mjs";
+import { matchVoiceCommand, VOICE_FAST_COMMANDS } from "./voice-commands.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -61,6 +63,9 @@ let engineCacheAt = 0;
 let engineCacheSettingsMtime = -1;
 let settingsCache = null;
 let settingsCacheMtime = -1;
+const voiceService = new VoiceSpeechService({
+  settings: () => currentSettings(),
+});
 
 function currentSettings() {
   const mtime = aiSettingsMtime(DATA_DIR);
@@ -1475,6 +1480,8 @@ function buildTaskReceipt(task, reason) {
     engine: task.engine,
     engineLabel: task.engineLabel,
     model: task.model,
+    inputMode: task.inputMode || "text",
+    voiceRoute: task.voiceRoute || "",
     reasoningEffort: task.reasoningEffort || "",
     limits: task.limits ? { ...task.limits } : null,
     approvalMode: task.approvalMode,
@@ -6083,13 +6090,65 @@ async function startLocalTask(task, { prompt, model }) {
   }
 }
 
+function cleanVoicePrompt(value) {
+  let output = "";
+  for (const character of String(value ?? "")) {
+    const code = character.codePointAt(0);
+    output +=
+      (code < 32 || code === 127) && !/\s/.test(character) ? " " : character;
+  }
+  return output.replace(/\s+/g, " ").trim().slice(0, 4000);
+}
+
+function cleanVoiceTurnId(value) {
+  const id = String(value || "").trim();
+  return /^[A-Za-z0-9._:-]{1,80}$/.test(id) ? id : "";
+}
+
+async function runVoiceFastTask(task, command) {
+  try {
+    const started = Date.now();
+    const result = await callTool(command.tool, command.args, "voice_local");
+    if (!currentTask || currentTask.id !== task.id) {
+      return;
+    }
+    task.resultSeen = true;
+    const text = `Done · ${command.label}`;
+    task.finalText = text;
+    traceSpan(task, "voice_fast", {
+      command: command.id,
+      durationMs: Date.now() - started,
+      modelTurns: 0,
+      ok: !!result,
+    });
+    sendTaskEvent(task, "done", { result: text, local: true });
+    finishTask(task.stopped ? "stopped" : "done");
+  } catch (error) {
+    if (currentTask?.id === task.id) {
+      sendTaskEvent(task, "error", {
+        message: error.message || String(error),
+      });
+      finishTask("error");
+    }
+  }
+}
+
+// eslint-disable-next-line complexity
 async function startTask(body) {
   if (currentTask) {
     throw new Error("An agent task is already running.");
   }
-  const prompt = String(body.prompt || "").trim();
+  const inputMode = body.inputMode === "voice" ? "voice" : "text";
+  const prompt =
+    inputMode === "voice"
+      ? cleanVoicePrompt(body.prompt)
+      : String(body.prompt || "").trim();
   if (!prompt) {
-    throw new Error("Enter a task.");
+    throw new Error(
+      inputMode === "voice"
+        ? "No speech transcript was provided."
+        : "Enter a task."
+    );
   }
   if (body.model && !SAFE_MODEL.test(String(body.model))) {
     throw new Error("That model name contains unsupported characters.");
@@ -6100,25 +6159,37 @@ async function startTask(body) {
       ? body.limits
       : storedSettings.limits
   );
-  const engines = await detectEngines();
-  const provider =
-    engines.providers.find(item => item.id === body.engine) ||
-    engines.providers.find(
-      item =>
-        item.installed &&
-        item.signedIn &&
-        item.browserTools !== false &&
-        !item.error
-    ) ||
-    engines.providers.find(item => item.id === "claude-code") ||
-    engines.providers[0];
+  const voiceCommand = inputMode === "voice" ? matchVoiceCommand(prompt) : null;
+  let provider;
+  if (voiceCommand) {
+    provider = {
+      id: "voice-local",
+      label: "Voice command",
+      kind: "voice-local",
+    };
+  } else {
+    const engines = await detectEngines();
+    provider =
+      engines.providers.find(item => item.id === body.engine) ||
+      engines.providers.find(
+        item =>
+          item.installed &&
+          item.signedIn &&
+          item.browserTools !== false &&
+          !item.error
+      ) ||
+      engines.providers.find(item => item.id === "claude-code") ||
+      engines.providers[0];
+  }
   if (!provider) {
     throw new Error("No AI providers are available.");
   }
   const engine = provider.id;
-  const reasoningEffort = reasoningValue(
-    body.reasoningEffort ?? storedSettings.reasoning?.[engine] ?? ""
-  );
+  const reasoningEffort = voiceCommand
+    ? ""
+    : reasoningValue(
+        body.reasoningEffort ?? storedSettings.reasoning?.[engine] ?? ""
+      );
   if (body.sitePolicies !== undefined || body.allowedDomains !== undefined) {
     globalSitePolicies = normalizeSitePolicies(body);
   }
@@ -6136,8 +6207,13 @@ async function startTask(body) {
     origin: normalizeDomain(body.targetUrl),
     projectName: String(body.projectName || ""),
     projectId: body.projectId ?? null,
-    prompt: String(body.prompt || ""),
-    model: String(body.model || ""),
+    prompt,
+    inputMode,
+    voiceRoute: inputMode === "voice" ? "local" : "",
+    voiceTurnId:
+      inputMode === "voice" ? cleanVoiceTurnId(body.voiceTurnId) : "",
+    localVoiceCommand: voiceCommand?.id || "",
+    model: voiceCommand ? "" : String(body.model || ""),
     reasoningEffort,
     limits,
     startedAt: Date.now(),
@@ -6180,6 +6256,8 @@ async function startTask(body) {
     projectName: task.projectName,
     targetUrl: task.targetUrl,
     targetTitle: task.targetTitle,
+    inputMode: task.inputMode,
+    voiceRoute: task.voiceRoute,
     startedAt: task.startedAt,
   });
   task.timeLimitTimer = setTimeout(
@@ -6203,12 +6281,16 @@ async function startTask(body) {
     approvalMode: task.approvalMode,
     engine,
     engineLabel: provider.label,
+    inputMode: task.inputMode,
+    voiceRoute: task.voiceRoute,
     limits: task.limits,
     reasoningEffort: task.reasoningEffort,
   });
   try {
     await browserRequest("resetTask", {}, 3000, "task_reset").catch(() => {});
-    if (provider.kind === "local") {
+    if (provider.kind === "voice-local") {
+      runVoiceFastTask(task, voiceCommand);
+    } else if (provider.kind === "local") {
       startLocalTask(task, {
         prompt,
         model: body.model,
@@ -6304,6 +6386,39 @@ function readBody(request) {
       }
     });
     request.on("error", reject);
+  });
+}
+
+function readRawBody(request, limit = 2_100_000) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    let done = false;
+    request.on("data", chunk => {
+      if (done) {
+        return;
+      }
+      size += chunk.length;
+      if (size > limit) {
+        done = true;
+        reject(new Error("Request body too large."));
+        request.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on("end", () => {
+      if (!done) {
+        done = true;
+        resolve(new Uint8Array(Buffer.concat(chunks)));
+      }
+    });
+    request.on("error", error => {
+      if (!done) {
+        done = true;
+        reject(error);
+      }
+    });
   });
 }
 
@@ -6459,6 +6574,8 @@ const server = createServer(async (request, response) => {
               targetTabId: currentTask.targetTabId,
               targetUrl: currentTask.targetUrl,
               targetTitle: currentTask.targetTitle,
+              inputMode: currentTask.inputMode || "text",
+              voiceRoute: currentTask.voiceRoute || "",
               toolCalls: currentTask.toolCalls,
               modelTurns: Number(currentTask.trace?.modelTurns) || 0,
               limits: currentTask.limits,
@@ -6475,9 +6592,11 @@ const server = createServer(async (request, response) => {
           providerPaths: engineInfo.settings.providers.paths,
           disabledProviders: engineInfo.settings.providers.disabled,
           customEngines: engineInfo.settings.providers.custom,
+          voice: engineInfo.settings.voice,
           defaults: DEFAULT_LIMITS,
           definitions: LIMIT_DEFINITIONS,
         },
+        voice: voiceService.status(),
         policy: {
           autoScope: "starting-site-and-allowed-sites",
           sitePolicies: sitePoliciesList(),
@@ -6528,6 +6647,13 @@ const server = createServer(async (request, response) => {
             "localStorage",
             "arbitrary JavaScript",
           ],
+          voice: {
+            input: "local-whisper",
+            fastCommands: [...VOICE_FAST_COMMANDS],
+            policy: "same-as-typed-tools",
+            audioStorage: "none",
+            cloudDefault: false,
+          },
         },
       });
       return;
@@ -6560,8 +6686,58 @@ const server = createServer(async (request, response) => {
       const task = await startTask(body);
       json(response, 202, {
         ok: true,
-        task: { id: task.id, engine: task.engine },
+        task: {
+          id: task.id,
+          engine: task.engine,
+          inputMode: task.inputMode || "text",
+          local: !!task.localVoiceCommand,
+        },
       });
+      return;
+    }
+    if (url.pathname === "/voice/turn" && request.method === "POST") {
+      const body = await readBody(request);
+      if (body.inputMode !== "voice") {
+        json(response, 400, { error: "Voice turns require inputMode: voice." });
+        return;
+      }
+      const task = await startTask(body);
+      json(response, 202, {
+        ok: true,
+        task: {
+          id: task.id,
+          engine: task.engine,
+          inputMode: "voice",
+          local: !!task.localVoiceCommand,
+        },
+      });
+      return;
+    }
+    if (url.pathname === "/voice/transcribe" && request.method === "POST") {
+      const audio = await readRawBody(request, 1_100_000);
+      const settingsVoice = currentSettings().voice || {};
+      const language =
+        url.searchParams.get("language") || settingsVoice.language || "auto";
+      try {
+        const result = await voiceService.transcribe(audio, { language });
+        json(response, 200, {
+          ok: true,
+          text: result.text,
+          backend: result.backend,
+          ms: result.ms,
+        });
+      } catch (error) {
+        let status = 502;
+        if (error.code === "voice_not_configured") {
+          status = 503;
+        } else if (error.code === "voice_audio_invalid") {
+          status = 400;
+        }
+        json(response, status, {
+          error: error.message || "Local speech transcription failed.",
+          code: error.code || "voice_failed",
+        });
+      }
       return;
     }
     if (url.pathname === "/stop" && request.method === "POST") {

@@ -47,17 +47,23 @@ not a design review.
 | 39 | Splitter geometry | Verify splitter spans exactly the gutter, hit width equals gap, full pane height; keyboard width restore | Passed in browser mochitest |
 | 40 | Overlay layout | Resize window below docked threshold; verify stable parent, overlay 8 px insets, hidden splitter, equal corners | Passed in browser mochitest and built-app audit |
 | 41 | Sidebar/tab isolation | Toggle and resize AI/Home; verify Zen sidebar expanded state and empty-tab guard are unchanged | Passed in browser mochitest |
+| 42 | Voice mode switch and HUD | Switch Agent to Voice and back; verify mode button, local speech route, HUD orb in `#zen-tabbox-wrapper`, settings save, and sidebar/tab state unchanged | Passed in browser mochitest |
+| 43 | Voice settings validation | Save loopback endpoint, language, input mode, consent, and HUD position; verify version 3 persistence and rejection of unsafe/non-loopback values | Passed in browser and Node tests |
+| 44 | Voice consent and microphone lifecycle | Press HUD mic without consent; verify Settings opens and capture stays off. With fake microphone, verify 20 ms 16 kHz PCM blocks, level updates, and release on stop | Passed in browser mochitest |
+| 45 | Final-only turn and barge-in | Feed partials/early speech; verify no dispatch. Release push-to-talk to dispatch once; in hands-free start new speech while working and verify `/stop` interrupt without partial dispatch | Passed in browser mochitest |
+| 46 | Local speech service | Test `/voice/transcribe` missing config (503), invalid audio, loopback Whisper `/inference`, OpenAI-compatible endpoint, and non-loopback rejection | Passed in Node tests |
+| 47 | Voice fast path and policy parity | Call `/voice/turn` with `scroll down`; verify `browser_scroll` through normal policy/audit with zero model turns/screenshots; deny origin and verify blocked | Passed in Node harness test |
 
 ## Static/unit checks already executed
 
 ```text
-npm run test:devspace                 31/31 passed
+npm run test:devspace                 38/38 passed (includes voice suite)
 npm run typecheck                     passed
 npm run tokens -- --check             passed
 mach configure                        passed (Windows SDK 10.0.26100)
 mach build -j4                        passed (local non-LTO verification build)
 mach mochitest --headless zen/tests/devspace
-                                      205 passed, 0 failed, 5 todo
+                                      274 passed, 0 failed, 6 todo
 mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace
                                       0 errors, 0 warnings
 ```

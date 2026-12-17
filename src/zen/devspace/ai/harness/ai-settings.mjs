@@ -78,7 +78,7 @@ export const DEFAULT_LIMITS = Object.freeze(
 );
 
 const DEFAULT_SETTINGS = Object.freeze({
-  version: 2,
+  version: 3,
   engine: "claude-code",
   approvalMode: "ask",
   panelWidth: 360,
@@ -86,11 +86,96 @@ const DEFAULT_SETTINGS = Object.freeze({
   reasoning: {},
   limits: DEFAULT_LIMITS,
   providers: { paths: {}, disabled: [], custom: [] },
+  voice: {
+    mode: "agent",
+    inputMode: "push-to-talk",
+    speechBackend: "local",
+    localEndpoint: "",
+    language: "auto",
+    consent: false,
+    realtimeProvider: "off",
+    realtimeModel: "",
+    livePageUpdates: false,
+    hudPosition: null,
+  },
 });
 
 const SAFE_PROVIDER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$/;
 const SAFE_MODEL = /^[A-Za-z0-9._:/-]{1,120}$/;
 const SAFE_REASONING = /^[A-Za-z0-9._-]{0,40}$/;
+const SAFE_LANGUAGE = /^[A-Za-z0-9_-]{1,20}$/;
+const VOICE_MODES = new Set(["agent", "voice"]);
+const VOICE_INPUT_MODES = new Set(["push-to-talk", "hands-free"]);
+const VOICE_BACKENDS = new Set(["local", "realtime"]);
+const REALTIME_PROVIDERS = new Set(["off", "openai-realtime", "gemini-live"]);
+
+function isLoopbackEndpoint(value) {
+  const text = String(value || "").trim();
+  if (!text || text.length > 500 || !isSafeText(text, 1, 500)) {
+    return "";
+  }
+  try {
+    const url = new URL(text);
+    if (!["http:", "https:"].includes(url.protocol)) {
+      return "";
+    }
+    if (url.username || url.password || url.hash) {
+      return "";
+    }
+    if (
+      !["localhost", "127.0.0.1", "[::1]", "::1"].includes(
+        url.hostname.toLowerCase()
+      )
+    ) {
+      return "";
+    }
+    if (url.pathname.length > 300) {
+      return "";
+    }
+    return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    return "";
+  }
+}
+
+export function normalizeVoiceSettings(input = {}) {
+  const source = input && typeof input === "object" ? input : {};
+  let hudPosition = null;
+  if (source.hudPosition && typeof source.hudPosition === "object") {
+    const x = Number(source.hudPosition.x);
+    const y = Number(source.hudPosition.y);
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      hudPosition = {
+        x: Math.round(Math.max(0, Math.min(1, x)) * 10000) / 10000,
+        y: Math.round(Math.max(0, Math.min(1, y)) * 10000) / 10000,
+      };
+    }
+  }
+  const language = String(source.language || "").trim();
+  const realtimeModel = String(source.realtimeModel || "").trim();
+  return {
+    mode: VOICE_MODES.has(source.mode) ? source.mode : "agent",
+    inputMode: VOICE_INPUT_MODES.has(source.inputMode)
+      ? source.inputMode
+      : "push-to-talk",
+    speechBackend: VOICE_BACKENDS.has(source.speechBackend)
+      ? source.speechBackend
+      : "local",
+    localEndpoint: isLoopbackEndpoint(source.localEndpoint),
+    language:
+      language.toLowerCase() === "auto" || SAFE_LANGUAGE.test(language)
+        ? language.toLowerCase()
+        : "auto",
+    consent: source.consent === true,
+    realtimeProvider: REALTIME_PROVIDERS.has(source.realtimeProvider)
+      ? source.realtimeProvider
+      : "off",
+    realtimeModel:
+      realtimeModel && SAFE_MODEL.test(realtimeModel) ? realtimeModel : "",
+    livePageUpdates: source.livePageUpdates === true,
+    hudPosition,
+  };
+}
 
 function isSafeText(value, min, max) {
   const text = String(value ?? "");
@@ -236,6 +321,7 @@ export function normalizeAiSettings(raw = {}) {
     reasoning: normalizeReasoningMap(source.reasoning),
     limits: normalizeLimits(source.limits),
     providers: normalizeProviderSettings(source.providers),
+    voice: normalizeVoiceSettings(source.voice),
   };
 }
 

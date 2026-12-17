@@ -123,6 +123,14 @@ host/top/bottom = viewport top/bottom (39..885)
 narrow overlay window: host inset 8 px from wrapper top/bottom/right
 ```
 
+## Contract
+
+See `DEVSPACE_VOICE.md` and `DEVSPACE_VOICE_AGENT_PLAN.md` for the browser-only
+voice workflow contract and evidence. The root-level voice HUD is a stable
+absolute child of `#zen-tabbox-wrapper`; it does not reparent, shift layout, or
+mutate Zen sidebar state. It defaults to the bottom-right of the viewport when
+AI is closed/docked and bottom-left when AI is an overlay.
+
 ## Non-goals / deferred
 
 - No visual redesign of Zen's native workspace sidebar or browser sidebar-box;

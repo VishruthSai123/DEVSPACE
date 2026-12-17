@@ -1,5 +1,39 @@
 # DEVSPACE Changelog
 
+## Unreleased — 2026-12-17 — Browser-only realtime voice browser agent
+
+### Added
+
+- `Agent | Voice` browser-agent modes: existing promptable Agent stays intact;
+  Voice runs final-transcript speech turns through the same harness, tools,
+  policy, approvals, handoff, limits, audit, and receipts.
+- Settings v3 with validated local Whisper endpoint, language, push-to-talk or
+  hands-free input, explicit microphone consent, HUD position, and reserved
+  realtime fields. Loopback-only `POST /voice/transcribe` and policy-checked
+  `POST /voice/turn` harness routes.
+- Browser capture using AudioWorklet (ScriptProcessor fallback), 16 kHz mono
+  PCM16 20 ms blocks, adaptive VAD with early/partial display-only transcription,
+  final-only dispatch, barge-in/stop, and one active microphone window.
+- Deterministic fast scroll commands through `browser_scroll` with no model
+  turn or screenshot; denied sites still block and the normal audit/receipt path
+  is used.
+- Root-level floating Zen voice HUD in `#zen-tabbox-wrapper`: idle orb,
+  listening/working/error capsule, `Needs you` approval/handoff state, clamped
+  draggable position, live audio-level bars, Stop/Open controls, and reduced
+  motion support.
+- Voice settings section with copyable local Whisper setup command and honest
+  configured/unavailable status. Cloud realtime transports are explicitly
+  disabled.
+
+### Verified
+
+- `npm run test:devspace` 38/38 passed.
+- Browser mochitest 274 passed, 0 failed, 6 todo.
+- Lint 0 errors/warnings, typecheck and token check passed.
+- No raw audio is persisted; approvals are not granted by ordinary voice input;
+  microphone capture requires explicit consent and releases on stop, blur,
+  handoff, approval, mode switch, or unload.
+
 ## Unreleased — 2026-12-16 — Project Home and workspace lifecycle reliability
 
 ### Added

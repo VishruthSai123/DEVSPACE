@@ -16,7 +16,8 @@
 
 .devspace-dashboard,
 .devspace-overlay-root,
-#devspace-ai-box {
+#devspace-ai-box,
+#devspace-voice-root {
   /* DEVSPACE surfaces are live aliases of the Zen chrome theme. The fallbacks
    * only apply when the surface is detached from the browser chrome. */
   --devspace-bg: var(--zen-main-browser-background, light-dark(#f5f3ef, #121110));
@@ -7980,6 +7981,387 @@
   #devspace-ai-box.is-overlay.is-transitioning,
   #devspace-ai-splitter,
   #devspace-ai-splitter::before {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Voice browser agent: mode switch, voice status, and root-level HUD. */
+
+#devspace-voice-root {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+
+#devspace-voice-root[hidden] {
+  display: none !important;
+}
+
+.devspace-ai-modebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 5px 14px 0;
+  border-bottom: 1px solid var(--devspace-ai-border);
+}
+
+.devspace-ai-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--devspace-ai-border);
+  border-radius: var(--devspace-radius-md);
+  background: var(--devspace-ai-bg);
+}
+
+.devspace-ai-mode-button {
+  min-width: 54px;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--devspace-radius-sm);
+  background: transparent;
+  color: var(--devspace-ai-muted);
+  font: inherit;
+  font-size: var(--devspace-font-caption);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--devspace-duration-fast) var(--devspace-ease),
+    color var(--devspace-duration-fast) var(--devspace-ease);
+}
+
+.devspace-ai-mode-button:hover {
+  color: var(--devspace-ai-text);
+}
+
+.devspace-ai-mode-button.is-active {
+  background: var(--devspace-ai-card);
+  color: var(--devspace-ai-text);
+  box-shadow: var(--devspace-shadow-card);
+}
+
+.devspace-ai-voice-route {
+  color: var(--devspace-ai-muted);
+  font-size: var(--devspace-font-caption);
+  white-space: nowrap;
+}
+
+.devspace-ai-voice-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  margin-inline-start: auto;
+  padding: 0 9px;
+  border: 1px solid var(--devspace-ai-border);
+  border-radius: var(--devspace-radius-md);
+  background: var(--devspace-ai-card);
+  color: var(--devspace-ai-text);
+  font: inherit;
+  font-size: var(--devspace-font-caption);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--devspace-duration-fast) var(--devspace-ease),
+    border-color var(--devspace-duration-fast) var(--devspace-ease),
+    color var(--devspace-duration-fast) var(--devspace-ease);
+}
+
+.devspace-ai-voice-toggle:hover:not(:disabled) {
+  background: var(--devspace-ai-card-hover);
+  border-color: var(--devspace-ai-border-strong);
+}
+
+.devspace-ai-voice-toggle.is-listening {
+  background: var(--devspace-create);
+  border-color: transparent;
+  color: var(--devspace-create-ink);
+}
+
+.devspace-ai-voice-toggle:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.devspace-ai-voice-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--devspace-ai-border);
+  border-radius: var(--devspace-radius-lg);
+  background: var(--devspace-ai-card);
+}
+
+.devspace-ai-voice-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: var(--devspace-ai-muted);
+}
+
+.devspace-ai-voice-status.is-listening .devspace-ai-voice-dot {
+  background: var(--devspace-ai-accent);
+}
+
+.devspace-ai-voice-status.is-working .devspace-ai-voice-dot {
+  background: var(--devspace-ai-teal);
+}
+
+.devspace-ai-voice-status.is-waiting .devspace-ai-voice-dot {
+  background: var(--devspace-ai-amber);
+}
+
+.devspace-ai-voice-status.is-error .devspace-ai-voice-dot {
+  background: var(--devspace-ai-danger);
+}
+
+.devspace-ai-voice-status-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.25;
+}
+
+.devspace-ai-voice-status-text strong {
+  font-size: var(--devspace-font-caption);
+  font-weight: 600;
+}
+
+.devspace-ai-voice-status-text span {
+  overflow: hidden;
+  color: var(--devspace-ai-muted);
+  font-size: var(--devspace-font-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.devspace-voice-hud {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  max-width: min(440px, calc(100% - 16px));
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 4px 6px 4px 4px;
+  border: 1px solid var(--devspace-border);
+  border-radius: var(--devspace-pane-radius);
+  background: var(--devspace-card);
+  color: var(--devspace-text);
+  box-shadow: var(--devspace-shadow-popover);
+  font-family:
+    Inter,
+    "Segoe UI Variable Text",
+    "Segoe UI",
+    system-ui,
+    -apple-system,
+    sans-serif;
+  font-size: var(--devspace-font-meta);
+  line-height: 1.2;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  transition:
+    box-shadow var(--devspace-duration-fast) var(--devspace-ease),
+    border-color var(--devspace-duration-fast) var(--devspace-ease);
+}
+
+.devspace-voice-hud[hidden],
+.devspace-voice-hud [hidden] {
+  display: none !important;
+}
+
+.devspace-voice-hud[data-voice-view="orb"] {
+  width: 44px;
+  min-width: 44px;
+  padding: 2px;
+  justify-content: center;
+}
+
+.devspace-voice-hud[data-voice-view="orb"] .devspace-voice-wave,
+.devspace-voice-hud[data-voice-view="orb"] .devspace-voice-copy {
+  display: none;
+}
+
+.devspace-voice-hud[data-voice-state="needs"],
+.devspace-voice-hud[data-voice-state="error"] {
+  border-color: var(--devspace-amber-border);
+}
+
+.devspace-voice-hud[data-voice-view="needs"] .devspace-voice-wave,
+.devspace-voice-hud[data-voice-state="working"] .devspace-voice-wave,
+.devspace-voice-hud[data-voice-state="transcribing"] .devspace-voice-wave,
+.devspace-voice-hud[data-voice-state="dispatching"] .devspace-voice-wave,
+.devspace-voice-hud[data-voice-state="requesting"] .devspace-voice-wave {
+  display: none;
+}
+
+.devspace-voice-hud.is-positioned {
+  right: auto;
+  bottom: auto;
+}
+
+.devspace-voice-hud.is-dragging {
+  cursor: grabbing;
+  box-shadow: var(--devspace-shadow-card);
+}
+
+.devspace-voice-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.devspace-voice-mic,
+.devspace-voice-open,
+.devspace-voice-stop {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--devspace-duration-fast) var(--devspace-ease),
+    border-color var(--devspace-duration-fast) var(--devspace-ease),
+    color var(--devspace-duration-fast) var(--devspace-ease);
+}
+
+.devspace-voice-mic {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--devspace-radius-lg);
+}
+
+.devspace-voice-hud[data-voice-view="orb"] .devspace-voice-mic {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--devspace-radius-page);
+  background: var(--devspace-card);
+  border-color: var(--devspace-border);
+}
+
+.devspace-voice-mic:hover:not(:disabled),
+.devspace-voice-open:hover,
+.devspace-voice-stop:hover {
+  background: var(--devspace-card-hover);
+  border-color: var(--devspace-border-hover);
+}
+
+.devspace-voice-mic:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.devspace-voice-mic.is-listening {
+  background: var(--devspace-create);
+  border-color: transparent;
+  color: var(--devspace-create-ink);
+}
+
+.devspace-voice-hud[data-voice-state="working"] .devspace-voice-mic {
+  border-color: var(--devspace-border-strong);
+}
+
+.devspace-voice-open,
+.devspace-voice-stop {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--devspace-radius-md);
+}
+
+.devspace-voice-stop:hover {
+  background: var(--devspace-danger-bg);
+  border-color: color-mix(in srgb, var(--devspace-danger) 35%, transparent);
+  color: var(--devspace-danger);
+}
+
+.devspace-voice-icon {
+  width: 16px;
+  height: 16px;
+  -moz-context-properties: fill, fill-opacity, stroke;
+  fill: currentColor;
+}
+
+.devspace-voice-wave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 26px;
+  height: 24px;
+  flex: 0 0 26px;
+  cursor: grab;
+}
+
+.devspace-voice-wave i {
+  display: block;
+  width: 2px;
+  height: 4px;
+  border-radius: var(--devspace-radius-pill);
+  background: var(--devspace-highlight);
+  opacity: 0.9;
+}
+
+.devspace-voice-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 250px;
+  flex: 1 1 auto;
+  line-height: 1.2;
+  cursor: grab;
+}
+
+.devspace-voice-status {
+  overflow: hidden;
+  font-size: var(--devspace-font-meta);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.devspace-voice-partial {
+  overflow: hidden;
+  color: var(--devspace-muted);
+  font-size: var(--devspace-font-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#zen-tabbox-wrapper.devspace-ai-docked .devspace-voice-hud:not(.is-positioned) {
+  right: calc(var(--devspace-ai-width, 360px) + var(--devspace-pane-gap) + 20px);
+}
+
+#zen-tabbox-wrapper.devspace-ai-overlay .devspace-voice-hud:not(.is-positioned) {
+  right: auto;
+  left: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .devspace-ai-mode-button,
+  .devspace-ai-voice-toggle,
+  .devspace-voice-hud,
+  .devspace-voice-mic,
+  .devspace-voice-open,
+  .devspace-voice-stop,
+  .devspace-voice-wave i {
     transition: none !important;
     animation: none !important;
   }

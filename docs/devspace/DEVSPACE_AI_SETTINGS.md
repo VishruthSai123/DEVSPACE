@@ -1,6 +1,6 @@
 # DEVSPACE AI settings, providers, models, and task limits
 
-**Status:** Implemented (2026-12-15)
+**Status:** Implemented (2026-12-17; schema version 3 adds validated voice preferences)
 **Scope:** Production setup and preference surface for the DEVSPACE browser agent.
 
 This document is the contract for the AI settings that ship in the panel. The
@@ -31,7 +31,7 @@ when its modification time changes.
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "engine": "claude-code",
   "approvalMode": "ask",
   "panelWidth": 360,
@@ -58,22 +58,40 @@ when its modification time changes.
         "args": ["acp"]
       }
     ]
+  },
+  "voice": {
+    "mode": "agent",
+    "inputMode": "push-to-talk",
+    "speechBackend": "local",
+    "localEndpoint": "",
+    "language": "auto",
+    "consent": false,
+    "realtimeProvider": "off",
+    "realtimeModel": "",
+    "livePageUpdates": false,
+    "hudPosition": null
   }
 }
 ```
 
-Unknown fields are ignored. Unknown provider IDs, unsafe paths, control
-characters, oversized values, invalid model names, and malformed custom entries
-are dropped. A malformed file falls back to defaults instead of breaking the
-panel.
+Settings live in `<profile>/devspace/ai/settings.json`, written atomically and
+re-validated by the harness. Unknown fields are ignored. Unknown provider IDs,
+unsafe paths, control characters, oversized values, invalid model names, and
+malformed custom entries are dropped. A malformed file falls back to defaults
+instead of breaking the panel.
 
 ### Version migration
 
 - Version 0/1 files keep `engine`, `approvalMode`, `panelWidth`, `sitePolicies`,
   `allowedDomains`, and `models`.
-- New fields are filled from defaults: `reasoning`, `limits`, `providers`, and
-  `version: 2`.
+- New fields are filled from defaults: `reasoning`, `limits`, `providers`,
+  `voice`, and `version: 3`.
 - Session-scoped site policies are intentionally not persisted.
+- Invalid voice values are dropped or defaulted: mode must be `agent` or
+  `voice`; input mode `push-to-talk` or `hands-free`; endpoint must be a
+  credential-free loopback HTTP(S) URL; language `auto` or safe language code;
+  HUD position is clamped to normalized 0–1 coordinates. Provider API keys are
+  never accepted in settings.
 
 ## Providers
 
@@ -176,6 +194,30 @@ Current task usage (`toolCalls`/`maxToolCalls`, `modelTurns`/`maxModelTurns`) is
 returned by `/health` and shown in the limits section. Values saved while a task
 is running apply to the next task; the running task keeps its snapshotted limits.
 
+## Voice browser agent
+
+**AI settings → Voice browser agent** is part of the same versioned settings
+surface. It shows the local Whisper endpoint status and copyable loopback setup
+command, validates and saves:
+
+- Input mode: `push-to-talk` (default) or `hands-free`.
+- Language: `auto` or a bounded language code.
+- Local Whisper endpoint: a loopback URL such as `http://127.0.0.1:8178`
+  (whisper.cpp `/inference`) or an OpenAI-compatible
+  `/v1/audio/transcriptions` endpoint.
+- Microphone consent: explicit `consent` checkbox; capture cannot start
+  without it.
+- HUD position: normalized `{x, y}` persisted after dragging and clamped on
+  window/layout changes.
+- Reserved realtime fields (`speechBackend`, `realtimeProvider`,
+  `realtimeModel`, `livePageUpdates`) are validated for forward compatibility;
+  cloud realtime is reported unavailable and never stores credentials.
+
+`DEVSPACE_WHISPER_ENDPOINT` can supply an otherwise unset loopback endpoint via
+the harness environment. Invalid or non-loopback values fail closed in the
+controller and harness; no cloud fallback exists. Full behavior and security
+boundaries are in `DEVSPACE_VOICE.md`.
+
 ## Security and privacy
 
 - Provider setup commands are text shown to the person. They are never executed
@@ -208,12 +250,16 @@ is running apply to the next task; the running task keeps its snapshotted limits
 Automated:
 
 - `tests/devspace/devspace_ai_settings.test.mjs`: defaults, clamping, unsafe
-  input rejection, migration.
+  input rejection, migration, and voice endpoint/language/consent/HUD
+  validation.
 - `tests/devspace/devspace_harness.test.mjs`: `/health` settings contract,
   disabled providers, custom paths, custom engines, limit policy, MCP schema
   ceilings.
+- `tests/devspace/devspace_voice.test.mjs`: voice VAD, WAV/resampler, command
+  routing, local speech service, and `/voice/turn` policy parity.
 - `engine/zen/tests/devspace/browser_devspace_store.js`: settings view mount,
-  menu route, default/edited/reset limit round trip.
+  menu route, default/edited/reset limit round trip, voice mode/HUD/settings,
+  controller final-only/barge-in/stop, and fake-microphone capture start/stop.
 
 Commands:
 
@@ -233,3 +279,6 @@ cd engine && ./mach mochitest --headless zen/tests/devspace
 - Provider catalog refresh is on demand. ACP agents advertise models during a
   session; a full background model-catalog cache is not claimed.
 - Automatic installation of provider CLIs is intentionally not implemented.
+- Voice mode ships local Whisper setup through a validated loopback endpoint;
+  managed Whisper binary/model download and cloud realtime credentials are not
+  implemented. Cloud realtime stays unavailable and no keys are stored.

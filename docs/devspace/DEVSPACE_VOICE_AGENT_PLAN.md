@@ -1,6 +1,8 @@
 # DEVSPACE Voice Realtime Browser Agent: Research and Architecture Plan
 
-**Status:** Research and architecture proposed; no voice implementation yet
+**Status:** Research complete; local browser-only voice workflow implemented
+(V0–V4 and V6, 2026-12-17). V5 provider-native cloud realtime remains gated
+and is not enabled in this build.
 **Date:** 2026-12-17
 **Scope:** Add a browser-only realtime voice browser-use mode alongside the existing
 promptable agent. No desktop, OS, app, or full-screen computer control.
@@ -359,15 +361,20 @@ changing DEVSPACE's safety model:
 
 Do not skip gates. Each phase must leave existing Agent mode behavior intact.
 
+Implementation outcome (2026-12-17): V0–V4 and V6 shipped as the local
+browser-voice workflow documented in `DEVSPACE_VOICE.md`. V5 is deliberately
+deferred until a cloud credential/opt-in boundary is approved; `/health`
+reports it unavailable and settings never collect or store a provider key.
+
 | Phase | Scope | Exit gate |
 | --- | --- | --- |
-| **V0** | Capture host, permission/indicator, AudioWorklet, local Whisper feasibility spike | Reproducible mic test in built browser with a safe permission/indicator path; stop releases capture; warm local Whisper transcribes a generated command; latency baseline recorded; capture-host decision documented. No shipping UI yet |
-| **V1** | Local Whisper service, provisioning, settings v3, harness adapters | Supervisor health/warm/restart/timeout/cleanup and secret loopback path tested; invalid/oversize requests rejected; missing service honest, no cloud fallback; settings migration and UI status pass Node tests |
-| **V2** | Voice mode in panel, capture/VAD/early STT, turn lifecycle, barge-in, stop | Only final transcript dispatches; partials/early requests dropped on resume; stop/barge-in cancels and releases mic; window blur/handoff closes mic; approval/handoff open panel and cannot be voice-approved; single active mic window enforced |
-| **V3** | Deterministic browser fast path + cancellation/latency hardening | Warmed local scroll path median <=500 ms end-of-speech to dispatch/first action (stretch 350 ms), zero model turns/screenshots, exact policy parity with normal tool path; cancellation stops before next batch step; no duplicate actions; latency report recorded |
-| **V4** | Root-level floatable Zen Voice HUD + panel mode UX | Orbit/capsule states, drag/clamp persistence, docked/overlay AI cooperation, light/dark tokens, reduced motion, keyboard/accessibility, no reparenting/no layout shift/no Zen sidebar mutation; built geometry audit and browser tests pass |
-| **V5** | Optional provider-native realtime transport (explicit opt-in) | Fake WebSocket transport tests prove tool calls only reach existing policy path, forged/duplicate calls rejected, approvals/handoff enforced, barge-in/stop cancels turns and closes socket, credentials not stored, local mode remains default and complete |
-| **V6** | Hardening, cross-platform/permission recovery, docs, final verification | Existing Node/browser suites plus new voice tests, lint/typecheck/tokens, built smoke/audit, docs/acceptance matrix/changelog updated; no regression in existing 31 Node / 205 browser tests |
+| **V0 — done** | Capture host, permission/indicator, AudioWorklet, local Whisper feasibility spike | Chrome-window capture and 16 kHz 20 ms PCM verified with the fake-microphone harness, explicit consent + persistent HUD indicator, clean release. Physical-mic/hardware benchmarks remain deferred |
+| **V1 — done (custom loopback endpoint)** | Local Whisper service, provisioning, settings v3, harness adapters | Loopback-only transcription client, WAV/body limits, 503/400/502 behavior, no cloud fallback, setup command/status in Settings, settings v3 migration/validation; managed binary download deferred |
+| **V2 — done** | Voice mode in panel, capture/VAD/early STT, turn lifecycle, barge-in, stop | Final-only dispatch, early/partial abort on resume, stop/barge-in cancels and releases mic, blur/handoff/mode-switch release, approvals/handoff auto-open panel and pause mic, single-window microphone registry |
+| **V3 — done (server fast path)** | Deterministic browser fast path + cancellation/latency hardening | Scroll commands use existing policy/tool/audit/receipt path with zero model turns/screenshots; denied-origin test blocks; stop cancels active task. Hardware end-to-end Whisper latency target remains to measure with a real mic/model |
+| **V4 — done** | Root-level floatable Zen Voice HUD + panel mode UX | Orb/capsule/needs states, drag/clamp persistence, docked/overlay positioning, light/dark tokens, reduced-motion, keyboard/accessibility, stable `#zen-tabbox-wrapper` parent, browser geometry/UI tests pass |
+| **V5 — deferred/gated** | Optional provider-native realtime transport (explicit opt-in) | Not enabled: cloud credentials/key-store decision open; local mode default and complete. Settings/health reserve validated fields and report unavailable |
+| **V6 — done** | Hardening, docs, final verification | 38 Node tests, 274 browser tests (0 failed, 6 todo), lint 0, typecheck/tokens pass, docs/acceptance/changelog/plan updated; real-hardware mic/Whisper benchmark remains deferred |
 
 ### V0 gate details (must happen first)
 

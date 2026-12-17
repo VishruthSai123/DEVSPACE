@@ -258,12 +258,44 @@ privacy review, explicit user disclosure, and opt-in behavior where applicable.
 - `showHomeOnNewTab` is a local preference; disabling it restores native new-tab
   behavior without changing stored project data.
 
+## Voice browser-agent controls
+
+- Voice mode reuses the same harness task, per-step tool policy, site
+  allow/deny, approvals, sensitive-field handoff, limits, audit, receipts, and
+  task-tab scoping as typed tasks. It adds no unrestricted action path.
+- Speech is local-only through a loopback transcription endpoint. The harness
+  accepts only a bounded, validated mono 16-bit PCM WAV over
+  `POST /voice/transcribe`, rejects missing configuration (`503`) and invalid
+  audio (`400`), and never falls back to a cloud STT service. Audio and
+  transcripts are not written to logs or disk by the speech path.
+- The fast `browser_scroll` route is limited to exact final-transcript scroll
+  phrases. It calls the same tool/policy/audit/receipt path, records
+  `source: voice_local`, has no model turn or screenshot, and still respects
+  denied origins. `stop`/`cancel` only stop local session work.
+- Only final transcripts dispatch. Partials/early requests are aborted on
+  resumed speech or generation changes. In hands-free mode speech onset stops
+  the active task, drops stale callbacks, and returns to listening; Stop,
+  Take over, approval, handoff, blur, mode switch, and unload release capture.
+  `DevSpaceVoiceRegistry` permits one active microphone window.
+- The HUD is a stable root-level child of `#zen-tabbox-wrapper`; it does not
+  reparent DOM, shift page layout, or mutate Zen sidebar/tab attributes.
+  Position drag is clamped inside the wrapper and persisted as validated 0–1
+  coordinates.
+- Capture uses Gecko's privileged `getUserMedia` only after explicit Voice
+  settings consent, with a persistent always-visible HUD recording indicator
+  because system-principal `getUserMedia` bypasses the normal content permission
+  prompt. No microphone starts in Agent mode, on browser launch, or in the
+  background. Approvals cannot be granted by ordinary voice input.
+- Cloud realtime transports are disabled in this build. Settings v3 validates
+  and reserves their fields, `/health` reports realtime unavailable, and no API
+  key is requested, stored, or forwarded to a provider.
+
 ## Test evidence
 
 Engine-independent checks that passed during development:
 
 ```text
-npm run test:devspace   31/31 passed
+npm run test:devspace   38/38 passed
 npm run typecheck       passed
 npm run tokens -- --check passed
 npm audit               1 low (build-time @babel/core)
@@ -271,8 +303,8 @@ npx prettier --check    passed for DEVSPACE new files after formatting
 ```
 
 A local Windows verification build and the `zen/tests/devspace` browser
-mochitest (205 passed, 0 failed, 5 todo) passed; see
-`DEVSPACE_BUILD_VERIFICATION.md`. Coordinate canvas input, the takeover overlay,
+mochitest (274 passed, 0 failed, 6 todo) passed; see
+`DEVSPACE_BUILD_VERIFICATION.md` and `DEVSPACE_VOICE.md`. Coordinate canvas input, the takeover overlay,
 site-policy controls, native-picker open/cancel, sensitive screenshot
 redaction, screenshot caching/redaction metadata, and Phase 1 benchmark/live
 traces were also exercised in the running browser; evidence is recorded in

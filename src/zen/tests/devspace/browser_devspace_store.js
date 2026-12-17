@@ -1541,3 +1541,503 @@ add_task(async function test_project_create_rolls_back_failed_metadata() {
     await store.flush();
   }
 });
+
+add_task(async function test_voice_mode_hud_and_settings_are_wired() {
+  await waitForDevSpace();
+  const ai = gDevSpace.ai;
+  const panel = ai.panel;
+  const wrapper = document.getElementById("zen-tabbox-wrapper");
+  const panelRoot = panel.root;
+  const voiceRoot = document.getElementById("devspace-voice-root");
+  const modebar = document.getElementById("devspace-ai-modebar");
+  const rootElement = document.documentElement;
+  const toolbox = document.getElementById("navigator-toolbox");
+  ok(ai.voice, "The voice controller is initialized on the AI controller");
+  ok(voiceRoot, "The root-level voice HUD host exists in the wrapper");
+  is(
+    voiceRoot.parentElement,
+    wrapper,
+    "The voice HUD stays inside #zen-tabbox-wrapper"
+  );
+  ok(voiceRoot.hidden, "The voice HUD is hidden in Agent mode");
+  ok(modebar, "The Agent/Voice mode switch is mounted");
+  ok(
+    modebar.querySelector('[data-ai-mode="agent"]'),
+    "Agent mode button exists"
+  );
+  ok(
+    modebar.querySelector('[data-ai-mode="voice"]'),
+    "Voice mode button exists"
+  );
+  for (const id of [
+    "devspace-ai-voice-status",
+    "devspace-ai-voice-status-label",
+    "devspace-ai-voice-partial",
+    "devspace-ai-voice-detail",
+    "devspace-ai-voice-inputmode",
+    "devspace-ai-voice-language",
+    "devspace-ai-voice-endpoint",
+    "devspace-ai-voice-consent",
+    "devspace-ai-voice-note",
+  ]) {
+    ok(document.getElementById(id), `Voice UI element ${id} is mounted`);
+  }
+
+  const sidebarBefore = rootElement.hasAttribute("zen-sidebar-expanded");
+  const emptyTabBefore = toolbox.hasAttribute("zen-has-empty-tab");
+  const wasOpen = panel.isOpen;
+  await ai.saveVoiceSettings({
+    mode: "agent",
+    inputMode: "push-to-talk",
+    localEndpoint: "",
+    language: "auto",
+    consent: false,
+    hudPosition: null,
+  });
+  try {
+    if (!panel.isOpen) {
+      ai.open();
+      await TestUtils.waitForCondition(
+        () => panel.isOpen,
+        "The AI panel opens for voice UI checks"
+      );
+    }
+    document
+      .querySelector('#devspace-ai-modebar [data-ai-mode="voice"]')
+      .click();
+    await TestUtils.waitForCondition(
+      () => ai.settings.voice.mode === "voice" && ai.voice.mode === "voice",
+      "Voice mode activates"
+    );
+    await TestUtils.waitForCondition(
+      () => !voiceRoot.hidden,
+      "The voice HUD becomes visible in Voice mode"
+    );
+    const hud = voiceRoot.querySelector(".devspace-voice-hud");
+    ok(hud, "The floating voice HUD renders");
+    is(hud.dataset.voiceView, "orb", "Idle voice mode shows the compact orb");
+    is(
+      modebar
+        .querySelector('[data-ai-mode="voice"]')
+        .getAttribute("aria-selected"),
+      "true",
+      "The Voice tab is selected"
+    );
+    is(
+      document.getElementById("devspace-ai-voice-route").hidden,
+      false,
+      "The local speech route is shown"
+    );
+    is(
+      rootElement.hasAttribute("zen-sidebar-expanded"),
+      sidebarBefore,
+      "Switching to Voice mode does not mutate the Zen sidebar"
+    );
+    is(
+      toolbox.hasAttribute("zen-has-empty-tab"),
+      emptyTabBefore,
+      "Switching to Voice mode does not toggle the empty-tab guard"
+    );
+    const orbRect = hud.getBoundingClientRect();
+    const rootRect = voiceRoot.getBoundingClientRect();
+    ok(orbRect.width >= 40 && orbRect.width <= 48, "The HUD orb stays compact");
+    ok(
+      orbRect.left >= rootRect.left && orbRect.right <= rootRect.right + 1,
+      "The floating HUD is clamped inside the content wrapper"
+    );
+
+    hud.querySelector(".devspace-voice-mic").click();
+    await TestUtils.waitForCondition(
+      () => !panelRoot.querySelector('[data-ai-view="settings"]').hidden,
+      "Starting without consent opens Voice settings"
+    );
+    is(
+      ai.voice.listening,
+      false,
+      "Microphone capture does not start without consent"
+    );
+    panel.setView("chat");
+
+    panel.setView("settings");
+    document.getElementById("devspace-ai-voice-endpoint").value =
+      "http://127.0.0.1:8178";
+    document.getElementById("devspace-ai-voice-language").value = "en";
+    document.getElementById("devspace-ai-voice-inputmode").value = "hands-free";
+    document.getElementById("devspace-ai-voice-consent").checked = true;
+    document.querySelector('[data-ai-action="save-voice-settings"]').click();
+    await TestUtils.waitForCondition(
+      () =>
+        ai.settings.voice.localEndpoint === "http://127.0.0.1:8178" &&
+        ai.settings.voice.language === "en" &&
+        ai.settings.voice.inputMode === "hands-free" &&
+        ai.settings.voice.consent === true,
+      "Voice settings save through the form"
+    );
+    is(
+      ai.voice.snapshot.consent,
+      true,
+      "The voice controller receives saved consent"
+    );
+    await TestUtils.waitForCondition(async () => {
+      try {
+        const data = await IOUtils.readJSON(
+          PathUtils.join(
+            PathUtils.profileDir,
+            "devspace",
+            "ai",
+            "settings.json"
+          )
+        );
+        return (
+          data.version === 3 &&
+          data.voice?.localEndpoint === "http://127.0.0.1:8178" &&
+          data.voice?.inputMode === "hands-free"
+        );
+      } catch {
+        return false;
+      }
+    }, "Voice settings persist to settings.json");
+    const saved = await IOUtils.readJSON(
+      PathUtils.join(PathUtils.profileDir, "devspace", "ai", "settings.json")
+    );
+    is(saved.version, 3, "Settings persist as schema version 3");
+    is(
+      saved.voice.localEndpoint,
+      "http://127.0.0.1:8178",
+      "Voice endpoint persists"
+    );
+    is(saved.voice.inputMode, "hands-free", "Voice input mode persists");
+    panel.setView("chat");
+
+    ai.voice.setSettings({
+      ...ai.settings.voice,
+      hudPosition: { x: 0.25, y: 0.75 },
+    });
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    ok(
+      hud.classList.contains("is-positioned"),
+      "A saved HUD position is applied"
+    );
+    const moved = hud.getBoundingClientRect();
+    const movedRoot = voiceRoot.getBoundingClientRect();
+    ok(
+      moved.left >= movedRoot.left && moved.right <= movedRoot.right + 1,
+      "A positioned HUD is clamped inside the wrapper"
+    );
+
+    document
+      .querySelector('#devspace-ai-modebar [data-ai-mode="agent"]')
+      .click();
+    await TestUtils.waitForCondition(
+      () => ai.settings.voice.mode === "agent" && ai.voice.mode === "agent",
+      "Agent mode activates again"
+    );
+    ok(voiceRoot.hidden, "The voice HUD hides in Agent mode");
+    is(
+      ai.voice.snapshot.state,
+      "off",
+      "Leaving Voice mode stops the voice session"
+    );
+    is(
+      rootElement.hasAttribute("zen-sidebar-expanded"),
+      sidebarBefore,
+      "Leaving Voice mode does not mutate the Zen sidebar"
+    );
+  } finally {
+    await ai.saveVoiceSettings({
+      mode: "agent",
+      inputMode: "push-to-talk",
+      localEndpoint: "",
+      language: "auto",
+      consent: false,
+      hudPosition: null,
+    });
+    panel.setView("chat");
+    if (!wasOpen && panel.isOpen) {
+      ai.close();
+    }
+  }
+});
+
+add_task(async function test_voice_controller_turn_final_only_and_barge_in() {
+  await waitForDevSpace();
+  const { DevSpaceVoiceController } = ChromeUtils.importESModule(
+    "resource:///modules/zen/devspace/ai/voice/DevSpaceVoiceController.sys.mjs"
+  );
+  const wrapper = document.getElementById("zen-tabbox-wrapper");
+  const tempRoot = document.createElement("div");
+  tempRoot.className = "devspace-voice-root";
+  tempRoot.hidden = true;
+  wrapper.append(tempRoot);
+
+  let settings = {
+    mode: "voice",
+    inputMode: "push-to-talk",
+    speechBackend: "local",
+    localEndpoint: "http://127.0.0.1:8178",
+    language: "auto",
+    consent: true,
+    hudPosition: null,
+  };
+  const dispatched = [];
+  const transcriptCalls = [];
+  const errors = [];
+  const interrupts = [];
+  const stops = [];
+  const states = [];
+  let consentRequired = 0;
+  let openRequested = 0;
+  let activeTask = false;
+  let fakeCapture = null;
+
+  class FakeCapture {
+    constructor(_window, callbacks) {
+      this.callbacks = callbacks;
+      this.active = false;
+      fakeCapture = this;
+    }
+    async start() {
+      this.active = true;
+    }
+    async stop() {
+      this.active = false;
+    }
+    emit(value) {
+      const block = new Int16Array(320).fill(value);
+      this.callbacks.onChunk(block.buffer);
+    }
+  }
+
+  const callbacks = {
+    getSettings: () => ({ ...settings }),
+    prepareSpeech: async () => ({ ok: true }),
+    transcribeAudio: async (wav, meta) => {
+      transcriptCalls.push({ byteLength: wav.byteLength, meta });
+      return { text: "scroll down", backend: "local-whisper" };
+    },
+    onTranscript: async (text, meta) => {
+      dispatched.push({ text, meta });
+      activeTask = true;
+    },
+    onInterruptTask: async () => {
+      interrupts.push(Date.now());
+      activeTask = false;
+    },
+    onStopTask: async () => {
+      stops.push(Date.now());
+      activeTask = false;
+    },
+    onVoiceError: message => errors.push(message),
+    onConsentRequired: () => {
+      consentRequired++;
+    },
+    onOpenPanel: () => {
+      openRequested++;
+    },
+    onRequestVoiceMode: () => {},
+    onPositionChange: () => {},
+    onStateChange: snapshot => states.push({ ...snapshot }),
+    isTaskActive: () => activeTask,
+  };
+
+  const controller = new DevSpaceVoiceController(window, callbacks, {
+    captureFactory: (targetWindow, captureCallbacks) =>
+      new FakeCapture(targetWindow, captureCallbacks),
+    root: tempRoot,
+  });
+  controller.init();
+  try {
+    is(controller.mode, "voice", "The test controller starts in Voice mode");
+    is(
+      controller.snapshot.state,
+      "idle",
+      "Voice starts idle with no microphone"
+    );
+    const hud = tempRoot.querySelector(".devspace-voice-hud");
+    ok(hud, "The test HUD mounts in the supplied root");
+    is(hud.dataset.voiceView, "orb", "Idle state renders as an orb");
+
+    ok(await controller.startListening(), "Push-to-talk starts capture");
+    is(
+      controller.snapshot.state,
+      "listening",
+      "The controller reports listening"
+    );
+    is(fakeCapture.active, true, "The capture source is active");
+    is(hud.dataset.voiceView, "bar", "Listening expands the HUD capsule");
+    ok(
+      hud
+        .querySelector(".devspace-voice-mic")
+        .classList.contains("is-listening"),
+      "The listening control reflects recording state"
+    );
+
+    for (let index = 0; index < 8; index++) {
+      fakeCapture.emit(0);
+    }
+    for (let index = 0; index < 4; index++) {
+      fakeCapture.emit(2500);
+    }
+    is(dispatched.length, 0, "Speech start alone never dispatches a turn");
+    await controller.stopListening({ finalize: true });
+    await TestUtils.waitForCondition(
+      () => dispatched.length === 1,
+      "Push-to-talk release dispatches the final transcript"
+    );
+    is(dispatched[0].text, "scroll down", "The final transcript is dispatched");
+    is(
+      dispatched[0].meta.inputMode,
+      "push-to-talk",
+      "Voice metadata is carried"
+    );
+    is(fakeCapture.active, false, "Push-to-talk releases the microphone");
+    is(controller.snapshot.state, "working", "An active task moves to working");
+    is(hud.dataset.voiceState, "working", "The HUD displays working state");
+    is(errors.length, 0, "No voice errors were reported");
+
+    controller.notifyTaskStatus("idle");
+    activeTask = false;
+    settings = { ...settings, inputMode: "hands-free" };
+    controller.setSettings(settings);
+    is(controller.snapshot.inputMode, "hands-free", "Hands-free mode applies");
+    ok(await controller.startListening(), "Hands-free capture starts");
+
+    const beforeHandsfree = dispatched.length;
+    for (let index = 0; index < 8; index++) {
+      fakeCapture.emit(0);
+    }
+    for (let index = 0; index < 4; index++) {
+      fakeCapture.emit(2500);
+    }
+    for (let index = 0; index < 15; index++) {
+      fakeCapture.emit(2500);
+    }
+    await TestUtils.waitForCondition(
+      () => transcriptCalls.length >= 2,
+      "A partial transcript requests local speech without dispatch"
+    );
+    is(
+      dispatched.length,
+      beforeHandsfree,
+      "Partial transcripts never start a task"
+    );
+    for (let index = 0; index < 6; index++) {
+      fakeCapture.emit(0);
+    }
+    fakeCapture.emit(2500);
+    for (let index = 0; index < 13; index++) {
+      fakeCapture.emit(0);
+    }
+    await TestUtils.waitForCondition(
+      () => dispatched.length === beforeHandsfree + 1,
+      "The finished hands-free utterance dispatches once"
+    );
+    is(
+      controller.snapshot.state,
+      "working",
+      "Hands-free task state is working"
+    );
+    is(fakeCapture.active, true, "Hands-free keeps listening for barge-in");
+
+    for (let index = 0; index < 4; index++) {
+      fakeCapture.emit(2500);
+    }
+    await TestUtils.waitForCondition(
+      () => interrupts.length === 1,
+      "Speech onset interrupts the active task"
+    );
+    is(controller.snapshot.state, "listening", "Barge-in returns to listening");
+    is(
+      fakeCapture.active,
+      true,
+      "Barge-in keeps the microphone for the new turn"
+    );
+    is(
+      dispatched.length,
+      beforeHandsfree + 1,
+      "Barge-in does not dispatch partial speech"
+    );
+
+    hud.querySelector(".devspace-voice-open").click();
+    is(openRequested, 1, "The HUD open action calls back into the controller");
+
+    activeTask = true;
+    await controller.submitTranscript("stop");
+    is(stops.length, 1, "The local stop command stops the active task");
+    is(
+      controller.snapshot.state,
+      "idle",
+      "Stop returns the voice controller to idle"
+    );
+    is(fakeCapture.active, false, "Stop releases the microphone");
+    await TestUtils.waitForCondition(
+      () => fakeCapture && !fakeCapture.active,
+      "The capture source is released on stop"
+    );
+  } finally {
+    controller.destroy();
+    tempRoot.remove();
+    activeTask = false;
+  }
+});
+
+add_task(
+  async function test_voice_capture_starts_and_releases_fake_microphone() {
+    await waitForDevSpace();
+    const { DevSpaceVoiceCapture } = ChromeUtils.importESModule(
+      "resource:///modules/zen/devspace/ai/voice/DevSpaceVoiceCapture.sys.mjs"
+    );
+    ok(
+      DevSpaceVoiceCapture.isSupported(window),
+      "Microphone capture APIs are available in the browser chrome window"
+    );
+    await SpecialPowers.pushPrefEnv({
+      set: [
+        ["media.navigator.streams.fake", true],
+        ["media.navigator.permission.disabled", true],
+        ["media.autoplay.default", 0],
+      ],
+    });
+    const chunks = [];
+    const levels = [];
+    const errors = [];
+    const capture = new DevSpaceVoiceCapture(window, {
+      onChunk: buffer => chunks.push(buffer),
+      onLevel: level => levels.push(level),
+      onError: error => errors.push(error.message || String(error)),
+    });
+    try {
+      const started = await Promise.race([
+        capture
+          .start()
+          .then(() => "ok")
+          .catch(error => `error:${error.name}:${error.message}`),
+        new Promise(resolve => setTimeout(() => resolve("timeout"), 6000)),
+      ]);
+      info(`Voice capture start result: ${started}`);
+      is(started, "ok", "The capture source starts on the fake microphone");
+      ok(capture.active, "The capture source reports active");
+      await TestUtils.waitForCondition(
+        () => chunks.length > 0,
+        "The audio worklet/resampler produces 20 ms PCM blocks",
+        50,
+        100
+      );
+      is(
+        chunks[0].byteLength,
+        640,
+        "Each captured block is 20 ms of 16 kHz mono PCM16"
+      );
+      ok(
+        levels.some(level => Number.isFinite(level)),
+        "Audio level updates are finite"
+      );
+      await capture.stop();
+      ok(!capture.active, "Stopping capture releases the microphone");
+      is(errors.length, 0, "Capture did not report processing errors");
+    } finally {
+      await capture.stop().catch(() => {});
+      await SpecialPowers.popPrefEnv();
+    }
+  }
+);

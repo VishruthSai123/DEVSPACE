@@ -5,9 +5,23 @@
 import { DevSpaceAIBridge } from "resource:///modules/zen/devspace/ai/DevSpaceAIBridge.sys.mjs";
 import { DevSpaceAIHarness } from "resource:///modules/zen/devspace/ai/DevSpaceAIHarness.sys.mjs";
 import { DevSpaceAIPanel } from "resource:///modules/zen/devspace/ai/DevSpaceAIPanel.sys.mjs";
+import { DevSpaceVoiceController } from "resource:///modules/zen/devspace/ai/voice/DevSpaceVoiceController.sys.mjs";
 
 const SETTINGS_FILE = "settings.json";
-const SETTINGS_VERSION = 2;
+const SETTINGS_VERSION = 3;
+
+const DEFAULT_VOICE_SETTINGS = Object.freeze({
+  mode: "agent",
+  inputMode: "push-to-talk",
+  speechBackend: "local",
+  localEndpoint: "",
+  language: "auto",
+  consent: false,
+  realtimeProvider: "off",
+  realtimeModel: "",
+  livePageUpdates: false,
+  hudPosition: null,
+});
 
 const AI_PANEL_MIN_WIDTH = 320;
 const AI_PANEL_DEFAULT_WIDTH = 360;
@@ -37,6 +51,79 @@ const LIMIT_BOUNDS = Object.freeze({
 const SAFE_PROVIDER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$/;
 const SAFE_MODEL = /^[A-Za-z0-9._:/-]{1,120}$/;
 const SAFE_REASONING = /^[A-Za-z0-9._-]{0,40}$/;
+const SAFE_LANGUAGE = /^[A-Za-z0-9_-]{1,20}$/;
+
+function normalizeLoopbackEndpoint(value) {
+  const text = String(value || "").trim();
+  if (!text || text.length > 500 || hasUnsafeLineChars(text)) {
+    return "";
+  }
+  try {
+    const url = new URL(text);
+    if (!["http:", "https:"].includes(url.protocol)) {
+      return "";
+    }
+    if (url.username || url.password || url.hash || url.pathname.length > 300) {
+      return "";
+    }
+    if (
+      !["localhost", "127.0.0.1", "[::1]", "::1"].includes(
+        url.hostname.toLowerCase()
+      )
+    ) {
+      return "";
+    }
+    return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    return "";
+  }
+}
+
+function normalizeVoicePreferences(input = {}) {
+  const source = input && typeof input === "object" ? input : {};
+  let hudPosition = null;
+  if (source.hudPosition && typeof source.hudPosition === "object") {
+    const x = Number(source.hudPosition.x);
+    const y = Number(source.hudPosition.y);
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      hudPosition = {
+        x: Math.round(Math.max(0, Math.min(1, x)) * 10000) / 10000,
+        y: Math.round(Math.max(0, Math.min(1, y)) * 10000) / 10000,
+      };
+    }
+  }
+  const language = String(source.language || "")
+    .trim()
+    .toLowerCase();
+  const realtimeModel = String(source.realtimeModel || "").trim();
+  return {
+    mode: source.mode === "voice" ? "voice" : "agent",
+    inputMode:
+      source.inputMode === "hands-free" ? "hands-free" : "push-to-talk",
+    speechBackend: source.speechBackend === "realtime" ? "realtime" : "local",
+    localEndpoint: normalizeLoopbackEndpoint(source.localEndpoint),
+    language:
+      language === "auto" || SAFE_LANGUAGE.test(language) ? language : "auto",
+    consent: source.consent === true,
+    realtimeProvider: ["openai-realtime", "gemini-live"].includes(
+      source.realtimeProvider
+    )
+      ? source.realtimeProvider
+      : "off",
+    realtimeModel:
+      realtimeModel && SAFE_MODEL.test(realtimeModel) ? realtimeModel : "",
+    livePageUpdates: source.livePageUpdates === true,
+    hudPosition,
+  };
+}
+
+function cloneVoicePreferences(value = {}) {
+  const source = { ...DEFAULT_VOICE_SETTINGS, ...value };
+  return {
+    ...source,
+    hudPosition: source.hudPosition ? { ...source.hudPosition } : null,
+  };
+}
 
 function hasUnsafeLineChars(value) {
   return (
@@ -212,8 +299,11 @@ export class DevSpaceAIController {
     reasoning: {},
     limits: { ...DEFAULT_LIMITS },
     providers: { paths: {}, disabled: [], custom: [] },
+    voice: { ...DEFAULT_VOICE_SETTINGS },
   };
   #context = null;
+  #voice = null;
+  #voiceStatus = null;
   #busy = false;
   #activeTaskId = null;
   #destroyed = false;
@@ -258,6 +348,7 @@ export class DevSpaceAIController {
       this.open();
       this.#panel?.addApproval(event);
       this.#panel?.setStatus("waiting", "Waiting for approval");
+      this.#voice?.notifyTaskStatus("waiting");
     },
     approval_resolved: event => {
       this.#panel?.resolveApproval(event.id);
@@ -273,6 +364,7 @@ export class DevSpaceAIController {
       if (status === "returned") {
         this.#panel?.setHandoff(null);
         this.#panel?.setStatus("working", "Working");
+        this.#voice?.notifyTaskStatus("working");
         return;
       }
       if (status === "cancelled") {
@@ -280,6 +372,7 @@ export class DevSpaceAIController {
         return;
       }
       this.open();
+      this.#voice?.notifyTaskStatus("handoff");
       this.#panel?.setHandoff({
         ...event,
         status,
@@ -313,6 +406,7 @@ export class DevSpaceAIController {
       this.#panel?.setBusy(false);
       this.#panel?.setStatus("idle", "Needs attention");
       this.#panel?.addError(event.message, event.hint);
+      this.#voice?.notifyTaskStatus("error", event.message);
     },
     done: event => {
       this.#busy = false;
@@ -320,6 +414,7 @@ export class DevSpaceAIController {
       this.#panel?.setBusy(false);
       this.#panel?.setStatus("idle", "Ready");
       this.#panel?.addDone(event);
+      this.#voice?.notifyTaskStatus("done");
       this.refreshHealth();
     },
     task_finished: () => {
@@ -331,6 +426,7 @@ export class DevSpaceAIController {
       this.#panel?.setHandoff(null);
       this.#panel?.setBusy(false);
       this.#panel?.setStatus("idle", "Ready");
+      this.#voice?.notifyTaskStatus("idle");
       this.refreshHealth();
       this.refreshHistory();
       this.refreshReceipts();
@@ -378,7 +474,12 @@ export class DevSpaceAIController {
           args: [...item.args],
         })),
       },
+      voice: cloneVoicePreferences(this.#settings.voice),
     };
+  }
+
+  get voice() {
+    return this.#voice;
   }
 
   get limits() {
@@ -469,7 +570,7 @@ export class DevSpaceAIController {
       onClose: () => this.#handlePanelClosed(),
       onRequestClose: () => this.close(),
       onSend: prompt => this.startTask(prompt),
-      onStop: () => this.stopTask(),
+      onStop: () => this.#handleUserStop(),
       onTakeOver: () => this.takeOver(),
       onNewTask: () => this.#newTask(),
       onApproval: (id, decision) => this.approve(id, decision),
@@ -519,6 +620,9 @@ export class DevSpaceAIController {
       onAddCustomEngine: entry => this.addCustomEngine(entry),
       onRemoveCustomEngine: id => this.removeCustomEngine(id),
       onOpenSetupDocs: url => this.openSetupDocs(url),
+      onVoiceModeChange: mode => this.#setVoiceMode(mode),
+      onVoiceToggle: () => this.#voice?.toggleListening(),
+      onSaveVoiceSettings: patch => this.saveVoiceSettings(patch),
     });
     this.#panel.mount(host);
     this.#panel.setMode(this.#settings.approvalMode);
@@ -528,11 +632,132 @@ export class DevSpaceAIController {
     this.#panel.setSettings(this.settings);
     this.#panel.setHarness("stopped");
     this.#panel.setContext(this.#host.getAIContext?.() ?? null);
-    this.#windowResizeHandler = () => this.#syncSidebarMode();
+    this.#voice = this.#createVoiceController();
+    this.#voice.init();
+    this.#panel.setVoiceMode(this.#settings.voice.mode);
+    this.#panel.setVoiceState(this.#voice.snapshot);
+    this.#windowResizeHandler = () => {
+      this.#syncSidebarMode();
+      this.#voice?.layoutChanged();
+    };
     this.#window.addEventListener("resize", this.#windowResizeHandler);
     this.#syncSidebarMode();
     this.#applyWidth();
     this.#host?.onAIStateChange?.(this.#open);
+  }
+
+  #createVoiceController() {
+    return new DevSpaceVoiceController(this.#window, {
+      getSettings: () => this.settings.voice,
+      ensureHarness: () => this.#ensureHarness(),
+      prepareSpeech: async () => {
+        const harness = await this.#ensureHarness();
+        const health = await harness.request("/health");
+        this.#applyVoiceHealth(health);
+        if (!health.voice?.configured || !health.voice?.ready) {
+          this.open();
+          this.#panel?.setView("settings");
+          throw new Error(
+            health.voice?.error ||
+              "Configure local Whisper in AI settings before using voice."
+          );
+        }
+        return health;
+      },
+      transcribeAudio: async (wav, { signal, language } = {}) => {
+        const harness = await this.#ensureHarness();
+        return harness.requestRaw(
+          `/voice/transcribe?language=${encodeURIComponent(language || "auto")}`,
+          {
+            method: "POST",
+            body: wav,
+            headers: { "Content-Type": "audio/wav" },
+            signal,
+          }
+        );
+      },
+      onTranscript: async (text, meta) =>
+        this.#startVoiceTaskFromTranscript(text, meta),
+      onInterruptTask: async () => {
+        if (this.#busy || this.#activeTaskId) {
+          await this.stopTask();
+        }
+      },
+      onStopTask: async () => {
+        await this.stopTask();
+      },
+      onVoiceError: message => {
+        this.open();
+        this.#panel?.setStatus("idle", "Needs attention");
+        this.#panel?.addError(message);
+      },
+      onConsentRequired: () => {
+        this.open();
+        this.#panel?.setView("settings");
+        this.#panel?.setStatus("idle", "Allow microphone in Voice settings");
+      },
+      onOpenPanel: () => this.open(),
+      onRequestVoiceMode: () => this.#setVoiceMode("voice"),
+      onPositionChange: position => {
+        this.#settings.voice.hudPosition = position;
+        this.#saveSettings();
+      },
+      onStateChange: snapshot => this.#panel?.setVoiceState(snapshot),
+      isTaskActive: () => this.#busy,
+    });
+  }
+
+  #applyVoiceHealth(health) {
+    this.#voiceStatus = health?.voice || null;
+    this.#voice?.setSpeechStatus(health?.voice || null);
+    this.#panel?.setVoiceState(
+      this.#voice?.snapshot || {
+        mode: this.#settings.voice.mode,
+        state: this.#settings.voice.mode === "voice" ? "idle" : "off",
+        speech: this.#voiceStatus,
+      }
+    );
+  }
+
+  async #setVoiceMode(mode) {
+    if (!["agent", "voice"].includes(mode)) {
+      return;
+    }
+    const previous = this.#settings.voice.mode;
+    this.#settings.voice = normalizeVoicePreferences({
+      ...this.#settings.voice,
+      mode,
+    });
+    this.#panel?.setVoiceMode(this.#settings.voice.mode);
+    this.#voice?.setSettings(this.settings.voice);
+    this.#panel?.setVoiceState(this.#voice?.snapshot);
+    if (previous !== mode) {
+      await this.#saveSettings();
+    }
+    this.#voice?.layoutChanged();
+  }
+
+  async saveVoiceSettings(patch = {}) {
+    const rawEndpoint = String(patch.localEndpoint ?? "").trim();
+    if (rawEndpoint && !normalizeLoopbackEndpoint(rawEndpoint)) {
+      this.#panel?.addError(
+        "The local Whisper endpoint must be a loopback HTTP URL such as http://127.0.0.1:8178."
+      );
+      return null;
+    }
+    this.#settings.voice = normalizeVoicePreferences({
+      ...this.#settings.voice,
+      ...(patch && typeof patch === "object" ? patch : {}),
+    });
+    this.#panel?.setSettings(this.settings);
+    this.#voice?.setSettings(this.settings.voice);
+    this.#panel?.setVoiceMode(this.#settings.voice.mode);
+    this.#panel?.setVoiceState(this.#voice?.snapshot);
+    await this.#saveSettings();
+    const health = await this.refreshHealth(true);
+    this.#applyVoiceHealth(health);
+    this.#panel?.setStatus("idle", "Voice settings saved");
+    return cloneVoicePreferences(this.#settings.voice);
   }
 
   destroy() {
@@ -562,6 +787,8 @@ export class DevSpaceAIController {
     }
     this.#splitterAbort?.abort();
     this.#splitterAbort = null;
+    this.#voice?.destroy();
+    this.#voice = null;
     this.#harness?.stop().catch(() => {});
     this.#harness = null;
     this.#panel?.destroy?.();
@@ -624,6 +851,14 @@ export class DevSpaceAIController {
     if (this.#busy) {
       this.stopTask();
     }
+  }
+
+  async #handleUserStop() {
+    if (this.#voice?.mode === "voice" && this.#voice.listening) {
+      await this.#voice.stopAll({ reason: "panel-stop" });
+      return;
+    }
+    await this.stopTask();
   }
 
   toggle() {
@@ -689,6 +924,7 @@ export class DevSpaceAIController {
         `/health${force ? "?refresh=1" : ""}`
       );
       this.#panel?.setHealth(health);
+      this.#applyVoiceHealth(health);
       const engine = this.#panel?.engine;
       if (engine) {
         this.#settings.engine = engine;
@@ -704,18 +940,18 @@ export class DevSpaceAIController {
     }
   }
 
-  async startTask(prompt) {
-    if (this.#busy) {
-      return;
-    }
+  async #requestTask(
+    prompt,
+    { inputMode = "text", route = "", turnId = "" } = {}
+  ) {
     this.refreshContext();
     const context = this.#context;
     if (!context?.tabId) {
-      this.#panel?.addError(
-        "Open a normal web page before starting an AI task.",
-        "The agent operates on the current tab only."
+      const error = new Error(
+        "Open a normal web page before starting an AI task."
       );
-      return;
+      error.hint = "The agent operates on the current tab only.";
+      throw error;
     }
     this.#busy = true;
     this.#panel?.setBusy(true);
@@ -724,29 +960,59 @@ export class DevSpaceAIController {
       const harness = await this.#ensureHarness();
       this.#bridge.setTaskTab(context.tabId);
       const engine = this.#panel?.engine || this.#settings.engine;
-      await harness.request("/task", {
+      const body = {
+        prompt,
+        engine,
+        approvalMode: this.#settings.approvalMode,
+        targetTabId: context.tabId,
+        targetUrl: context.tabUrl,
+        targetTitle: context.tabTitle,
+        projectName: context.projectName,
+        projectId: context.projectId,
+        sitePolicies: this.sitePolicies,
+        model: this.#panel?.model || "",
+        reasoningEffort: this.#settings.reasoning[engine] || "",
+        limits: { ...this.#settings.limits },
+      };
+      if (inputMode === "voice") {
+        body.inputMode = "voice";
+        body.voiceRoute = route || "local";
+        body.voiceTurnId = turnId;
+      }
+      await harness.request(inputMode === "voice" ? "/voice/turn" : "/task", {
         method: "POST",
-        body: {
-          prompt,
-          engine,
-          approvalMode: this.#settings.approvalMode,
-          targetTabId: context.tabId,
-          targetUrl: context.tabUrl,
-          targetTitle: context.tabTitle,
-          projectName: context.projectName,
-          projectId: context.projectId,
-          sitePolicies: this.sitePolicies,
-          model: this.#panel?.model || "",
-          reasoningEffort: this.#settings.reasoning[engine] || "",
-          limits: { ...this.#settings.limits },
-        },
+        body,
       });
     } catch (error) {
       this.#busy = false;
       this.#panel?.setBusy(false);
       this.#panel?.setStatus("idle", "Ready");
-      this.#panel?.addError(error.message || String(error));
+      throw error;
     }
+  }
+
+  async startTask(prompt) {
+    if (this.#busy) {
+      return;
+    }
+    try {
+      await this.#requestTask(prompt);
+    } catch (error) {
+      this.#panel?.addError(error.message || String(error), error.hint);
+    }
+  }
+
+  async #startVoiceTaskFromTranscript(text, meta = {}) {
+    if (this.#busy) {
+      await this.stopTask();
+    }
+    this.#panel?.setView("chat");
+    this.#panel?.addMessage({ role: "user", text, inputMode: "voice" });
+    await this.#requestTask(text, {
+      inputMode: "voice",
+      route: meta.route || "local",
+      turnId: meta.turnId || "",
+    });
   }
 
   async stopTask() {
@@ -767,6 +1033,7 @@ export class DevSpaceAIController {
   }
 
   async takeOver() {
+    this.#voice?.pauseForSafety();
     if (this.#panel?.handoff) {
       await this.respondHandoff(
         this.#panel.handoff.status === "taken" ? "hand_back" : "take_over"
@@ -1004,6 +1271,7 @@ export class DevSpaceAIController {
       this.#splitter.collapsed = !(this.#open && docked);
     }
     this.#mode = mode;
+    this.#voice?.layoutChanged();
   }
 
   #applyWidth() {
@@ -1198,6 +1466,7 @@ export class DevSpaceAIController {
     this.#clearTransitionListener();
     this.#box?.classList.remove("is-transitioning");
     this.#box?.parentElement?.classList.remove("is-transitioning");
+    this.#voice?.layoutChanged();
     callback?.();
   }
 
@@ -2058,6 +2327,7 @@ export class DevSpaceAIController {
             reasoning: normalizeReasoning(raw.reasoning),
             limits: normalizeLimits(raw.limits),
             providers: normalizeProviderPreferences(raw.providers),
+            voice: normalizeVoicePreferences(raw.voice),
           };
         }
       }
@@ -2083,6 +2353,7 @@ export class DevSpaceAIController {
       reasoning: this.#settings.reasoning,
       limits: this.#settings.limits,
       providers: this.#settings.providers,
+      voice: cloneVoicePreferences(this.#settings.voice),
     };
     const serialized = JSON.stringify(payload, null, 2);
     this.#settingsSaveQueue = this.#settingsSaveQueue

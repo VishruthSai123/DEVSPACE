@@ -30,7 +30,7 @@
     "reset-ff": "surfer reset",
     "surfer": "surfer",
     "test": "python3 scripts/run_tests.py",
-    "test:devspace": "node --test tests/devspace/devspace_ai_settings.test.mjs tests/devspace/devspace_utils.test.mjs tests/devspace/devspace_harness.test.mjs",
+    "test:devspace": "node --test tests/devspace/devspace_ai_settings.test.mjs tests/devspace/devspace_utils.test.mjs tests/devspace/devspace_voice.test.mjs tests/devspace/devspace_harness.test.mjs",
     "test:dbg": "python3 scripts/run_tests.py --jsdebugger --debug-on-failure",
     "test:gtest": "cd engine && ./mach gtest Zen*",
     "tokens": "node scripts/build_tokens.mjs",

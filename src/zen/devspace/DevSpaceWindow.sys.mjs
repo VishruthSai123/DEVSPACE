@@ -651,12 +651,18 @@ export class DevSpaceWindow {
     host.id = "devspace-ai-host";
     box.append(host);
 
+    const voiceRoot = doc.createElement("div");
+    voiceRoot.id = "devspace-voice-root";
+    voiceRoot.className = "devspace-voice-root";
+    voiceRoot.hidden = true;
+
     if (wrapper) {
       const anchor = doc.getElementById("ai-window-splitter");
       wrapper.insertBefore(splitter, anchor);
       wrapper.insertBefore(box, anchor);
+      wrapper.insertBefore(voiceRoot, anchor);
     } else {
-      parent.append(splitter, box);
+      parent.append(splitter, box, voiceRoot);
     }
   }
 

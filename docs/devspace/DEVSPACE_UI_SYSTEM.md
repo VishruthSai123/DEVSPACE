@@ -72,6 +72,7 @@ neutral bordered cards.
 | Icon buttons | 26–30 px controls, 8–10 px radius, contrast hover, 14–16 px icon |
 | AI sidebar | stable flex dock in `#zen-tabbox-wrapper`; 360 px default (320–560 px draggable), 20 px all four corners, 8 px+ gutter from the viewport, 54 px header in overlay / 86 px docked header; one stable parent; no reparenting; fixed content height with internal transcript scroller and pinned composer; 160 ms ease width/opacity transition; overlay card below 480 px remaining viewport |
 | Agent page overlay | closed-shadow fixed overlay above page content; magenta pointer arrow, target outline, and `DEVSPACE · action` pill; `pointer-events: none`; 1700 ms auto-clear; no page CSS inheritance |
+| Voice HUD | stable absolute child of `#zen-tabbox-wrapper`; 44 px orb idle, compact capsule while listening/working/error, `Needs you` capsule for approval/handoff; 20 px card radius, 8 px+ gutter, existing card/border/shadow/accent tokens; draggable and clamped inside the wrapper; bottom-right of viewport when AI is closed/docked, bottom-left when AI is an overlay |
 | Project switcher | removed; Zen's workspace sidebar and command palette own switching |
 | Dialogs | 18 px card surface; 520 px standard, 680 px wide; 10 px fields/buttons; soft header/footer hairline |
 | Lists | 1 px rows with hover tint |
@@ -305,6 +306,22 @@ Zen strings were restored by refreshing the en-US locale pack through
   column below 520 px. Custom engine rows reuse the domain-row radius.
 - All panels inherit live Zen light/dark tokens and the existing 20px page-radius
   system; no separate agent palette or radius scale was introduced.
+
+## Voice browser agent HUD
+
+- The `Agent | Voice` modebar uses the same bordered card, compact controls,
+  status route label, and live theme inheritance as the rest of the AI panel.
+- The voice HUD mounts once in `#devspace-voice-root`, a stable absolute child
+  of `#zen-tabbox-wrapper`; it never reparents, shifts layout, or changes Zen
+  sidebar/tab attributes. Default positioning avoids the docked AI gutter and
+  switches to the viewport's bottom-left when AI is an overlay.
+- States are driven by real session data: orb when idle, listening/working/error
+  capsule with audio-level bars and display-only partial transcripts, and a
+  `Needs you` capsule for approvals/handoffs. Only actual controls receive
+  pointer events; drag clamps to the wrapper and saves normalized coordinates.
+- Audio-level updates are coalesced into one animation frame; reduced motion
+  disables HUD/control transitions. No decorative pulse, shimmer, or glow is
+  used.
 
 ## Project Home layout
 

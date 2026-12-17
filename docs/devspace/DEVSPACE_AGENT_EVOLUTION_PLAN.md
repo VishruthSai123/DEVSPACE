@@ -1,9 +1,9 @@
 # DEVSPACE Agent Evolution Plan
 
-**Status:** Phases 0-9 implemented and verified (2026-12-16); documented non-gating follow-ups remain
+**Status:** Phases 0-9 implemented and verified (2026-12-16); browser-only local voice workflow implemented and verified (2026-12-17); cloud realtime V5 is gated/deferred; documented non-gating follow-ups remain
 **Created:** 2026-12-15
-**Last updated:** 2026-12-16
-**Next coding session starts with:** No locked phase remains. Review the Phase 9 deferred items and evidence before starting optional hardening work.
+**Last updated:** 2026-12-17
+**Next coding session starts with:** No locked phase remains. Review the Phase 9 deferred items, voice deferred items in `DEVSPACE_VOICE.md`, and voice plan in `DEVSPACE_VOICE_AGENT_PLAN.md` before starting optional hardening work.
 **Execution note:** Phase 0 (measurement/tracing/baseline lab) was preserved in full and executed as **Step 1.0 (mandatory kickoff)** inside Phase 1.
 
 ---
@@ -162,6 +162,8 @@ release packaging (separate release pass).
 | 7 | Production AI setup, model capability, and user limits | **Complete** (2026-12-15) | Phase 6 gate | Provider setup + model/reasoning + bounded user limits verified |
 | 8 | Project Home redesign and workspace lifecycle reliability | **Complete** (2026-12-16) | Phase 7 gate | Ghost-project sync, archive/recovery, transactional create/delete, and unique Home verified |
 | 9 | Pane layout convergence: viewport, sidebar/tabs, and AI dock | **Complete** (2026-12-16) | Phase 8 gate | Equal four-corner panes, gutter, stable dock, smooth resize, no sidebar mutations |
+| V0-V4, V6 | Browser-only voice browser agent (local Whisper, VAD, HUD, fast path) | **Local workflow complete** (2026-12-17) | Voice V0 + Phase 9 gate | 38 Node, 274 browser, lint 0, typecheck/tokens pass; fake mic/service only; physical mic/Whisper latency pending |
+| V5 | Provider-native cloud realtime voice transport | **Deferred / gated** | Explicit credential/opt-in decision | Cloud realtime unavailable; no keys stored; local mode remains active |
 
 **Rule:** do not begin a locked phase until the previous phase's exit gate is checked and
 recorded. Update this table at every transition.

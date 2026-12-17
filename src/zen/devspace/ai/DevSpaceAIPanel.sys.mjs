@@ -15,6 +15,8 @@ const ICONS = {
   check: "chrome://browser/skin/zen-icons/check.svg",
   chevron: "chrome://browser/skin/zen-icons/arrow-down.svg",
   menu: "chrome://browser/skin/zen-icons/menu.svg",
+  mic: "chrome://browser/skin/zen-icons/microphone.svg",
+  micBlocked: "chrome://browser/skin/zen-icons/microphone-blocked.svg",
 };
 
 const VIEW_TITLES = {
@@ -110,6 +112,17 @@ const PANEL_MARKUP = `
       </span>
       <img class="devspace-ai-context-chevron" src="${ICONS.chevron}" alt="" />
     </button>
+    <div class="devspace-ai-modebar" id="devspace-ai-modebar">
+      <div class="devspace-ai-mode-switch" role="tablist" aria-label="Agent mode">
+        <button type="button" class="devspace-ai-mode-button is-active" data-ai-mode="agent" role="tab" aria-selected="true">Agent</button>
+        <button type="button" class="devspace-ai-mode-button" data-ai-mode="voice" role="tab" aria-selected="false">Voice</button>
+      </div>
+      <span class="devspace-ai-voice-route" id="devspace-ai-voice-route" hidden>Local speech</span>
+      <button type="button" class="devspace-ai-voice-toggle" id="devspace-ai-voice-toggle" data-ai-action="voice-toggle" title="Start voice listening" hidden>
+        <img class="devspace-ai-icon" id="devspace-ai-voice-toggle-icon" src="${ICONS.mic}" alt="" />
+        <span id="devspace-ai-voice-toggle-label">Listen</span>
+      </button>
+    </div>
     <div class="devspace-ai-sheet-header" id="devspace-ai-sheet-header" hidden>
       <button class="devspace-ai-sheet-back" data-ai-action="back-to-chat" title="Back to chat" aria-label="Back to chat">
         <img class="devspace-ai-icon devspace-ai-back-icon" src="${ICONS.chevron}" alt="" />
@@ -190,6 +203,13 @@ const PANEL_MARKUP = `
             <button class="devspace-ai-button devspace-ai-button-primary" data-ai-handoff="take_over">Take over</button>
             <button class="devspace-ai-button" data-ai-handoff="hand_back" hidden>Hand back</button>
             <button class="devspace-ai-button" data-ai-handoff="cancel">Cancel task</button>
+          </div>
+        </div>
+        <div class="devspace-ai-voice-status" id="devspace-ai-voice-status" hidden>
+          <span class="devspace-ai-voice-dot" aria-hidden="true"></span>
+          <div class="devspace-ai-voice-status-text">
+            <strong id="devspace-ai-voice-status-label">Voice ready</strong>
+            <span id="devspace-ai-voice-partial"></span>
           </div>
         </div>
         <div class="devspace-ai-composer">
@@ -298,6 +318,38 @@ const PANEL_MARKUP = `
               <span>Disable this provider</span>
             </label>
             <p class="devspace-ai-settings-note" id="devspace-ai-provider-note"></p>
+          </div>
+          <div class="devspace-ai-settings-section" id="devspace-ai-voice-settings">
+            <div class="devspace-ai-settings-heading">
+              <strong>Voice browser agent</strong>
+              <small>Local Whisper and microphone control. Audio stays in memory and is sent only to your loopback speech endpoint.</small>
+            </div>
+            <div class="devspace-ai-provider-detail" id="devspace-ai-voice-detail"></div>
+            <div class="devspace-ai-settings-grid">
+              <label class="devspace-ai-settings-field">
+                <span>Input mode</span>
+                <select id="devspace-ai-voice-inputmode" aria-label="Voice input mode">
+                  <option value="push-to-talk">Push to talk</option>
+                  <option value="hands-free">Hands-free</option>
+                </select>
+              </label>
+              <label class="devspace-ai-settings-field">
+                <span>Language</span>
+                <input id="devspace-ai-voice-language" type="text" placeholder="auto" spellcheck="false" />
+              </label>
+            </div>
+            <div class="devspace-ai-settings-row">
+              <label class="devspace-ai-settings-field devspace-ai-settings-field-wide">
+                <span>Local Whisper endpoint</span>
+                <input id="devspace-ai-voice-endpoint" type="text" placeholder="http://127.0.0.1:8178" spellcheck="false" />
+              </label>
+              <button class="devspace-ai-button devspace-ai-button-small" data-ai-action="save-voice-settings">Save</button>
+            </div>
+            <label class="devspace-ai-settings-toggle">
+              <input id="devspace-ai-voice-consent" type="checkbox" />
+              <span>Allow microphone capture when I start listening</span>
+            </label>
+            <p class="devspace-ai-settings-note" id="devspace-ai-voice-note"></p>
           </div>
           <div class="devspace-ai-settings-section">
             <div class="devspace-ai-settings-heading">
@@ -767,6 +819,8 @@ export class DevSpaceAIPanel {
     taskFinishedAt: null,
     view: "chat",
     menuOpen: false,
+    voiceMode: "agent",
+    voice: null,
   };
   #autoScroll = true;
   #engineChosen = false;
@@ -1017,6 +1071,167 @@ export class DevSpaceAIPanel {
       select.value = mode;
       select.title = modeLabel(mode);
     }
+  }
+
+  get voiceMode() {
+    return this.#state.voiceMode;
+  }
+
+  setVoiceMode(mode) {
+    this.#state.voiceMode = mode === "voice" ? "voice" : "agent";
+    for (const button of this.#root?.querySelectorAll("[data-ai-mode]") || []) {
+      const selected = button.dataset.aiMode === this.#state.voiceMode;
+      button.classList.toggle("is-active", selected);
+      button.setAttribute("aria-selected", String(selected));
+    }
+    this.#renderVoiceMode();
+    this.#renderVoiceStatus();
+    this.#renderComposer();
+  }
+
+  setVoiceState(snapshot) {
+    this.#state.voice = snapshot || null;
+    if (snapshot?.mode === "voice" || snapshot?.mode === "agent") {
+      this.#state.voiceMode = snapshot.mode;
+    }
+    this.#renderVoiceMode();
+    this.#renderVoiceStatus();
+    this.#renderComposer();
+  }
+
+  #voiceSnapshot() {
+    return (
+      this.#state.voice || {
+        mode: this.#state.voiceMode,
+        state: this.#state.voiceMode === "voice" ? "idle" : "off",
+        consent: false,
+        route: "local",
+      }
+    );
+  }
+
+  #renderVoiceMode() {
+    const modebar = this.#root?.querySelector("#devspace-ai-modebar");
+    if (!modebar) {
+      return;
+    }
+    const voiceMode = this.#state.voiceMode === "voice";
+    for (const button of modebar.querySelectorAll("[data-ai-mode]")) {
+      const selected = button.dataset.aiMode === this.#state.voiceMode;
+      button.classList.toggle("is-active", selected);
+      button.setAttribute("aria-selected", String(selected));
+    }
+    const route = modebar.querySelector("#devspace-ai-voice-route");
+    const toggle = modebar.querySelector("#devspace-ai-voice-toggle");
+    const toggleIcon = modebar.querySelector("#devspace-ai-voice-toggle-icon");
+    const toggleLabel = modebar.querySelector(
+      "#devspace-ai-voice-toggle-label"
+    );
+    const snapshot = this.#voiceSnapshot();
+    if (route) {
+      route.hidden = !voiceMode;
+      route.textContent =
+        snapshot.route === "realtime" ? "Cloud speech" : "Local speech";
+    }
+    if (toggle) {
+      toggle.hidden = !voiceMode;
+      const state = snapshot.state || "idle";
+      const unavailable =
+        !voiceMode ||
+        [
+          "requesting",
+          "transcribing",
+          "dispatching",
+          "waiting",
+          "handoff",
+        ].includes(state);
+      toggle.disabled = unavailable;
+      toggle.classList.toggle("is-listening", state === "listening");
+      const labels = {
+        idle: "Listen",
+        error: "Retry",
+        listening: "Stop",
+        working: "Talk",
+        requesting: "Starting",
+        transcribing: "Transcribing",
+        dispatching: "Starting",
+        waiting: "Needs you",
+        handoff: "Needs you",
+      };
+      const label = labels[state] || "Listen";
+      if (toggleLabel) {
+        toggleLabel.textContent = label;
+      }
+      if (toggleIcon) {
+        toggleIcon.setAttribute(
+          "src",
+          ["waiting", "handoff", "requesting"].includes(state)
+            ? ICONS.micBlocked
+            : ICONS.mic
+        );
+      }
+      if (state === "listening") {
+        toggle.title = "Stop listening and transcribe";
+      } else if (state === "working") {
+        toggle.title = "Start a new voice turn";
+      } else if (state === "error") {
+        toggle.title = "Retry voice listening";
+      } else {
+        toggle.title = "Start voice listening";
+      }
+      toggle.setAttribute("aria-label", toggle.title);
+    }
+  }
+
+  #renderVoiceStatus() {
+    const box = this.#root?.querySelector("#devspace-ai-voice-status");
+    if (!box) {
+      return;
+    }
+    const voiceMode = this.#state.voiceMode === "voice";
+    box.hidden = !voiceMode;
+    if (!voiceMode) {
+      return;
+    }
+    const snapshot = this.#voiceSnapshot();
+    const state = snapshot.state || "idle";
+    const labels = {
+      idle: "Voice ready",
+      requesting: "Starting microphone…",
+      listening: "Listening…",
+      transcribing: "Transcribing…",
+      dispatching: "Starting agent…",
+      working: "Working…",
+      waiting: "Approval needed",
+      handoff: "Private step needed",
+      error: snapshot.error || snapshot.statusText || "Voice needs attention",
+      off: "Voice off",
+    };
+    const label = box.querySelector("#devspace-ai-voice-status-label");
+    const partial = box.querySelector("#devspace-ai-voice-partial");
+    if (label) {
+      if (state === "error") {
+        label.textContent =
+          snapshot.error || snapshot.statusText || labels.error;
+      } else if (snapshot.statusText && state !== "idle") {
+        label.textContent = snapshot.statusText;
+      } else {
+        label.textContent = labels[state] || "Voice ready";
+      }
+    }
+    if (partial) {
+      const text = String(snapshot.partial || "").trim();
+      partial.textContent = text;
+      partial.hidden = !text;
+    }
+    box.dataset.voiceState = state;
+    box.classList.toggle("is-listening", state === "listening");
+    box.classList.toggle("is-working", state === "working");
+    box.classList.toggle(
+      "is-waiting",
+      state === "waiting" || state === "handoff"
+    );
+    box.classList.toggle("is-error", state === "error");
   }
 
   setStatus(status, text) {
@@ -1271,6 +1486,7 @@ export class DevSpaceAIPanel {
     const sheetHeader = this.#root.querySelector("#devspace-ai-sheet-header");
     const sheetTitle = this.#root.querySelector("#devspace-ai-sheet-title");
     const contextStrip = this.#root.querySelector(".devspace-ai-context-strip");
+    const modebar = this.#root.querySelector("#devspace-ai-modebar");
     if (sheetHeader) {
       sheetHeader.hidden = target === "chat";
     }
@@ -1279,6 +1495,13 @@ export class DevSpaceAIPanel {
     }
     if (contextStrip) {
       contextStrip.hidden = target !== "chat";
+    }
+    if (modebar) {
+      modebar.hidden = target !== "chat";
+    }
+    if (target === "settings") {
+      this.#renderVoiceMode();
+      this.#renderVoiceStatus();
     }
     this.#setMenuOpen(false);
     if (target === "activity") {
@@ -1418,6 +1641,11 @@ export class DevSpaceAIPanel {
   #bind() {
     // eslint-disable-next-line complexity
     this.#root.addEventListener("click", event => {
+      const modeButton = event.target.closest("[data-ai-mode]");
+      if (modeButton) {
+        this.#callbacks.onVoiceModeChange?.(modeButton.dataset.aiMode);
+        return;
+      }
       const viewTarget = event.target.closest("[data-ai-view-target]");
       if (viewTarget) {
         this.setView(viewTarget.dataset.aiViewTarget);
@@ -1712,6 +1940,28 @@ export class DevSpaceAIPanel {
       case "open-setup-docs":
         this.#callbacks.onOpenSetupDocs?.(element?.dataset.aiUrl || "");
         break;
+      case "save-voice-settings": {
+        const patch = {
+          inputMode:
+            this.#root?.querySelector("#devspace-ai-voice-inputmode")?.value ||
+            "push-to-talk",
+          language:
+            this.#root
+              ?.querySelector("#devspace-ai-voice-language")
+              ?.value.trim() || "auto",
+          localEndpoint:
+            this.#root
+              ?.querySelector("#devspace-ai-voice-endpoint")
+              ?.value.trim() || "",
+          consent: !!this.#root?.querySelector("#devspace-ai-voice-consent")
+            ?.checked,
+        };
+        this.#callbacks.onSaveVoiceSettings?.(patch);
+        break;
+      }
+      case "voice-toggle":
+        this.#callbacks.onVoiceToggle?.();
+        break;
       case "save-limits":
         this.#callbacks.onSaveLimits?.(this.#collectLimits());
         break;
@@ -1863,6 +2113,8 @@ export class DevSpaceAIPanel {
     this.#renderFlowDetail();
     this.#renderMemory();
     this.#renderSettings();
+    this.#renderVoiceMode();
+    this.#renderVoiceStatus();
   }
 
   #renderEngines() {
@@ -2673,6 +2925,115 @@ export class DevSpaceAIPanel {
         : "Limits are stored locally and applied by the harness when a task starts.";
     }
     this.#renderCustomEngines(settings);
+    this.#renderVoiceSettings(settings);
+  }
+
+  // eslint-disable-next-line complexity
+  #renderVoiceSettings(settings = {}) {
+    const detail = this.#root?.querySelector("#devspace-ai-voice-detail");
+    if (!detail) {
+      return;
+    }
+    const voice = settings.voice || {};
+    const healthVoice =
+      this.#state.health?.voice || this.#state.voice?.speech || null;
+    const configured = !!healthVoice?.configured && !healthVoice?.error;
+    let status = "Not configured";
+    if (voice.speechBackend === "realtime") {
+      status = "Realtime off";
+    } else if (configured) {
+      status = "Local endpoint set";
+    }
+    detail.replaceChildren();
+    const head = createElement(this.#document, "div", {
+      className: "devspace-ai-provider-detail-head",
+      children: [
+        createElement(this.#document, "strong", { text: "Local Whisper" }),
+        createElement(this.#document, "span", {
+          className: `devspace-ai-provider-badge${configured ? " is-ready" : ""}`,
+          text: status,
+        }),
+      ],
+    });
+    detail.append(head);
+    const rows = [
+      [
+        "Speech",
+        voice.speechBackend === "realtime"
+          ? "Cloud realtime (disabled)"
+          : "Local only",
+      ],
+      [
+        "Endpoint",
+        healthVoice?.endpoint ||
+          (voice.localEndpoint ? voice.localEndpoint : "Not configured"),
+      ],
+      [
+        "Input",
+        voice.inputMode === "hands-free" ? "Hands-free VAD" : "Push to talk",
+      ],
+      ["Audio", "In memory only"],
+    ];
+    for (const [label, value] of rows) {
+      detail.append(
+        createElement(this.#document, "div", {
+          className: "devspace-ai-provider-row",
+          children: [
+            createElement(this.#document, "span", { text: label }),
+            createElement(this.#document, "code", { text: String(value) }),
+          ],
+        })
+      );
+    }
+    if (!configured && voice.speechBackend !== "realtime") {
+      const command =
+        "whisper-server --host 127.0.0.1 --port 8178 --model ggml-base.bin";
+      detail.append(
+        createElement(this.#document, "div", {
+          className: "devspace-ai-provider-command",
+          children: [
+            createElement(this.#document, "span", { text: "Local setup" }),
+            createElement(this.#document, "code", { text: command }),
+            createElement(this.#document, "button", {
+              className: "devspace-ai-button devspace-ai-button-small",
+              text: "Copy",
+              attributes: { type: "button" },
+              dataset: { aiCopy: command },
+            }),
+          ],
+        })
+      );
+    }
+    const note = this.#root?.querySelector("#devspace-ai-voice-note");
+    if (note) {
+      if (healthVoice?.error && voice.speechBackend !== "realtime") {
+        note.textContent = healthVoice.error;
+      } else if (!configured) {
+        note.textContent =
+          "Run a local whisper.cpp server on this computer and enter its loopback URL above, then Save. OpenAI-compatible /v1/audio/transcriptions endpoints also work. Cloud speech is not enabled; text mode is always available.";
+      } else {
+        note.textContent = voice.consent
+          ? "Audio is never written to disk. Start listening with Listen, the floating orb, or Ctrl+Shift+Space. Stop, approval, handoff, window blur, and mode switches release the microphone."
+          : "Allow microphone capture above and Save before listening. The microphone opens only when you start listening.";
+      }
+    }
+    const inputMode = this.#root?.querySelector("#devspace-ai-voice-inputmode");
+    if (inputMode && this.#document.activeElement !== inputMode) {
+      inputMode.value =
+        voice.inputMode === "hands-free" ? "hands-free" : "push-to-talk";
+    }
+    const language = this.#root?.querySelector("#devspace-ai-voice-language");
+    if (language && this.#document.activeElement !== language) {
+      language.value = voice.language || "auto";
+    }
+    const endpoint = this.#root?.querySelector("#devspace-ai-voice-endpoint");
+    if (endpoint && this.#document.activeElement !== endpoint) {
+      endpoint.value = voice.localEndpoint || "";
+    }
+    const consent = this.#root?.querySelector("#devspace-ai-voice-consent");
+    if (consent) {
+      consent.checked = !!voice.consent;
+    }
   }
 
   #renderProviderDetail(detail, provider, settings) {
@@ -2834,9 +3195,13 @@ export class DevSpaceAIPanel {
     }
     if (input) {
       input.disabled = this.#state.busy;
-      input.placeholder = this.#state.busy
-        ? "The agent is working…"
-        : "Message the agent…";
+      if (this.#state.busy) {
+        input.placeholder = "The agent is working…";
+      } else if (this.#state.voiceMode === "voice") {
+        input.placeholder = "Speak or type a request…";
+      } else {
+        input.placeholder = "Message the agent…";
+      }
     }
     if (engine) {
       engine.disabled = this.#state.busy;

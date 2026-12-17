@@ -15,10 +15,18 @@ EXTRA_JS_MODULES.zen.devspace.ai += [
   "ai/DevSpaceAIController.sys.mjs",
   "ai/DevSpaceAIHarness.sys.mjs",
   "ai/DevSpaceAIPanel.sys.mjs",
+  "ai/voice/DevSpaceVoiceCapture.sys.mjs",
+  "ai/voice/DevSpaceVoiceController.sys.mjs",
+  "ai/voice/DevSpaceVoiceHud.sys.mjs",
+  "ai/voice/DevSpaceVoiceRegistry.sys.mjs",
+  "ai/voice/voice-utils.mjs",
+  "ai/voice/voice-worklet.js",
 ]
 
 FINAL_TARGET_FILES.devspace_ai += [
   "ai/harness/ai-settings.mjs",
   "ai/harness/mcp-server.mjs",
   "ai/harness/server.mjs",
+  "ai/harness/voice-commands.mjs",
+  "ai/harness/voice-service.mjs",
 ]

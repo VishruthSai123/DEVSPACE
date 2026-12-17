@@ -1,6 +1,6 @@
 # DEVSPACE Progress
 
-Updated: 2026-12-13
+Updated: 2026-12-17
 
 ## Repository and baseline
 
@@ -216,7 +216,7 @@ Updated: 2026-12-13
 | Check | Result |
 | --- | --- |
 | `npm ci` | Passed |
-| `npm run test:devspace` | 31/31 passed |
+| `npm run test:devspace` | 38/38 passed (includes voice VAD, WAV/router, local speech service, and policy-checked voice-turn tests) |
 | `npm run typecheck` | Passed |
 | `npm run tokens -- --check` | Passed |
 | Targeted `mach lint zen/devspace` | 0 code errors; only clang-format setup failure |
@@ -225,7 +225,7 @@ Updated: 2026-12-13
 | `mach build -j4` | Passed: local x86_64 binary and `xul.dll` produced; non-LTO verification override documented in `DEVSPACE_BUILD_VERIFICATION.md` |
 | `npm audit` | 1 low build-time advisory |
 | `npx surfer --version` | DEVSPACE 1.0.0 / Firefox 162.0 |
-| Browser mochitests | Passed: `zen/tests/devspace` 205 passed, 0 failed, 5 todo (headless), including the reference layout, omnibox, quick-connect, Project Home without duplicate workspace rail/switcher, external workspace deletion archive, archive recovery, transactional create rollback, new-tab preference, dashboard resource-open dismissal, AI settings, AI empty/active state, approval origin/sensitive UI, coordinate takeover controls, site-policy controls, AI docked split geometry, long-chat transcript scrolling, live Zen theme inheritance, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, and content-resize checks |
+| Browser mochitests | Passed: `zen/tests/devspace` 274 passed, 0 failed, 6 todo (headless), including the reference layout, omnibox, quick-connect, Project Home without duplicate workspace rail/switcher, external workspace deletion archive, archive recovery, transactional create rollback, new-tab preference, dashboard resource-open dismissal, AI settings, AI empty/active state, approval origin/sensitive UI, coordinate takeover controls, site-policy controls, AI docked split geometry, long-chat transcript scrolling, live Zen theme inheritance, native AI sidebar layout, 160 ms transition, 86 px header alignment, overlay tokens, content-resize checks, voice mode/HUD/settings, final-only turn and barge-in, and fake-microphone capture start/release |
 | Manual built-browser acceptance | Passed: project, resource, identity, snapshot, tab manager, preferences, restart persistence |
 | Installer smoke test | Pending: NSIS/signing not configured |
 | Release LTO build | Not yet run; required for release packaging |
@@ -294,8 +294,9 @@ Recorded in `DEVSPACE_BUILD_VERIFICATION.md`:
   project created and linked its workspace and rendered its resource card.
   Hover evidence: `devspace-dashboard-hover.png` (dark readable Open ink on a
   light card-hover row with a distinct control border).
-- Final verification: lint 0, unit 31/31, typecheck passed, token check passed,
-  browser mochitest 205 passed with 0 failures (5 todo). Evidence:
+- Final verification: lint 0, unit 38/38 (voice included), typecheck passed,
+  token check passed, browser mochitest 274 passed with 0 failures (6 todo);
+  voice workflow evidence is recorded in `DEVSPACE_VOICE.md`. Evidence:
   `devspace-dashboard.png`,
   `devspace-dashboard-light.png`, `devspace-dashboard-tablet.png`,
   `devspace-dashboard-tablet-light.png`, `devspace-dashboard-mobile.png`,
@@ -431,6 +432,16 @@ No external action is claimed as completed in this document.
       Home bounds/observers and Zen sidebar mutations. Geo tests and built
       audit: 8 px gutter, equal corners, overlay 8 px insets, exact width
       restore, 205 browser tests.
+- [x] Voice browser agent (browser-only): `Agent | Voice` mode switch, settings
+      v3 with loopback-validated local Whisper endpoint/language/input/consent/
+      HUD position, explicit microphone consent, 16 kHz 20 ms AudioWorklet or
+      ScriptProcessor capture, adaptive VAD with early/partial display-only
+      transcription, final-only dispatch, barge-in/stop, approval/handoff/blur
+      release, one active microphone window registry, root-level draggable HUD
+      in `#zen-tabbox-wrapper`, fast policy-checked scroll commands, and
+      `/voice/transcribe` plus `/voice/turn` harness routes. Cloud realtime is
+      gated/unavailable and no provider keys are stored. Node 38/38, browser
+      274 passed, lint 0; see `DEVSPACE_VOICE.md`.
 - [x] Settings and task data under `<profile>/devspace/ai/`.
 - [x] Stable right-side AI dock that shrinks the browser content viewport with
       a persisted draggable width, equal four-corner panes, and a stable overlay

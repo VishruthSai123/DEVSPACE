@@ -1,6 +1,6 @@
 # DEVSPACE Local Build Verification
 
-Date: 2026-12-13
+Date: 2026-12-17
 
 This record covers a **local Windows x86_64 verification build**, not a signed
 commercial release build. Build success did not require source or configure
@@ -22,9 +22,9 @@ LTO configuration.
 | Engine library | `dist/bin/xul.dll` (186,833,920 bytes) |
 | Configure | `mach configure` passed against SDK 26100 |
 | Lint | `mach lint -l eslint -l stylelint zen/devspace zen/tests/devspace` — 0 errors, 0 warnings |
-| Unit tests | `npm run test:devspace` - 31/31 passed |
+| Unit tests | `npm run test:devspace` - 38/38 passed |
 | Typecheck | `npm run typecheck` — passed |
-| Browser tests | `mach mochitest --headless zen/tests/devspace` - 205 passed, 0 failed, 5 todo |
+| Browser tests | `mach mochitest --headless zen/tests/devspace` - 274 passed, 0 failed, 6 todo |
 
 ### Local environment overrides
 
@@ -198,7 +198,8 @@ opening it shrinks the viewport over 160 ms with an 8 px gutter, the splitter
 occupies exactly that gutter and resizes 320–560 px, and viewport, Project Home,
 and AI host all render 20 px on all four corners. Narrow windows switch to an
 overlay card with 8 px insets without reparenting; closing restores the viewport
-width. A long chat was tested with 30 messages: the transcript owns the scroll
+width. The voice HUD is also a stable absolute child of `#zen-tabbox-wrapper`
+and moves to bottom-left in overlay mode instead of covering the AI card. A long chat was tested with 30 messages: the transcript owns the scroll
 and the composer remains pinned. The resource overflow dialog was opened to
 confirm Open with another identity, Move up, Move down, Edit, and Remove
 remained functional. Historical screenshots include:
@@ -329,6 +330,17 @@ The AI panel and local harness were exercised in the built preview:
   width restoration. Built-app audit confirmed docked viewport right 1150,
   splitter 1150–1158, host 1158–1478, top/bottom 39–885, overlay insets 8 px.
   Evidence report: `tests/devspace/benchmark/reports/pane-layout-verification.md`.
+- Voice browser workflow (V0–V4, V6 local scope): `Agent | Voice` mode switch,
+  version 3 settings, loopback Whisper client and `/voice/transcribe` /
+  `/voice/turn` routes, 16 kHz 20 ms capture with AudioWorklet/ScriptProcessor
+  fallback, adaptive VAD, final-only dispatch, barge-in/stop, wrapper-level HUD
+  with clamped draggable position, and policy-checked fast scroll commands were
+  verified. Node tests 38/38; browser mochitest 274 passed, 0 failed, 6 todo;
+  lint 0 errors/warnings; typecheck and tokens passed. Capture was verified with
+  a fake microphone and local Whisper with a fake loopback endpoint; cloud
+  realtime remains explicitly unavailable/gated and no API keys are stored.
+  Physical microphone/Whisper latency benchmarks remain deferred. See
+  `DEVSPACE_VOICE.md` and `DEVSPACE_VOICE_AGENT_PLAN.md`.
 - Phase 8 Project Home: removed the duplicated workspace rail, project-switcher popover, filler tool grid, and command-center card. Project Home now renders the active workspace project with resources, recent opens, Workspace pulse (tabs/identity/snapshots/latest restore), and AI activity. Browser tests verify external Zen workspace deletion archives the project without ghost rendering, archive recovery restores resources/workspace, project creation rolls back the workspace when metadata fails, and `showHomeOnNewTab=false` leaves native new tabs alone while the explicit launcher still opens Home.
 - Audit, history, settings, and bounded trace data were written under
   `<profile>/devspace/ai/`. Phase 1 tracing emits provider, model, MCP round-trip,

@@ -345,6 +345,28 @@ export class DevSpaceAIHarness {
     return data;
   }
 
+  async requestRaw(path, { method = "POST", body, headers = {}, signal } = {}) {
+    if (!this.#running) {
+      throw new Error("The local AI harness is not running.");
+    }
+    const response = await fetch(`http://127.0.0.1:${this.#port}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${this.#token}`,
+        ...headers,
+      },
+      body,
+      signal,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(
+        data.error || `The harness returned HTTP ${response.status}.`
+      );
+    }
+    return data;
+  }
+
   async connectEvents(onEvent, onError) {
     if (!this.#running || this.#eventLoop) {
       return;
